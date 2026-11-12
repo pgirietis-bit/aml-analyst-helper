@@ -1,0 +1,48 @@
+# AML Case Assistant
+
+## Goal
+Help AML analysts at e-money/payment institutions document alert investigations:
+counterparty summary, narrative draft, investigation log. The analyst always decides.
+
+## Stack
+Next.js (App Router, TypeScript), Supabase (Auth + RLS), OpenRouter, Vercel. Tests: Vitest.
+Base: official `with-supabase` Next.js starter.
+
+## How to work with me
+- **Language:** everything in English: code, comments, UI text, commit messages, docs, file names.
+- **Only do what I ask.** Do not create files, pages, features, dependencies or refactors I did not request. If you think something extra is needed, suggest it and wait for my answer.
+- **Ask before acting if anything is unclear.** If a request is ambiguous, has more than one reasonable approach, or could change existing behaviour, ask me first. Do not guess.
+- Before larger changes, give me a short plan (files to touch, what changes) and wait for my OK.
+- Keep changes small and focused. Explain briefly what you changed and why.
+- **Never run `git push` (to any branch) until I explicitly say so.** Also do not deploy or change Supabase/Vercel settings unless I ask.
+
+## Git workflow
+- **Every new feature gets its own branch**, created from an up-to-date `main` (`git checkout main && git pull`, then `git checkout -b feature/<short-name>`, e.g. `feature/csv-upload`). Never work directly on `main`.
+- When the feature is done and tests pass, tell me and **wait for my permission to push**. Only after I say so, push the branch and open a pull request to `main` with a clear description of what was done and how to test it.
+- **Never merge without my explicit approval.** Wait until I say the PR can be merged.
+- After merging: switch to `main`, pull, then **delete the branch both locally and on GitHub** (`git branch -d <branch>` and `git push origin --delete <branch>`).
+
+## Commit messages
+- Every commit message must clearly describe **what was done**, in English, imperative mood, max ~72 characters in the first line. Add a short body if more context is useful.
+- Good: `Add CSV upload with PapaParse on New case page`, `Mask IBANs and personal codes in transaction references`, `Fix pass-through flag ignoring amounts within 10%`.
+- **Not allowed:** vague messages like `fixed`, `updated`, `changes`, `wip`, `fix bug`, `update files`.
+- One logical change per commit; do not mix unrelated changes.
+
+## Git and secrets
+- **Never commit or push any env files** to GitHub: `.env`, `.env.local`, `.env.example`, `.env.*` or similar. Keep them in `.gitignore`.
+- Never put API keys, tokens or passwords in code, comments, tests, logs or commit messages.
+- Before every commit, check `git status` and make sure no env or secret files are staged.
+
+## Non-negotiable product rules
+- Raw (unmasked) data NEVER leaves the browser. Only masked data goes to API routes, OpenRouter or Supabase.
+- The token map (token -> real value) lives only in browser memory. Never persist or send it.
+- Amounts, dates, currencies, country codes and direction are kept; all other text fields are masked.
+- All LLM calls are server-side only. Keys only in env vars.
+- Every table has RLS: users see only their own rows.
+- Every AI output is labelled "AI-generated draft – review required".
+- Use only fictional sample data. Never add real customer data to the repo.
+- Counterparty summary and flags are deterministic code, not LLM.
+
+## Planned structure
+lib/mask.ts, lib/summary.ts (+ tests), app/api/narrative/route.ts, app/api/delete-my-data/route.ts,
+app/(app)/new, app/(app)/cases, sample-data/*.csv

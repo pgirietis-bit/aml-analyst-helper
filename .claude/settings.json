@@ -1,0 +1,24 @@
+{
+  "enabledPlugins": {
+    "context7@anthropic-plugin-directory": true,
+    "security-guidance@anthropic-plugin-directory": true,
+    "pr-review-toolkit@anthropic-plugin-directory": true,
+    "supabase@anthropic-plugin-directory": true
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/.env)",
+      "Read(./**/.env.*)",
+      "Bash(git log*--patch*)",
+      "Bash(git log* -p*)",
+      "Bash(git log*--output*)",
+      "Bash(git log*--ext-diff*)",
+      "Bash(git log*--textconv*)",
+      "Bash(git grep*--open-files-in-pager*)",
+      "Bash(git grep* -O*)",
+      "Bash(git grep*--textconv*)"
+    ]
+  }
+}

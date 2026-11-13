@@ -33,10 +33,23 @@ Base: official `with-supabase` Next.js starter.
 - Never put API keys, tokens or passwords in code, comments, tests, logs or commit messages.
 - Before every commit, check `git status` and make sure no env or secret files are staged.
 
+## Input format
+- One CSV file = one customer account. Columns (from a real e-money institution export):
+  `date, direction, amount, currency, counterparty_name, counterparty_iban, counterparty_country, payment_type, payment_desc, payment_status`
+- Be tolerant of messy data: direction may be `IN`, `IN (credit)`, `OUT`, `OUT (debit)`; `counterparty_iban` may be an internal account number or `-`; ATM withdrawals have names like `ATM3703838`; delimiter may be `,` or `;`; amounts may use `1 234,56`; IDs may repeat. Never crash on a bad row: skip it and show a warning.
+- `payment_status`: `accepted` counts in totals; `rejected` and `in progress` are excluded from totals but shown and flagged.
+
+## Flags
+- Every flag has a severity: **red** (high risk) or **yellow** (medium risk), and a short human-readable reason.
+- All thresholds, keyword lists and country lists live in one config file (`lib/flags-config.ts`) so they can be changed without touching logic.
+
 ## Non-negotiable product rules
 - Raw (unmasked) data NEVER leaves the browser. Only masked data goes to API routes, OpenRouter or Supabase.
 - The token map (token -> real value) lives only in browser memory. Never persist or send it.
-- Amounts, dates, currencies, country codes and direction are kept; all other text fields are masked.
+- **Nothing that can identify or be linked to a real person, company or account may leave the browser.** Mask: counterparty names, the account holder's name, IBANs and account numbers, ATM IDs, personal codes, emails, phones, addresses, and reference numbers (invoice/contract/order numbers) – everywhere they appear, including inside `payment_desc`.
+- `payment_desc` is evidence: keep its words (e.g. "Loan return", "Invoice", product names) and mask only the identifiers inside it. Any value from the name/IBAN columns that also appears in `payment_desc` must be replaced with the same token.
+- Kept as-is: amounts, dates, currencies, country codes, direction, payment type, payment status.
+- Tests must prove that no original identifier appears anywhere in the masked output.
 - All LLM calls are server-side only. Keys only in env vars.
 - Every table has RLS: users see only their own rows.
 - Every AI output is labelled "AI-generated draft – review required".

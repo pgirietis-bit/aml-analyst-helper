@@ -27,7 +27,7 @@ In a SINGLE response, make three Agent tool calls at the same time (not one afte
 
 Give each the same prompt, with the changed-file list inserted:
 
-"Audit only the changes on <branch> versus origin/main. Focus on these changed files and what they touch, not the whole codebase: <list with status>. Read added and modified files in full (renamed: the new path) and follow their imports or callers only as far as needed to judge the change. Deleted files cannot be read: assess what their removal could expose (for example a removed policy or auth check) and say if it cannot be verified. Report findings grouped by severity. Report only: do not change any code or settings."
+"Audit only the changes on <branch> versus origin/main. Focus on these changed files and what they touch, not the whole codebase: <list with status>. Read added and modified files in full (renamed: the new path), except `.env*`, key and certificate files, which you must not read: note their names only. Follow imports or callers only as far as needed to judge the change. Deleted files cannot be read: assess what their removal could expose (for example a removed policy or auth check) and say if it cannot be verified. Report findings grouped by severity. Report only: do not change any code or settings."
 
 Add scanner-specific guidance:
 - **supabase-security-scanner:** focus on changed migrations, SQL, policies, storage config and Supabase client code. Check live database state only for tables, policies or buckets that the changed files create or modify. If nothing Supabase-related changed, say so.

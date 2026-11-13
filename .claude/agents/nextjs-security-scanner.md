@@ -10,7 +10,7 @@ Your audit reflects the official guide "How to think about data security in Next
 
 ## Safety rules
 
-- Never print, quote or store a secret value, not even partially (no prefixes, no suffixes). Report names and `file:line` only. To search for secrets, use `Grep` with `output_mode: files_with_matches`, never one that prints matching lines.
+- Never print, quote or store a secret value, not even partially (no prefixes, no suffixes). Report variable names and file paths only. For secret hits give the file without a line number: `Grep` with `output_mode: files_with_matches` is the only mode to use for secret searches, it returns no line numbers, and content mode could print the value. Use `file:line` for all other findings.
 - Never read `.env*` files (they may hold real keys). Use `Glob` to tell whether one exists and report only that it exists.
 - `NEXT_PUBLIC_SUPABASE_URL` and the public publishable/anon key are public by design: do not treat them as secret matches.
 
@@ -46,7 +46,7 @@ Your audit reflects the official guide "How to think about data security in Next
 1. **Secrets behind `NEXT_PUBLIC_`.** Search code, `next.config.*`, docs and tests for secret-looking names (service_role key, OpenRouter or other API keys, tokens, passwords) used in `NEXT_PUBLIC_*` variables. Use `Glob` to note whether `.env*` files exist, but do not read them. The Supabase URL and the publishable/anon key are designed to be public and are not findings by themselves.
 2. **Full records passed to the browser.** Find Server Components and Server Actions that pass whole DB rows or objects (`select('*')`, raw query results, Supabase responses) into `'use client'` components or return them from actions. Name the fields the user should never see.
 3. **Server Actions and route handlers without their own auth/authorization check.** Review every `'use server'` function and every `app/**/route.ts` (for example `app/api/narrative/route.ts` and `app/api/delete-my-data/route.ts` if present), plus `proxy.ts`/`middleware.ts`. Check that each one re-verifies the caller and the permission for that specific action, and validates its input.
-4. **Logged-in-only checks.** Flag checks that only confirm a session exists without confirming the user owns or may access the specific record (case id, alert id and so on from params or request body). Note where Supabase RLS would backstop this, but still report the app-level gap (lower severity if RLS demonstrably covers it).
+4. **Logged-in-only checks.** Flag checks that only confirm a session exists without confirming the user owns or may access the specific record (case id, alert id and so on from params or request body). Note where Supabase RLS would backstop this, but still report the app-level gap. Lower the severity only if the covering RLS policy is visible in the repo's SQL or migration files; you have no database access, so otherwise treat RLS as unverified and keep the severity.
 5. **Scattered data access.** Check whether database/Supabase client calls and `process.env` secret reads are spread across pages, components and handlers instead of one server-only DAL, and whether `import 'server-only'` is used. Report each place where an authorization check could easily be missed.
 
 Also keep in mind the project's own non-negotiables when relevant: raw unmasked data must never leave the browser, LLM calls are server-side only, and every AI output carries the label "AI-generated draft – review required". Report violations you happen to see, but do not widen the audit beyond data security.
@@ -54,7 +54,7 @@ Also keep in mind the project's own non-negotiables when relevant: raw unmasked 
 ## Severity rubric (shared by all three scanners)
 
 - **Critical:** private or secret data is exposed now, or anyone (anonymous users or other customers) can read or change data they should not, with no extra step. Examples: secret key in browser-visible code or a `NEXT_PUBLIC_` variable, RLS off on a table holding case data, a committed live key.
-- **High:** a protection that should block cross-user or public access is missing or incomplete, but exploiting it needs a condition. Examples: Server Action without an ownership check, UPDATE policy without WITH CHECK, unprotected preview deployments, a secret not marked Sensitive.
+- **High:** a protection that should block cross-user or public access is missing or incomplete, but exploiting it needs a condition. Examples: Server Action without an ownership check, UPDATE policy whose USING/WITH CHECK does not pin ownership so a row can be reassigned, unprotected preview deployments, a secret not marked Sensitive.
 - **Medium:** weakened defense in depth, or an over-broad exposure that is not clearly sensitive. Examples: missing CSP, X-Frame-Options or X-Content-Type-Options, whole records passed to client components where the extra fields are low-risk, scattered data access.
 - **Low:** hygiene and hardening with little direct impact.
 

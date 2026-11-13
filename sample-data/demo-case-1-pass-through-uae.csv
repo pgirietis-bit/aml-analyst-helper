@@ -1,0 +1,11 @@
+date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status
+2026-08-02,IN (credit),4500.00,EUR,UAB Baltijos Prekyba,LT121000011101001000,LT,transfer,Invoice 2231,accepted
+2026-08-03,OUT (debit),4300.00,EUR,Ivan Petrov,AE070331234567890123456,AE,transfer,Payment,accepted
+2026-08-05,OUT,45.20,EUR,Maxima LT,-,LT,card_payment,Groceries,accepted
+2026-08-10,OUT,950.00,EUR,Jonas Jonaitis,LT607300010012345678,LT,transfer,Loan return to Jonas Jonaitis,accepted
+2026-08-17,OUT,500.00,EUR,ATM3703838,-,RU,ATM_withdrawal,-,accepted
+2026-08-18,OUT,500.00,EUR,ATM3703841,-,RU,ATM_withdrawal,-,accepted
+2026-08-24,IN,5000.00,EUR,UAB Baltijos Prekyba,LT121000011101001000,LT,transfer,Invoice 2232,accepted
+2026-08-25,OUT,4850.00,EUR,Ivan Petrov,AE070331234567890123456,AE,transfer,Consulting services,accepted
+2026-08-31,OUT,5000.00,EUR,Tomas Seritavicius,LT121000067676767667,LT,withdrawal_to_card,withdrawal to card,rejected
+2026-09-07,OUT,500.00,EUR,Tomas Seritavicius,LT121000067676767667,LT,withdrawal_to_card,withdrawal to card,in progress

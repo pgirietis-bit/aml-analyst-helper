@@ -68,6 +68,37 @@ describe("F2 pass-through", () => {
     expect(f.severity).toBe("yellow");
     expect(f.rowNumbers).toHaveLength(2);
   });
+  it("reason shows the OUT row and the IN rows it was compared against", () => {
+    const [f] = ids(
+      [
+        tx({ rowNumber: 2, amount: 4500, day: 1 }),
+        tx({ rowNumber: 3, direction: "OUT", amount: 4300, day: 2 }),
+      ],
+      "F2",
+    );
+    expect(f.reason).toBe(
+      "OUT 4,300 EUR (row 3) is 96% of IN 4,500 EUR received in the previous 3 days (row 2).",
+    );
+  });
+  it("reason lists several IN rows and the risk country", () => {
+    const [f] = ids(
+      [
+        tx({ rowNumber: 2, amount: 400, day: 1 }),
+        tx({ rowNumber: 5, amount: 600.5, day: 2 }),
+        tx({ rowNumber: 9, direction: "OUT", amount: 1000, day: 3, counterpartyCountry: "AE" }),
+      ],
+      "F2",
+    );
+    expect(f.reason).toBe(
+      "OUT 1,000 EUR (row 9) is 100% of IN 1,000.5 EUR received in the previous 3 days (rows 2, 5), sent to AE (medium-risk country).",
+    );
+  });
+  it("reason shortens a long list of IN rows", () => {
+    const ins = Array.from({ length: 13 }, (_, i) => tx({ rowNumber: 100 + i, amount: 100, day: 1 }));
+    const [f] = ids([...ins, tx({ rowNumber: 200, direction: "OUT", amount: 1300, day: 2 })], "F2");
+    expect(f.reason).toContain("(rows 100, 101, 102, 103, 104, 105, 106, 107, 108, 109 and 3 more)");
+    expect(f.rowNumbers).toHaveLength(14);
+  });
   it("red when the OUT goes to a red or yellow country", () => {
     const [f] = ids(
       [tx({ amount: 1000, day: 1 }), tx({ direction: "OUT", amount: 950, day: 2, counterpartyCountry: "AE" })],

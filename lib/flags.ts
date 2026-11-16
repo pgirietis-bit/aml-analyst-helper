@@ -15,6 +15,20 @@ export function counterpartyKey(t: Transaction): string {
 
 const money = (amount: number, currency: string) => `${amount.toFixed(2)} ${currency}`.trim();
 
+/** "4,300 EUR": thousands separators, decimals only when needed. */
+const moneyShort = (amount: number, currency: string) =>
+  `${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`.trim();
+
+const MAX_ROWS_IN_REASON = 10;
+
+/** "row 2" / "rows 2, 5" / "rows 1, 2, ... and 4 more" */
+function rowsLabel(rowNumbers: number[]): string {
+  const shown = rowNumbers.slice(0, MAX_ROWS_IN_REASON).join(", ");
+  const more = rowNumbers.length - MAX_ROWS_IN_REASON;
+  const list = more > 0 ? `${shown} and ${more} more` : shown;
+  return `${rowNumbers.length === 1 ? "row" : "rows"} ${list}`;
+}
+
 function countryRisk(country: string, config: FlagsConfig): "red" | "yellow" | null {
   if (config.redCountries.includes(country)) return "red";
   if (config.yellowCountries.includes(country)) return "yellow";
@@ -64,7 +78,7 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
       id: "F2",
       severity: risk ? "red" : "yellow",
       reason:
-        `OUT of ${money(out.amount, out.currency)} is ${percent}% of the ${money(sum, out.currency)} received in the previous ${windowDays} days` +
+        `OUT ${moneyShort(out.amount, out.currency)} (row ${out.rowNumber}) is ${percent}% of IN ${moneyShort(sum, out.currency)} received in the previous ${windowDays} days (${rowsLabel(related.map((t) => t.rowNumber))})` +
         (risk ? `, sent to ${out.counterpartyCountry} (${risk === "red" ? "high-risk" : "medium-risk"} country).` : "."),
       rowNumbers: [out.rowNumber, ...related.map((t) => t.rowNumber)],
       counterpartyKey: counterpartyKey(out),

@@ -1,0 +1,560 @@
+"use client";
+
+// Raw data stays in this component's memory: no API calls, no Supabase, no
+// localStorage. The file is read in the browser and analyzed locally.
+
+import { useMemo, useState } from "react";
+import { Download } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { counterpartyKey } from "@/lib/flags";
+import { parseTransactionsCsv } from "@/lib/parse-csv";
+import { buildCounterpartySummary } from "@/lib/summary";
+import type {
+  CounterpartySummary,
+  CurrencyTotals,
+  Flag,
+  Severity,
+  Summary,
+  Transaction,
+} from "@/lib/types";
+
+type ClientProfile = {
+  businessActivity: string;
+  expectedMonthlyTurnover: string;
+  riskLevel: "low" | "medium" | "high";
+  country: string;
+};
+
+type AnalysisResult = {
+  transactions: Transaction[];
+  warnings: string[];
+  summary: Summary;
+};
+
+// ---------- formatting helpers ----------
+
+const SEVERITY_BADGE: Record<Severity, string> = {
+  red: "border-red-300 bg-red-100 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
+  yellow:
+    "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
+};
+
+const SEVERITY_ROW: Record<Severity, string> = {
+  red: "border-l-4 border-l-red-500 bg-red-50 dark:bg-red-950/30",
+  yellow: "border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-950/30",
+};
+
+const severityRank = (s: Severity) => (s === "red" ? 0 : 1);
+
+function formatAmount(n: number): string {
+  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatTotals(totals: CurrencyTotals): string[] {
+  return Object.entries(totals).map(([currency, amount]) => `${currency} ${formatAmount(amount)}`);
+}
+
+function formatDate(d: Date | null): string {
+  if (!d) return "-";
+  return d.toISOString().slice(0, 16).replace("T", " ").replace(" 00:00", "");
+}
+
+function sumTotals(...all: CurrencyTotals[]): number {
+  return all.reduce((acc, t) => acc + Object.values(t).reduce((a, b) => a + b, 0), 0);
+}
+
+function highestSeverity(flags: Flag[]): Severity {
+  return flags.some((f) => f.severity === "red") ? "red" : "yellow";
+}
+
+function SeverityBadge({ severity, children, title }: { severity: Severity; children: React.ReactNode; title?: string }) {
+  return (
+    <Badge variant="outline" className={SEVERITY_BADGE[severity]} title={title}>
+      {children}
+    </Badge>
+  );
+}
+
+// ---------- CSV export of the counterparty table ----------
+
+function csvCell(value: string | number): string {
+  let s = String(value);
+  // Prevent spreadsheet formula injection.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function buildCounterpartyCsv(counterparties: CounterpartySummary[]): string {
+  const header = [
+    "name", "key", "country", "payment_types", "in_count", "in_total",
+    "out_count", "out_total", "first_date", "last_date", "flags",
+  ];
+  const rows = counterparties.map((cp) => [
+    cp.name,
+    cp.key,
+    cp.country,
+    cp.paymentTypes.join("; "),
+    cp.inCount,
+    formatTotalsPlain(cp.inTotals),
+    cp.outCount,
+    formatTotalsPlain(cp.outTotals),
+    formatDate(cp.firstDate),
+    formatDate(cp.lastDate),
+    cp.flags.map((f) => `${f.id} (${f.severity}): ${f.reason}`).join(" | "),
+  ]);
+  return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
+
+function formatTotalsPlain(totals: CurrencyTotals): string {
+  return Object.entries(totals)
+    .map(([currency, amount]) => `${currency} ${amount.toFixed(2)}`)
+    .join("; ");
+}
+
+function downloadCsv(filename: string, content: string) {
+  // UTF-8 BOM so Excel shows non-ASCII names correctly.
+  const blob = new Blob(["﻿", content], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ---------- page ----------
+
+export default function NewCasePage() {
+  const [csvText, setCsvText] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<ClientProfile>({
+    businessActivity: "",
+    expectedMonthlyTurnover: "",
+    riskLevel: "medium",
+    country: "",
+  });
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+
+  async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setCsvText(await file.text());
+      setFileName(file.name);
+      setFileError(null);
+    } catch {
+      setFileError("The file could not be read.");
+    }
+  }
+
+  function analyze() {
+    const { transactions, warnings } = parseTransactionsCsv(csvText);
+    setResult({ transactions, warnings, summary: buildCounterpartySummary(transactions) });
+  }
+
+  return (
+    <div className="flex w-full flex-col gap-8">
+      <div>
+        <h1 className="text-2xl font-bold">New case</h1>
+        <p className="text-sm text-muted-foreground">
+          The file is processed in this browser only. Nothing is uploaded or stored.
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Client profile</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label htmlFor="activity">Business activity</Label>
+            <Input
+              id="activity"
+              value={profile.businessActivity}
+              onChange={(e) => setProfile({ ...profile, businessActivity: e.target.value })}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="turnover">Expected monthly turnover</Label>
+            <Input
+              id="turnover"
+              type="number"
+              min={0}
+              value={profile.expectedMonthlyTurnover}
+              onChange={(e) => setProfile({ ...profile, expectedMonthlyTurnover: e.target.value })}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="risk">Risk level</Label>
+            <Select
+              value={profile.riskLevel}
+              onValueChange={(v) => setProfile({ ...profile, riskLevel: v as ClientProfile["riskLevel"] })}
+            >
+              <SelectTrigger id="risk" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="low">Low</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="country">Country</Label>
+            <Input
+              id="country"
+              value={profile.country}
+              onChange={(e) => setProfile({ ...profile, country: e.target.value })}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Transactions (CSV)</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="file">Upload a .csv file</Label>
+            <Input id="file" type="file" accept=".csv,text/csv" onChange={onFileChange} />
+            {fileName && <p className="text-xs text-muted-foreground">Loaded: {fileName}</p>}
+            {fileError && <p className="text-xs text-destructive">{fileError}</p>}
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="paste">Or paste CSV text</Label>
+            <Textarea
+              id="paste"
+              rows={8}
+              className="font-mono text-xs"
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder="date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status"
+            />
+          </div>
+          <div>
+            <Button onClick={analyze} disabled={csvText.trim() === ""}>
+              Analyze
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {result && <Results result={result} />}
+    </div>
+  );
+}
+
+// ---------- results ----------
+
+function Results({ result }: { result: AnalysisResult }) {
+  const { transactions, warnings, summary } = result;
+
+  const counterparties = useMemo(
+    () =>
+      [...summary.counterparties].sort(
+        (a, b) =>
+          sumTotals(b.inTotals, b.outTotals) - sumTotals(a.inTotals, a.outTotals),
+      ),
+    [summary],
+  );
+
+  const allFlags = useMemo(
+    () => [...summary.counterparties.flatMap((c) => c.flags), ...summary.accountFlags],
+    [summary],
+  );
+  const redCount = allFlags.filter((f) => f.severity === "red").length;
+  const yellowCount = allFlags.length - redCount;
+
+  return (
+    <div className="flex flex-col gap-8">
+      {warnings.length > 0 && (
+        <Card className="border-amber-300">
+          <CardHeader>
+            <CardTitle>Parsing warnings ({warnings.length})</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {transactions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No valid transactions were found.</p>
+      ) : (
+        <>
+          <TopSummary summary={summary} redCount={redCount} yellowCount={yellowCount} />
+          <FlagsList transactions={transactions} summary={summary} counterparties={summary.counterparties} />
+          <CounterpartyTable counterparties={counterparties} />
+          <ExcludedTable transactions={summary.excluded} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function TopSummary({
+  summary,
+  redCount,
+  yellowCount,
+}: {
+  summary: Summary;
+  redCount: number;
+  yellowCount: number;
+}) {
+  const tiles: { label: string; lines: string[] }[] = [
+    { label: "Total in (accepted)", lines: formatTotals(summary.totals.inTotals) },
+    { label: "Total out (accepted)", lines: formatTotals(summary.totals.outTotals) },
+  ];
+  return (
+    <div className="grid gap-4 sm:grid-cols-4">
+      {tiles.map((t) => (
+        <Card key={t.label}>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium text-muted-foreground">{t.label}</CardTitle>
+          </CardHeader>
+          <CardContent className="text-lg font-semibold">
+            {t.lines.length === 0 ? "-" : t.lines.map((l) => <div key={l}>{l}</div>)}
+          </CardContent>
+        </Card>
+      ))}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Red flags</CardTitle>
+        </CardHeader>
+        <CardContent className="text-lg font-semibold text-red-700 dark:text-red-300">{redCount}</CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Yellow flags</CardTitle>
+        </CardHeader>
+        <CardContent className="text-lg font-semibold text-amber-700 dark:text-amber-300">
+          {yellowCount}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function FlagsList({
+  transactions,
+  summary,
+  counterparties,
+}: {
+  transactions: Transaction[];
+  summary: Summary;
+  counterparties: CounterpartySummary[];
+}) {
+  // A transaction-level flag belongs to the transaction in its first row number
+  // (for F2 that is the OUT; the following rows are the INs it was compared to).
+  const rows = useMemo(() => {
+    const byRow = new Map<number, Flag[]>();
+    for (const f of counterparties.flatMap((c) => c.flags)) {
+      const row = f.rowNumbers[0];
+      byRow.set(row, [...(byRow.get(row) ?? []), f]);
+    }
+    const txByRow = new Map(transactions.map((t) => [t.rowNumber, t]));
+    return [...byRow.entries()]
+      .map(([rowNumber, flags]) => ({ rowNumber, flags, tx: txByRow.get(rowNumber) }))
+      .sort(
+        (a, b) =>
+          severityRank(highestSeverity(a.flags)) - severityRank(highestSeverity(b.flags)) ||
+          a.rowNumber - b.rowNumber,
+      );
+  }, [transactions, counterparties]);
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-bold">Flags</h2>
+
+      {summary.accountFlags.map((f, i) => (
+        <div key={i} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[f.severity]}`}>
+          <div className="mb-1 flex items-center gap-2 font-medium">
+            <SeverityBadge severity={f.severity}>{f.id}</SeverityBadge>
+            Account-level flag
+          </div>
+          <div>{f.reason}</div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            {f.rowNumbers.length} transactions involved
+          </div>
+        </div>
+      ))}
+
+      {rows.length === 0 && summary.accountFlags.length === 0 && (
+        <p className="text-sm text-muted-foreground">No flags were raised.</p>
+      )}
+
+      {rows.map(({ rowNumber, flags, tx }) => (
+        <div key={rowNumber} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[highestSeverity(flags)]}`}>
+          <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
+            <span>Row {rowNumber}</span>
+            {tx && (
+              <>
+                <span>{formatDate(tx.date)}</span>
+                <span>
+                  {tx.direction} {formatAmount(tx.amount)} {tx.currency}
+                </span>
+                <span>{tx.counterpartyName || counterpartyKey(tx)}</span>
+              </>
+            )}
+          </div>
+          <ul className="space-y-1">
+            {flags
+              .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.id.localeCompare(b.id))
+              .map((f, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <SeverityBadge severity={f.severity}>{f.id}</SeverityBadge>
+                  <span>{f.reason}</span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function FlagBadges({ flags }: { flags: Flag[] }) {
+  if (flags.length === 0) return <span className="text-muted-foreground">-</span>;
+  const groups = new Map<string, Flag[]>();
+  for (const f of flags) {
+    const key = `${f.id}|${f.severity}`;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {[...groups.values()]
+        .sort((a, b) => severityRank(a[0].severity) - severityRank(b[0].severity) || a[0].id.localeCompare(b[0].id))
+        .map((g) => (
+          <SeverityBadge key={`${g[0].id}${g[0].severity}`} severity={g[0].severity} title={g.map((f) => f.reason).join("\n")}>
+            {g[0].id}
+            {g.length > 1 ? ` ×${g.length}` : ""}
+          </SeverityBadge>
+        ))}
+    </div>
+  );
+}
+
+function CounterpartyTable({ counterparties }: { counterparties: CounterpartySummary[] }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-bold">Counterparties</h2>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => downloadCsv("counterparties.csv", buildCounterpartyCsv(counterparties))}
+        >
+          <Download />
+          Download CSV
+        </Button>
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Counterparty</TableHead>
+            <TableHead>Country</TableHead>
+            <TableHead>In</TableHead>
+            <TableHead>Out</TableHead>
+            <TableHead>First / last</TableHead>
+            <TableHead>Flags</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {counterparties.map((cp) => (
+            <TableRow key={cp.key}>
+              <TableCell>
+                <div className="font-medium">{cp.name}</div>
+                <div className="text-xs text-muted-foreground">{cp.paymentTypes.join(", ")}</div>
+              </TableCell>
+              <TableCell>{cp.country || "-"}</TableCell>
+              <TableCell>
+                <div>{cp.inCount} ×</div>
+                {formatTotals(cp.inTotals).map((l) => (
+                  <div key={l}>{l}</div>
+                ))}
+              </TableCell>
+              <TableCell>
+                <div>{cp.outCount} ×</div>
+                {formatTotals(cp.outTotals).map((l) => (
+                  <div key={l}>{l}</div>
+                ))}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-xs">
+                {formatDate(cp.firstDate)}
+                <br />
+                {formatDate(cp.lastDate)}
+              </TableCell>
+              <TableCell>
+                <FlagBadges flags={cp.flags} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
+function ExcludedTable({ transactions }: { transactions: Transaction[] }) {
+  if (transactions.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-bold">Rejected / in progress</h2>
+      <p className="text-sm text-muted-foreground">These transactions are not included in any totals.</p>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Row</TableHead>
+            <TableHead>Date</TableHead>
+            <TableHead>Direction</TableHead>
+            <TableHead>Amount</TableHead>
+            <TableHead>Counterparty</TableHead>
+            <TableHead>Status</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {transactions.map((t) => (
+            <TableRow key={t.rowNumber}>
+              <TableCell>{t.rowNumber}</TableCell>
+              <TableCell className="whitespace-nowrap">{formatDate(t.date)}</TableCell>
+              <TableCell>{t.direction}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                {formatAmount(t.amount)} {t.currency}
+              </TableCell>
+              <TableCell>{t.counterpartyName || counterpartyKey(t)}</TableCell>
+              <TableCell>{t.paymentStatus === "in_progress" ? "in progress" : "rejected"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}

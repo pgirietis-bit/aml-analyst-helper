@@ -34,8 +34,8 @@ export default function Home() {
     <main className="min-h-screen flex flex-col items-center justify-center gap-6 p-5 text-center">
       <h1 className="text-4xl font-bold">AML Case Assistant</h1>
       <p className="max-w-xl text-muted-foreground">
-        Document AML alert investigations faster. Sensitive data is masked in your browser before
-        anything reaches AI.
+        Document AML alert investigations faster. Your transaction data is processed in your
+        browser and is not uploaded.
       </p>
       <Suspense fallback={<div className="h-9" />}>
         <HomeActions />

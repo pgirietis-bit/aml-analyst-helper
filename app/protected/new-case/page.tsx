@@ -613,14 +613,19 @@ function CounterpartyTable({
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-bold">Counterparties</h2>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => downloadCsv("counterparties.csv", buildCounterpartyCsv(counterparties))}
-        >
-          <Download />
-          Download CSV
-        </Button>
+        <div className="flex items-center gap-3">
+          <p className="text-xs text-muted-foreground">
+            The export contains unmasked data and stays on this computer.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => downloadCsv("counterparties.csv", buildCounterpartyCsv(counterparties))}
+          >
+            <Download />
+            Download CSV
+          </Button>
+        </div>
       </div>
       <Table>
         <TableHeader>

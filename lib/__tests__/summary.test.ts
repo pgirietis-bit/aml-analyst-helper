@@ -57,6 +57,15 @@ describe("grouping", () => {
     expect(cp?.name).toBe("UAB Baltijos Prekyba");
   });
 
+  it("keeps rows without name and IBAN as separate counterparties", () => {
+    const s = buildCounterpartySummary([
+      tx({ rowNumber: 2, counterpartyName: "" }),
+      tx({ rowNumber: 3, counterpartyName: "  " }),
+      tx({ rowNumber: 4, counterpartyName: "Named" }),
+    ]);
+    expect(s.counterparties.map((c) => c.key).sort()).toEqual(["(unknown, row 2)", "(unknown, row 3)", "named"]);
+  });
+
   it("collects country and distinct payment types", () => {
     const s = buildCounterpartySummary([
       tx({ paymentType: "transfer", counterpartyCountry: "" }),

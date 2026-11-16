@@ -3,7 +3,10 @@ export type Direction = "IN" | "OUT";
 export type PaymentStatus = "accepted" | "rejected" | "in_progress";
 
 export type Transaction = {
-  /** Line number in the CSV file (header is line 1, first data row is line 2). */
+  /**
+   * Record number in the CSV file (header is 1, first data row is 2). This equals
+   * the file line unless a quoted field contains a line break.
+   */
   rowNumber: number;
   date: Date;
   direction: Direction;
@@ -27,7 +30,7 @@ export type Flag = {
   severity: Severity;
   /** Short human-readable sentence with the numbers behind the flag. */
   reason: string;
-  /** Line numbers of the CSV rows that triggered the flag. */
+  /** Row numbers (see Transaction.rowNumber) of the transactions that triggered the flag. */
   rowNumbers: number[];
   /** Counterparty the flag belongs to, or null for account-level flags (F3). */
   counterpartyKey: string | null;

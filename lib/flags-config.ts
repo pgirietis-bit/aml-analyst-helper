@@ -9,7 +9,7 @@ export const flagsConfig = {
     "NP", "PG", "SS", "SY", "VE", "VN", "VG", "YE", "AE",
   ],
 
-  /** F2: large OUT shortly after IN of a similar amount. */
+  /** F2: large OUT that is at least minRatio of the INs received in the previous windowDays. */
   passThrough: {
     windowDays: 3,
     minOutAmount: 500,

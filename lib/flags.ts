@@ -3,14 +3,20 @@ import type { Flag, Transaction } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** True when the row has neither a counterparty name nor an IBAN / account number. */
+export function isUnknownCounterparty(t: Transaction): boolean {
+  return !t.counterpartyIban && t.counterpartyName.trim() === "";
+}
+
 /**
  * Stable key for a counterparty: the IBAN / account number (spaces removed,
- * uppercase) if present, otherwise the trimmed lowercase name.
+ * uppercase) if present, otherwise the trimmed lowercase name. A row with
+ * neither gets its own key, so unrelated unknown rows are never merged.
  */
 export function counterpartyKey(t: Transaction): string {
   if (t.counterpartyIban) return t.counterpartyIban.replace(/\s+/g, "").toUpperCase();
   const name = t.counterpartyName.trim().toLowerCase();
-  return name === "" ? "(unknown)" : name;
+  return name === "" ? `(unknown, row ${t.rowNumber})` : name;
 }
 
 const FLAG_LABELS: Record<Flag["id"], string> = {
@@ -34,7 +40,7 @@ const money = (amount: number, currency: string) =>
 const MAX_ROWS_IN_REASON = 10;
 
 /** "row 2" / "rows 2, 5" / "rows 1, 2, ... and 4 more" */
-function rowsLabel(rowNumbers: number[]): string {
+export function rowsLabel(rowNumbers: number[]): string {
   const shown = rowNumbers.slice(0, MAX_ROWS_IN_REASON).join(", ");
   const more = rowNumbers.length - MAX_ROWS_IN_REASON;
   const list = more > 0 ? `${shown} and ${more} more` : shown;
@@ -53,14 +59,15 @@ function countryRisk(country: string, config: FlagsConfig): "red" | "yellow" | n
   return null;
 }
 
-/** F1: accepted transfer or ATM transaction involving a high-risk country. */
+/** F1: accepted transaction (any payment type) with a counterparty in a high- or medium-risk country. */
 function flagHighRiskCountry(accepted: Transaction[], config: FlagsConfig): Flag[] {
   const flags: Flag[] = [];
   for (const t of accepted) {
-    if (!t.isAtm && t.paymentType.toLowerCase() !== "transfer") continue;
     const risk = countryRisk(t.counterpartyCountry, config);
     if (!risk) continue;
-    const kind = t.isAtm ? "ATM withdrawal" : `${t.direction} transfer`;
+    const kind = t.isAtm
+      ? "ATM withdrawal"
+      : `${t.direction} ${t.paymentType.toLowerCase() === "transfer" ? "transfer" : "payment"}`;
     flags.push({
       id: "F1",
       severity: risk,
@@ -72,7 +79,7 @@ function flagHighRiskCountry(accepted: Transaction[], config: FlagsConfig): Flag
   return flags;
 }
 
-/** F2: accepted OUT that is close to what came in during the previous days. */
+/** F2: accepted OUT that is at least minRatio of the accepted INs (same currency) of the previous days. */
 function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
   const { windowDays, minOutAmount, minRatio } = config.passThrough;
   const ins = accepted.filter((t) => t.direction === "IN");
@@ -86,7 +93,7 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
       (t) => t.currency === out.currency && t.date.getTime() >= from && t.date.getTime() <= to,
     );
     const sum = related.reduce((acc, t) => acc + t.amount, 0);
-    // Ignore small inflows: they are not a meaningful source for the OUT.
+    // A small total inflow is not a meaningful source for the OUT (e.g. IN 50, OUT 800 rent).
     if (sum < minOutAmount) continue;
     if (out.amount < minRatio * sum - 1e-9) continue;
 
@@ -107,11 +114,14 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
   return flags;
 }
 
-/** F3: many different payers of small amounts in a rolling window. One flag per account. */
+/**
+ * F3: many different payers of small amounts in a rolling window. One flag per account.
+ * Rows without a counterparty name and IBAN are not counted as payers.
+ */
 function flagManySmallInbound(accepted: Transaction[], config: FlagsConfig): Flag[] {
   const { windowDays, maxAmount, yellowPayers, redPayers } = config.manySmallInbound;
   const small = accepted
-    .filter((t) => t.direction === "IN" && t.amount < maxAmount)
+    .filter((t) => t.direction === "IN" && t.amount < maxAmount && !isUnknownCounterparty(t))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 
   let best: { count: number; currency: string; rows: Transaction[] } | null = null;

@@ -87,8 +87,31 @@ describe("F1 high-risk country", () => {
   it("no flag when the transaction is not accepted", () => {
     expect(ids([tx({ counterpartyCountry: "RU", paymentStatus: "rejected" })], "F1")).toHaveLength(0);
   });
-  it("no flag for other payment types such as card payments", () => {
-    expect(ids([tx({ counterpartyCountry: "RU", paymentType: "card_payment" })], "F1")).toHaveLength(0);
+  it.each(["card_payment", "card", "", "SEPA instant", "Transfer"])("flags payment type %j too", (paymentType) => {
+    const [f] = ids([tx({ counterpartyCountry: "RU", paymentType })], "F1");
+    expect(f.severity).toBe("red");
+  });
+  it("calls a non-transfer a payment in the reason", () => {
+    const [f] = ids([tx({ counterpartyCountry: "RU", paymentType: "card_payment" })], "F1");
+    expect(f.reason).toBe("IN payment of 100.00 EUR with Russia (RU), a high-risk country.");
+  });
+});
+
+describe("flags config", () => {
+  const { redCountries, yellowCountries, manySmallInbound } = flagsConfig;
+
+  it("uses two-letter uppercase country codes", () => {
+    for (const code of [...redCountries, ...yellowCountries]) expect(code).toMatch(/^[A-Z]{2}$/);
+  });
+  it("has no country on both the red and the yellow list", () => {
+    expect(redCountries.filter((c) => yellowCountries.includes(c))).toEqual([]);
+  });
+  it("has no duplicate countries within a list", () => {
+    expect(new Set(redCountries).size).toBe(redCountries.length);
+    expect(new Set(yellowCountries).size).toBe(yellowCountries.length);
+  });
+  it("needs at least as many payers for red as for yellow", () => {
+    expect(manySmallInbound.redPayers).toBeGreaterThanOrEqual(manySmallInbound.yellowPayers);
   });
 });
 
@@ -156,6 +179,14 @@ describe("F2 pass-through", () => {
   it("ignores INs older than the window", () => {
     expect(ids([tx({ amount: 1000, day: 1 }), tx({ direction: "OUT", amount: 900, day: 5 })], "F2")).toHaveLength(0);
   });
+  it("includes an IN exactly 3 days before the OUT, but not one hour earlier", () => {
+    const out = new Date(Date.UTC(2026, 0, 4));
+    const inAt = (ms: number) => tx({ amount: 1000, date: new Date(out.getTime() - ms) });
+    const outTx = () => tx({ direction: "OUT", amount: 900, date: out });
+    const HOUR = 60 * 60 * 1000;
+    expect(ids([inAt(72 * HOUR), outTx()], "F2")).toHaveLength(1);
+    expect(ids([inAt(73 * HOUR), outTx()], "F2")).toHaveLength(0);
+  });
   it("ignores an OUT below the minimum amount", () => {
     expect(ids([tx({ amount: 400, day: 1 }), tx({ direction: "OUT", amount: 400, day: 2 })], "F2")).toHaveLength(0);
   });
@@ -207,6 +238,22 @@ describe("F3 many small inbound", () => {
     // 10 payers, 40 days apart from each other
     const txs = Array.from({ length: 10 }, (_, i) => tx({ counterpartyName: `P${i}`, day: 1 + i * 40 }));
     expect(ids(txs, "F3")).toHaveLength(0);
+  });
+  it("counts payers up to just before 30 days after the first, not at exactly 30 days", () => {
+    // 9 payers on 1 Jan; the 10th pays 29 days later (in the window) or 30 days later (outside it)
+    const nine = payers(9);
+    expect(ids([...nine, tx({ counterpartyName: "Late", day: 30 })], "F3")).toHaveLength(1);
+    expect(ids([...nine, tx({ counterpartyName: "Late", day: 31 })], "F3")).toHaveLength(0);
+  });
+  it("does not count rows without a counterparty name and IBAN as payers", () => {
+    const unknown = Array.from({ length: 12 }, () => tx({ counterpartyName: "" }));
+    expect(ids(unknown, "F3")).toHaveLength(0);
+    expect(ids([...payers(9), ...unknown], "F3")).toHaveLength(0);
+  });
+  it("still flags when enough known payers exist next to unknown rows", () => {
+    const unknown = Array.from({ length: 5 }, () => tx({ counterpartyName: "" }));
+    const [f] = ids([...payers(10), ...unknown], "F3");
+    expect(f.reason).toMatch(/^10 different payers/);
   });
   it("ignores OUT and non-accepted transactions", () => {
     const txs = payers(12).map((t, i) => (i < 3 ? { ...t, paymentStatus: "rejected" as const } : t));

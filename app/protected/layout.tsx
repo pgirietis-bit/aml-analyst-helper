@@ -1,10 +1,19 @@
-import { DeployButton } from "@/components/deploy-button";
 import { EnvVarWarning } from "@/components/env-var-warning";
 import { AuthButton } from "@/components/auth-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
+import { requireUser } from "@/lib/supabase/require-user";
 import { hasEnvVars } from "@/lib/utils";
 import Link from "next/link";
 import { Suspense } from "react";
+
+/**
+ * Second gate behind the proxy: nothing below renders for a signed-out user.
+ * Pages that load data must still call requireUser() themselves.
+ */
+async function AuthGate({ children }: { children: React.ReactNode }) {
+  await requireUser();
+  return <>{children}</>;
+}
 
 export default function ProtectedLayout({
   children,
@@ -17,16 +26,12 @@ export default function ProtectedLayout({
         <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
           <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
             <div className="flex gap-5 items-center font-semibold">
-              <Link href={"/"}>Next.js Supabase Starter</Link>
               <Link
                 href={"/protected/new-case"}
                 className="font-normal hover:underline"
               >
                 New case
               </Link>
-              <div className="flex items-center gap-2">
-                <DeployButton />
-              </div>
             </div>
             {!hasEnvVars ? (
               <EnvVarWarning />
@@ -38,7 +43,9 @@ export default function ProtectedLayout({
           </div>
         </nav>
         <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
-          {children}
+          <Suspense>
+            <AuthGate>{children}</AuthGate>
+          </Suspense>
         </div>
 
         <footer className="w-full flex items-center justify-center border-t mx-auto text-center text-xs gap-8 py-16">

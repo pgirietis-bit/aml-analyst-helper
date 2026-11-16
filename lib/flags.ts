@@ -1,0 +1,156 @@
+import { flagsConfig, type FlagsConfig } from "./flags-config";
+import type { Flag, Transaction } from "./types";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Stable key for a counterparty: the IBAN / account number (spaces removed,
+ * uppercase) if present, otherwise the trimmed lowercase name.
+ */
+export function counterpartyKey(t: Transaction): string {
+  if (t.counterpartyIban) return t.counterpartyIban.replace(/\s+/g, "").toUpperCase();
+  const name = t.counterpartyName.trim().toLowerCase();
+  return name === "" ? "(unknown)" : name;
+}
+
+const money = (amount: number, currency: string) => `${amount.toFixed(2)} ${currency}`.trim();
+
+function countryRisk(country: string, config: FlagsConfig): "red" | "yellow" | null {
+  if (config.redCountries.includes(country)) return "red";
+  if (config.yellowCountries.includes(country)) return "yellow";
+  return null;
+}
+
+/** F1: accepted transfer or ATM transaction involving a high-risk country. */
+function flagHighRiskCountry(accepted: Transaction[], config: FlagsConfig): Flag[] {
+  const flags: Flag[] = [];
+  for (const t of accepted) {
+    if (!t.isAtm && t.paymentType.toLowerCase() !== "transfer") continue;
+    const risk = countryRisk(t.counterpartyCountry, config);
+    if (!risk) continue;
+    const kind = t.isAtm ? "ATM withdrawal" : `${t.direction} transfer`;
+    flags.push({
+      id: "F1",
+      severity: risk,
+      reason: `${kind} of ${money(t.amount, t.currency)} with ${t.counterpartyCountry}, a ${risk === "red" ? "high-risk" : "medium-risk"} country.`,
+      rowNumbers: [t.rowNumber],
+      counterpartyKey: counterpartyKey(t),
+    });
+  }
+  return flags;
+}
+
+/** F2: accepted OUT that is close to what came in during the previous days. */
+function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
+  const { windowDays, minOutAmount, minRatio } = config.passThrough;
+  const ins = accepted.filter((t) => t.direction === "IN");
+  const flags: Flag[] = [];
+
+  for (const out of accepted) {
+    if (out.direction !== "OUT" || out.amount < minOutAmount) continue;
+    const to = out.date.getTime();
+    const from = to - windowDays * DAY_MS;
+    const related = ins.filter(
+      (t) => t.currency === out.currency && t.date.getTime() >= from && t.date.getTime() <= to,
+    );
+    const sum = related.reduce((acc, t) => acc + t.amount, 0);
+    if (sum === 0) continue;
+    if (out.amount < minRatio * sum - 1e-9) continue;
+
+    const risk = countryRisk(out.counterpartyCountry, config);
+    const percent = Math.round((out.amount / sum) * 100);
+    flags.push({
+      id: "F2",
+      severity: risk ? "red" : "yellow",
+      reason:
+        `OUT of ${money(out.amount, out.currency)} is ${percent}% of the ${money(sum, out.currency)} received in the previous ${windowDays} days` +
+        (risk ? `, sent to ${out.counterpartyCountry} (${risk === "red" ? "high-risk" : "medium-risk"} country).` : "."),
+      rowNumbers: [out.rowNumber, ...related.map((t) => t.rowNumber)],
+      counterpartyKey: counterpartyKey(out),
+    });
+  }
+  return flags;
+}
+
+/** F3: many different payers of small amounts in a rolling window. One flag per account. */
+function flagManySmallInbound(accepted: Transaction[], config: FlagsConfig): Flag[] {
+  const { windowDays, maxAmount, yellowPayers, redPayers } = config.manySmallInbound;
+  const small = accepted
+    .filter((t) => t.direction === "IN" && t.amount < maxAmount)
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+
+  let best: { count: number; currency: string; rows: Transaction[] } | null = null;
+
+  for (const currency of new Set(small.map((t) => t.currency))) {
+    const list = small.filter((t) => t.currency === currency);
+    for (let i = 0; i < list.length; i++) {
+      const end = list[i].date.getTime() + windowDays * DAY_MS;
+      const rows = list.slice(i).filter((t) => t.date.getTime() < end);
+      const count = new Set(rows.map(counterpartyKey)).size;
+      if (!best || count > best.count) best = { count, currency, rows };
+    }
+  }
+
+  if (!best || best.count < yellowPayers) return [];
+  return [
+    {
+      id: "F3",
+      severity: best.count >= redPayers ? "red" : "yellow",
+      reason: `${best.count} different payers sent amounts under ${money(maxAmount, best.currency)} within ${windowDays} days.`,
+      rowNumbers: best.rows.map((t) => t.rowNumber),
+      counterpartyKey: null,
+    },
+  ];
+}
+
+/** F4: rejected or in-progress transaction. */
+function flagNotAccepted(transactions: Transaction[]): Flag[] {
+  return transactions
+    .filter((t) => t.paymentStatus !== "accepted")
+    .map((t) => ({
+      id: "F4" as const,
+      severity: "yellow" as const,
+      reason: `${t.direction} payment of ${money(t.amount, t.currency)} is ${t.paymentStatus === "in_progress" ? "in progress" : "rejected"} and excluded from totals.`,
+      rowNumbers: [t.rowNumber],
+      counterpartyKey: counterpartyKey(t),
+    }));
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Whole word / phrase match: the keyword must not touch another letter. */
+function keywordRegex(keyword: string): RegExp {
+  const phrase = keyword.trim().split(/\s+/).map(escapeRegExp).join("\\s+");
+  return new RegExp(`(?<!\\p{L})${phrase}(?!\\p{L})`, "iu");
+}
+
+/** F5: risky keyword in the payment description. */
+function flagKeywords(transactions: Transaction[], config: FlagsConfig): Flag[] {
+  const matchers = config.keywords.map((k) => ({ keyword: k, regex: keywordRegex(k) }));
+  const flags: Flag[] = [];
+  for (const t of transactions) {
+    const matched = matchers.filter((m) => m.regex.test(t.paymentDesc)).map((m) => m.keyword);
+    if (matched.length === 0) continue;
+    flags.push({
+      id: "F5",
+      severity: "yellow",
+      reason: `Payment description contains ${matched.map((k) => `"${k}"`).join(", ")}.`,
+      rowNumbers: [t.rowNumber],
+      counterpartyKey: counterpartyKey(t),
+    });
+  }
+  return flags;
+}
+
+export function computeFlags(transactions: Transaction[], config: FlagsConfig = flagsConfig): Flag[] {
+  const accepted = transactions.filter((t) => t.paymentStatus === "accepted");
+  return [
+    ...flagHighRiskCountry(accepted, config),
+    ...flagPassThrough(accepted, config),
+    ...flagManySmallInbound(accepted, config),
+    ...flagNotAccepted(transactions),
+    ...flagKeywords(transactions, config),
+  ];
+}

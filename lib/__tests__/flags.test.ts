@@ -51,6 +51,15 @@ describe("F1 high-risk country", () => {
     const [f] = ids([tx({ counterpartyCountry: "AE" })], "F1");
     expect(f.severity).toBe("yellow");
   });
+  it("reason shows the country name with its code and a formatted amount", () => {
+    const [f] = ids([tx({ direction: "OUT", amount: 4300, counterpartyCountry: "AE" })], "F1");
+    expect(f.reason).toBe("OUT transfer of 4,300.00 EUR with United Arab Emirates (AE), a medium-risk country.");
+  });
+  it("reason falls back to the bare code for an unknown country name", () => {
+    const config = { ...flagsConfig, redCountries: [...flagsConfig.redCountries, "ZZ"] };
+    const [f] = computeFlags([tx({ counterpartyCountry: "ZZ" })], config).filter((x) => x.id === "F1");
+    expect(f.reason).toBe("IN transfer of 100.00 EUR with ZZ, a high-risk country.");
+  });
   it("no flag for a normal country", () => {
     expect(ids([tx({ counterpartyCountry: "LT" })], "F1")).toHaveLength(0);
   });
@@ -77,7 +86,7 @@ describe("F2 pass-through", () => {
       "F2",
     );
     expect(f.reason).toBe(
-      "OUT 4,300 EUR (row 3) is 96% of IN 4,500 EUR received in the previous 3 days (row 2).",
+      "OUT 4,300.00 EUR (row 3) is 96% of IN 4,500.00 EUR received in the previous 3 days (row 2).",
     );
   });
   it("reason lists several IN rows and the risk country", () => {
@@ -90,7 +99,7 @@ describe("F2 pass-through", () => {
       "F2",
     );
     expect(f.reason).toBe(
-      "OUT 1,000 EUR (row 9) is 100% of IN 1,000.5 EUR received in the previous 3 days (rows 2, 5), sent to AE (medium-risk country).",
+      "OUT 1,000.00 EUR (row 9) is 100% of IN 1,000.50 EUR received in the previous 3 days (rows 2, 5), sent to United Arab Emirates (AE), a medium-risk country.",
     );
   });
   it("reason shortens a long list of IN rows", () => {
@@ -161,7 +170,7 @@ describe("F3 many small inbound", () => {
   it("one flag only, with the highest count", () => {
     const flags = ids(payers(25), "F3");
     expect(flags).toHaveLength(1);
-    expect(flags[0].reason).toContain("25 different payers");
+    expect(flags[0].reason).toBe("25 different payers sent amounts under 500.00 EUR within 30 days.");
   });
   it("no flag at 9 payers", () => {
     expect(ids(payers(9), "F3")).toHaveLength(0);

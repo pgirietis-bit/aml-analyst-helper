@@ -13,11 +13,9 @@ export function counterpartyKey(t: Transaction): string {
   return name === "" ? "(unknown)" : name;
 }
 
-const money = (amount: number, currency: string) => `${amount.toFixed(2)} ${currency}`.trim();
-
-/** "4,300 EUR": thousands separators, decimals only when needed. */
-const moneyShort = (amount: number, currency: string) =>
-  `${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`.trim();
+/** "4,300.00 EUR": same format as the amounts shown in the UI. */
+const money = (amount: number, currency: string) =>
+  `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`.trim();
 
 const MAX_ROWS_IN_REASON = 10;
 
@@ -27,6 +25,12 @@ function rowsLabel(rowNumbers: number[]): string {
   const more = rowNumbers.length - MAX_ROWS_IN_REASON;
   const list = more > 0 ? `${shown} and ${more} more` : shown;
   return `${rowNumbers.length === 1 ? "row" : "rows"} ${list}`;
+}
+
+/** "United Arab Emirates (AE)", or just the code when the name is unknown. */
+function countryLabel(code: string, config: FlagsConfig): string {
+  const name = config.countryNames[code];
+  return name ? `${name} (${code})` : code;
 }
 
 function countryRisk(country: string, config: FlagsConfig): "red" | "yellow" | null {
@@ -46,7 +50,7 @@ function flagHighRiskCountry(accepted: Transaction[], config: FlagsConfig): Flag
     flags.push({
       id: "F1",
       severity: risk,
-      reason: `${kind} of ${money(t.amount, t.currency)} with ${t.counterpartyCountry}, a ${risk === "red" ? "high-risk" : "medium-risk"} country.`,
+      reason: `${kind} of ${money(t.amount, t.currency)} with ${countryLabel(t.counterpartyCountry, config)}, a ${risk === "red" ? "high-risk" : "medium-risk"} country.`,
       rowNumbers: [t.rowNumber],
       counterpartyKey: counterpartyKey(t),
     });
@@ -78,8 +82,10 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
       id: "F2",
       severity: risk ? "red" : "yellow",
       reason:
-        `OUT ${moneyShort(out.amount, out.currency)} (row ${out.rowNumber}) is ${percent}% of IN ${moneyShort(sum, out.currency)} received in the previous ${windowDays} days (${rowsLabel(related.map((t) => t.rowNumber))})` +
-        (risk ? `, sent to ${out.counterpartyCountry} (${risk === "red" ? "high-risk" : "medium-risk"} country).` : "."),
+        `OUT ${money(out.amount, out.currency)} (row ${out.rowNumber}) is ${percent}% of IN ${money(sum, out.currency)} received in the previous ${windowDays} days (${rowsLabel(related.map((t) => t.rowNumber))})` +
+        (risk
+          ? `, sent to ${countryLabel(out.counterpartyCountry, config)}, a ${risk === "red" ? "high-risk" : "medium-risk"} country.`
+          : "."),
       rowNumbers: [out.rowNumber, ...related.map((t) => t.rowNumber)],
       counterpartyKey: counterpartyKey(out),
     });

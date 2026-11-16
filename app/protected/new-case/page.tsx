@@ -34,6 +34,7 @@ import type {
   CounterpartySummary,
   CurrencyTotals,
   Flag,
+  FlagId,
   Severity,
   Summary,
   Transaction,
@@ -68,6 +69,14 @@ const SEVERITY_ROW: Record<Severity, string> = {
   yellow: "border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-950/30",
 };
 
+const FLAG_LABELS: Record<FlagId, string> = {
+  F1: "High-risk country",
+  F2: "Pass-through",
+  F3: "Many small inbound",
+  F4: "Rejected / pending",
+  F5: "Keyword",
+};
+
 const severityRank = (s: Severity) => (s === "red" ? 0 : 1);
 
 function formatAmount(n: number): string {
@@ -97,6 +106,27 @@ function SeverityBadge({ severity, children, title }: { severity: Severity; chil
       {children}
     </Badge>
   );
+}
+
+type FlagRow = { rowNumber: number; flags: Flag[]; tx: Transaction | undefined };
+
+// A transaction-level flag belongs to the transaction in its first row number
+// (for F2 that is the OUT; the following rows are the INs it was compared to).
+// Rows are sorted red first, then by row number.
+function buildFlagRows(transactions: Transaction[], counterparties: CounterpartySummary[]): FlagRow[] {
+  const byRow = new Map<number, Flag[]>();
+  for (const f of counterparties.flatMap((c) => c.flags)) {
+    const row = f.rowNumbers[0];
+    byRow.set(row, [...(byRow.get(row) ?? []), f]);
+  }
+  const txByRow = new Map(transactions.map((t) => [t.rowNumber, t]));
+  return [...byRow.entries()]
+    .map(([rowNumber, flags]) => ({ rowNumber, flags, tx: txByRow.get(rowNumber) }))
+    .sort(
+      (a, b) =>
+        severityRank(highestSeverity(a.flags)) - severityRank(highestSeverity(b.flags)) ||
+        a.rowNumber - b.rowNumber,
+    );
 }
 
 // ---------- CSV export of the counterparty table ----------
@@ -277,12 +307,15 @@ function Results({ result }: { result: AnalysisResult }) {
     [summary],
   );
 
-  const allFlags = useMemo(
-    () => [...summary.counterparties.flatMap((c) => c.flags), ...summary.accountFlags],
-    [summary],
+  const flagRows = useMemo(
+    () => buildFlagRows(transactions, summary.counterparties),
+    [transactions, summary],
   );
-  const redCount = allFlags.filter((f) => f.severity === "red").length;
-  const yellowCount = allFlags.length - redCount;
+  // A transaction counts once, under its highest severity.
+  const redCount = flagRows.filter((r) => highestSeverity(r.flags) === "red").length;
+  const yellowCount = flagRows.length - redCount;
+  const accountRed = summary.accountFlags.filter((f) => f.severity === "red").length;
+  const accountYellow = summary.accountFlags.length - accountRed;
 
   return (
     <div className="flex flex-col gap-8">
@@ -305,9 +338,15 @@ function Results({ result }: { result: AnalysisResult }) {
         <p className="text-sm text-muted-foreground">No valid transactions were found.</p>
       ) : (
         <>
-          <TopSummary summary={summary} redCount={redCount} yellowCount={yellowCount} />
-          <FlagsList transactions={transactions} summary={summary} counterparties={summary.counterparties} />
-          <CounterpartyTable counterparties={counterparties} />
+          <TopSummary
+            summary={summary}
+            redCount={redCount}
+            yellowCount={yellowCount}
+            accountRed={accountRed}
+            accountYellow={accountYellow}
+          />
+          <FlagsList flagRows={flagRows} accountFlags={summary.accountFlags} />
+          <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
           <ExcludedTable transactions={summary.excluded} />
         </>
       )}
@@ -319,16 +358,21 @@ function TopSummary({
   summary,
   redCount,
   yellowCount,
+  accountRed,
+  accountYellow,
 }: {
   summary: Summary;
   redCount: number;
   yellowCount: number;
+  accountRed: number;
+  accountYellow: number;
 }) {
   const tiles: { label: string; lines: string[] }[] = [
     { label: "Total in (accepted)", lines: formatTotals(summary.totals.inTotals) },
     { label: "Total out (accepted)", lines: formatTotals(summary.totals.outTotals) },
   ];
   return (
+    <div className="flex flex-col gap-2">
     <div className="grid gap-4 sm:grid-cols-4">
       {tiles.map((t) => (
         <Card key={t.label}>
@@ -342,57 +386,39 @@ function TopSummary({
       ))}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">Red flags</CardTitle>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Transactions with red flags</CardTitle>
         </CardHeader>
         <CardContent className="text-lg font-semibold text-red-700 dark:text-red-300">{redCount}</CardContent>
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">Yellow flags</CardTitle>
+          <CardTitle className="text-sm font-medium text-muted-foreground">Transactions with yellow flags</CardTitle>
         </CardHeader>
         <CardContent className="text-lg font-semibold text-amber-700 dark:text-amber-300">
           {yellowCount}
         </CardContent>
       </Card>
     </div>
+    {accountRed + accountYellow > 0 && (
+      <p className="text-sm text-muted-foreground">
+        Account-level flags: {accountRed} red, {accountYellow} yellow
+      </p>
+    )}
+    </div>
   );
 }
 
-function FlagsList({
-  transactions,
-  summary,
-  counterparties,
-}: {
-  transactions: Transaction[];
-  summary: Summary;
-  counterparties: CounterpartySummary[];
-}) {
-  // A transaction-level flag belongs to the transaction in its first row number
-  // (for F2 that is the OUT; the following rows are the INs it was compared to).
-  const rows = useMemo(() => {
-    const byRow = new Map<number, Flag[]>();
-    for (const f of counterparties.flatMap((c) => c.flags)) {
-      const row = f.rowNumbers[0];
-      byRow.set(row, [...(byRow.get(row) ?? []), f]);
-    }
-    const txByRow = new Map(transactions.map((t) => [t.rowNumber, t]));
-    return [...byRow.entries()]
-      .map(([rowNumber, flags]) => ({ rowNumber, flags, tx: txByRow.get(rowNumber) }))
-      .sort(
-        (a, b) =>
-          severityRank(highestSeverity(a.flags)) - severityRank(highestSeverity(b.flags)) ||
-          a.rowNumber - b.rowNumber,
-      );
-  }, [transactions, counterparties]);
-
+function FlagsList({ flagRows, accountFlags }: { flagRows: FlagRow[]; accountFlags: Flag[] }) {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-xl font-bold">Flags</h2>
 
-      {summary.accountFlags.map((f, i) => (
+      {accountFlags.map((f, i) => (
         <div key={i} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[f.severity]}`}>
           <div className="mb-1 flex items-center gap-2 font-medium">
-            <SeverityBadge severity={f.severity}>{f.id}</SeverityBadge>
+            <SeverityBadge severity={f.severity} title={f.id}>
+              {FLAG_LABELS[f.id]}
+            </SeverityBadge>
             Account-level flag
           </div>
           <div>{f.reason}</div>
@@ -402,11 +428,11 @@ function FlagsList({
         </div>
       ))}
 
-      {rows.length === 0 && summary.accountFlags.length === 0 && (
+      {flagRows.length === 0 && accountFlags.length === 0 && (
         <p className="text-sm text-muted-foreground">No flags were raised.</p>
       )}
 
-      {rows.map(({ rowNumber, flags, tx }) => (
+      {flagRows.map(({ rowNumber, flags, tx }) => (
         <div key={rowNumber} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[highestSeverity(flags)]}`}>
           <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
             <span>Row {rowNumber}</span>
@@ -421,11 +447,13 @@ function FlagsList({
             )}
           </div>
           <ul className="space-y-1">
-            {flags
+            {[...flags]
               .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.id.localeCompare(b.id))
               .map((f, i) => (
                 <li key={i} className="flex items-start gap-2">
-                  <SeverityBadge severity={f.severity}>{f.id}</SeverityBadge>
+                  <SeverityBadge severity={f.severity} title={f.id}>
+                    {FLAG_LABELS[f.id]}
+                  </SeverityBadge>
                   <span>{f.reason}</span>
                 </li>
               ))}
@@ -448,8 +476,8 @@ function FlagBadges({ flags }: { flags: Flag[] }) {
       {[...groups.values()]
         .sort((a, b) => severityRank(a[0].severity) - severityRank(b[0].severity) || a[0].id.localeCompare(b[0].id))
         .map((g) => (
-          <SeverityBadge key={`${g[0].id}${g[0].severity}`} severity={g[0].severity} title={g.map((f) => f.reason).join("\n")}>
-            {g[0].id}
+          <SeverityBadge key={`${g[0].id}${g[0].severity}`} severity={g[0].severity} title={`${g[0].id}\n${g.map((f) => f.reason).join("\n")}`}>
+            {FLAG_LABELS[g[0].id]}
             {g.length > 1 ? ` ×${g.length}` : ""}
           </SeverityBadge>
         ))}
@@ -457,7 +485,22 @@ function FlagBadges({ flags }: { flags: Flag[] }) {
   );
 }
 
-function CounterpartyTable({ counterparties }: { counterparties: CounterpartySummary[] }) {
+function CounterpartyTable({
+  counterparties,
+  excluded,
+}: {
+  counterparties: CounterpartySummary[];
+  excluded: Transaction[];
+}) {
+  const excludedCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of excluded) {
+      const key = counterpartyKey(t);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [excluded]);
+
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
@@ -490,6 +533,12 @@ function CounterpartyTable({ counterparties }: { counterparties: CounterpartySum
                 <div className="text-xs text-muted-foreground">{cp.paymentTypes.join(", ")}</div>
               </TableCell>
               <TableCell>{cp.country || "-"}</TableCell>
+              {cp.inCount + cp.outCount === 0 ? (
+                <TableCell colSpan={3} className="text-sm text-muted-foreground">
+                  {excludedCounts.get(cp.key) ?? 0} rejected / in progress
+                </TableCell>
+              ) : (
+                <>
               <TableCell>
                 <div>{cp.inCount} ×</div>
                 {formatTotals(cp.inTotals).map((l) => (
@@ -507,6 +556,8 @@ function CounterpartyTable({ counterparties }: { counterparties: CounterpartySum
                 <br />
                 {formatDate(cp.lastDate)}
               </TableCell>
+                </>
+              )}
               <TableCell>
                 <FlagBadges flags={cp.flags} />
               </TableCell>

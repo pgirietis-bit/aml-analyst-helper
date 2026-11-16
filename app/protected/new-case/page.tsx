@@ -39,10 +39,13 @@ import type {
   Transaction,
 } from "@/lib/types";
 
+// Radix Select items cannot have an empty value, so "not set" uses a sentinel.
+const NOT_SET = "not-set";
+
 type ClientProfile = {
   businessActivity: string;
-  expectedMonthlyTurnover: string;
-  riskLevel: "low" | "medium" | "high";
+  /** Empty string means "not set". */
+  riskLevel: "" | "low" | "medium" | "high";
   country: string;
 };
 
@@ -151,8 +154,7 @@ export default function NewCasePage() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [profile, setProfile] = useState<ClientProfile>({
     businessActivity: "",
-    expectedMonthlyTurnover: "",
-    riskLevel: "medium",
+    riskLevel: "",
     country: "",
   });
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -189,7 +191,7 @@ export default function NewCasePage() {
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-2">
-            <Label htmlFor="activity">Business activity</Label>
+            <Label htmlFor="activity">Business activity (optional)</Label>
             <Input
               id="activity"
               value={profile.businessActivity}
@@ -197,25 +199,18 @@ export default function NewCasePage() {
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="turnover">Expected monthly turnover</Label>
-            <Input
-              id="turnover"
-              type="number"
-              min={0}
-              value={profile.expectedMonthlyTurnover}
-              onChange={(e) => setProfile({ ...profile, expectedMonthlyTurnover: e.target.value })}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="risk">Risk level</Label>
+            <Label htmlFor="risk">Risk level (optional)</Label>
             <Select
-              value={profile.riskLevel}
-              onValueChange={(v) => setProfile({ ...profile, riskLevel: v as ClientProfile["riskLevel"] })}
+              value={profile.riskLevel || NOT_SET}
+              onValueChange={(v) =>
+                setProfile({ ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
+              }
             >
               <SelectTrigger id="risk" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value={NOT_SET}>Not set</SelectItem>
                 <SelectItem value="low">Low</SelectItem>
                 <SelectItem value="medium">Medium</SelectItem>
                 <SelectItem value="high">High</SelectItem>
@@ -223,7 +218,7 @@ export default function NewCasePage() {
             </Select>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="country">Country</Label>
+            <Label htmlFor="country">Country (optional)</Label>
             <Input
               id="country"
               value={profile.country}

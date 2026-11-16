@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { computeFlags } from "../flags";
+import { computeFlags, flagLabel } from "../flags";
 import { flagsConfig } from "../flags-config";
 import { parseTransactionsCsv } from "../parse-csv";
 import type { Transaction } from "../types";
@@ -33,6 +33,27 @@ function sample(name: string) {
   return parseTransactionsCsv(readFileSync(join(__dirname, "..", "..", "sample-data", name), "utf8"))
     .transactions;
 }
+
+describe("flagLabel", () => {
+  it("F1 label follows the severity", () => {
+    expect(flagLabel({ id: "F1", severity: "red" })).toBe("High-risk country");
+    expect(flagLabel({ id: "F1", severity: "yellow" })).toBe("Medium-risk country");
+  });
+  it("other flags have one label regardless of severity", () => {
+    expect(flagLabel({ id: "F2", severity: "red" })).toBe("Pass-through");
+    expect(flagLabel({ id: "F2", severity: "yellow" })).toBe("Pass-through");
+    expect(flagLabel({ id: "F3", severity: "red" })).toBe("Many small inbound");
+    expect(flagLabel({ id: "F4", severity: "yellow" })).toBe("Rejected / pending");
+    expect(flagLabel({ id: "F5", severity: "yellow" })).toBe("Keyword");
+  });
+  it("labels the real F1 flags from computeFlags consistently with their reason", () => {
+    const flags = ids([tx({ counterpartyCountry: "RU" }), tx({ counterpartyCountry: "AE" })], "F1");
+    expect(flags.map((f) => [flagLabel(f), f.reason.includes("a high-risk") ? "high" : "medium"])).toEqual([
+      ["High-risk country", "high"],
+      ["Medium-risk country", "medium"],
+    ]);
+  });
+});
 
 describe("F1 high-risk country", () => {
   it("red for an accepted transfer with a red country", () => {

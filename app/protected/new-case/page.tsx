@@ -27,14 +27,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { counterpartyKey } from "@/lib/flags";
+import { counterpartyKey, flagLabel } from "@/lib/flags";
 import { parseTransactionsCsv } from "@/lib/parse-csv";
 import { buildCounterpartySummary } from "@/lib/summary";
 import type {
   CounterpartySummary,
   CurrencyTotals,
   Flag,
-  FlagId,
   Severity,
   Summary,
   Transaction,
@@ -67,14 +66,6 @@ const SEVERITY_BADGE: Record<Severity, string> = {
 const SEVERITY_ROW: Record<Severity, string> = {
   red: "border-l-4 border-l-red-500 bg-red-50 dark:bg-red-950/30",
   yellow: "border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-950/30",
-};
-
-const FLAG_LABELS: Record<FlagId, string> = {
-  F1: "High-risk country",
-  F2: "Pass-through",
-  F3: "Many small inbound",
-  F4: "Rejected / pending",
-  F5: "Keyword",
 };
 
 const severityRank = (s: Severity) => (s === "red" ? 0 : 1);
@@ -154,7 +145,7 @@ function buildCounterpartyCsv(counterparties: CounterpartySummary[]): string {
     formatTotalsPlain(cp.outTotals),
     formatDate(cp.firstDate),
     formatDate(cp.lastDate),
-    cp.flags.map((f) => `${f.id} (${f.severity}): ${f.reason}`).join(" | "),
+    cp.flags.map((f) => `${flagLabel(f)} (${f.severity}): ${f.reason}`).join(" | "),
   ]);
   return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
 }
@@ -417,7 +408,7 @@ function FlagsList({ flagRows, accountFlags }: { flagRows: FlagRow[]; accountFla
         <div key={i} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[f.severity]}`}>
           <div className="mb-1 flex items-center gap-2 font-medium">
             <SeverityBadge severity={f.severity} title={f.id}>
-              {FLAG_LABELS[f.id]}
+              {flagLabel(f)}
             </SeverityBadge>
             Account-level flag
           </div>
@@ -452,7 +443,7 @@ function FlagsList({ flagRows, accountFlags }: { flagRows: FlagRow[]; accountFla
               .map((f, i) => (
                 <li key={i} className="flex items-start gap-2">
                   <SeverityBadge severity={f.severity} title={f.id}>
-                    {FLAG_LABELS[f.id]}
+                    {flagLabel(f)}
                   </SeverityBadge>
                   <span>{f.reason}</span>
                 </li>
@@ -477,7 +468,7 @@ function FlagBadges({ flags }: { flags: Flag[] }) {
         .sort((a, b) => severityRank(a[0].severity) - severityRank(b[0].severity) || a[0].id.localeCompare(b[0].id))
         .map((g) => (
           <SeverityBadge key={`${g[0].id}${g[0].severity}`} severity={g[0].severity} title={`${g[0].id}\n${g.map((f) => f.reason).join("\n")}`}>
-            {FLAG_LABELS[g[0].id]}
+            {flagLabel(g[0])}
             {g.length > 1 ? ` ×${g.length}` : ""}
           </SeverityBadge>
         ))}

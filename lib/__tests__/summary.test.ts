@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseTransactionsCsv } from "../parse-csv";
-import { buildCounterpartySummary } from "../summary";
+import { buildCounterpartySummary, buildFlagRows, buildFlagSections, overallRisk } from "../summary";
 import type { Transaction } from "../types";
 
 let nextRow = 2;
@@ -150,5 +150,107 @@ describe("demo files", () => {
     const s = buildCounterpartySummary(load("demo-case-2-online-pharma-funnel.csv"));
     expect(s.accountFlags.map((f) => [f.id, f.severity])).toEqual([["F3", "red"]]);
     expect(s.totals.inCount + s.totals.outCount).toBe(53);
+  });
+});
+
+describe("overallRisk", () => {
+  const risk = (txs: Transaction[]) => overallRisk(buildCounterpartySummary(txs));
+
+  it("Low when there are no flags", () => {
+    expect(risk([tx({})])).toBe("Low");
+  });
+  it("Medium when there are only yellow flags", () => {
+    expect(risk([tx({ paymentDesc: "Loan" })])).toBe("Medium");
+  });
+  it("High when a transaction has a red flag", () => {
+    expect(risk([tx({ counterpartyCountry: "RU" })])).toBe("High");
+  });
+  it("High when only an account-level flag is red", () => {
+    const txs = Array.from({ length: 20 }, (_, i) => tx({ counterpartyName: `Payer ${i}` }));
+    const summary = buildCounterpartySummary(txs);
+    expect(summary.counterparties.flatMap((c) => c.flags)).toHaveLength(0);
+    expect(summary.accountFlags.map((f) => f.severity)).toEqual(["red"]);
+    expect(overallRisk(summary)).toBe("High");
+  });
+});
+
+describe("flag rows and sections", () => {
+  const build = (txs: Transaction[]) => {
+    const summary = buildCounterpartySummary(txs);
+    const rows = buildFlagRows(txs, summary);
+    return { rows, sections: buildFlagSections(rows) };
+  };
+
+  it("puts red transactions first, then by row number", () => {
+    const { rows } = build([
+      tx({ rowNumber: 2, paymentDesc: "Loan" }),
+      tx({ rowNumber: 3, paymentDesc: "Loan", counterpartyName: "B" }),
+      tx({ rowNumber: 4, counterpartyCountry: "RU", counterpartyName: "C" }),
+    ]);
+    expect(rows.map((r) => r.rowNumber)).toEqual([4, 2, 3]);
+  });
+
+  it("makes one section per type, red types first, with transaction counts", () => {
+    const { sections } = build([
+      tx({ rowNumber: 2, paymentDesc: "Loan" }),
+      tx({ rowNumber: 3, paymentDesc: "Cash", counterpartyName: "B" }),
+      tx({ rowNumber: 4, counterpartyCountry: "RU", counterpartyName: "C" }),
+      tx({ rowNumber: 5, counterpartyCountry: "AE", counterpartyName: "D" }),
+      tx({ rowNumber: 6, paymentStatus: "rejected", counterpartyName: "E" }),
+    ]);
+    expect(sections.map((s) => [s.label, s.severity, s.rows.length])).toEqual([
+      ["High-risk country", "red", 1],
+      ["Medium-risk country", "yellow", 1],
+      ["Rejected / pending", "yellow", 1],
+      ["Keyword", "yellow", 2],
+    ]);
+  });
+
+  it("breaks keywords down by how often each matched", () => {
+    const { sections } = build([
+      tx({ rowNumber: 2, paymentDesc: "Anavar", counterpartyName: "A" }),
+      tx({ rowNumber: 3, paymentDesc: "anavar again", counterpartyName: "B" }),
+      tx({ rowNumber: 4, paymentDesc: "HGH and anavar", counterpartyName: "C" }),
+    ]);
+    const keyword = sections.find((s) => s.label === "Keyword");
+    expect(keyword?.breakdown).toEqual([
+      { label: "anavar", count: 3 },
+      { label: "hgh", count: 1 },
+    ]);
+  });
+
+  it("breaks other types down by country, counterparty and status", () => {
+    const { sections } = build([
+      tx({ rowNumber: 2, counterpartyCountry: "AE", counterpartyName: "A" }),
+      tx({ rowNumber: 3, counterpartyCountry: "AE", counterpartyName: "B" }),
+      tx({ rowNumber: 4, paymentStatus: "rejected", counterpartyName: "C" }),
+      tx({ rowNumber: 5, paymentStatus: "in_progress", counterpartyName: "D" }),
+    ]);
+    const by = (label: string) => sections.find((s) => s.label === label)?.breakdown;
+    expect(by("Medium-risk country")).toEqual([{ label: "United Arab Emirates (AE)", count: 2 }]);
+    expect(by("Rejected / pending")).toEqual([
+      { label: "in progress", count: 1 },
+      { label: "rejected", count: 1 },
+    ]);
+  });
+
+  it("lists a transaction in every section it has a flag for, keeping all its flags", () => {
+    const { sections } = build([
+      tx({ rowNumber: 2, amount: 1000, day: 1 }),
+      tx({ rowNumber: 3, direction: "OUT", amount: 950, day: 2, counterpartyCountry: "AE", paymentDesc: "Loan" }),
+    ]);
+    const labels = sections.map((s) => s.label).sort();
+    expect(labels).toEqual(["Keyword", "Medium-risk country", "Pass-through"]);
+    for (const s of sections) {
+      expect(s.rows).toHaveLength(1);
+      expect(s.rows[0].flags.map((f) => f.id).sort()).toEqual(["F1", "F2", "F5"]);
+    }
+  });
+
+  it("does not put account-level flags into sections", () => {
+    const txs = Array.from({ length: 10 }, (_, i) => tx({ counterpartyName: `Payer ${i}` }));
+    const { rows, sections } = build(txs);
+    expect(rows).toHaveLength(0);
+    expect(sections).toHaveLength(0);
   });
 });

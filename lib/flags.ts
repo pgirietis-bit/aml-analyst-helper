@@ -42,7 +42,7 @@ function rowsLabel(rowNumbers: number[]): string {
 }
 
 /** "United Arab Emirates (AE)", or just the code when the name is unknown. */
-function countryLabel(code: string, config: FlagsConfig): string {
+export function countryLabel(code: string, config: FlagsConfig): string {
   const name = config.countryNames[code];
   return name ? `${name} (${code})` : code;
 }
@@ -174,6 +174,7 @@ function flagKeywords(transactions: Transaction[], config: FlagsConfig): Flag[] 
       reason: `Payment description contains ${matched.map((k) => `"${k}"`).join(", ")}.`,
       rowNumbers: [t.rowNumber],
       counterpartyKey: counterpartyKey(t),
+      keywords: matched,
     });
   }
   return flags;

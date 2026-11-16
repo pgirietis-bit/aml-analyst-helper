@@ -29,11 +29,21 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { counterpartyKey, flagLabel } from "@/lib/flags";
 import { parseTransactionsCsv } from "@/lib/parse-csv";
-import { buildCounterpartySummary } from "@/lib/summary";
+import {
+  buildCounterpartySummary,
+  buildFlagRows,
+  buildFlagSections,
+  highestSeverity,
+  overallRisk,
+  severityRank,
+} from "@/lib/summary";
 import type {
   CounterpartySummary,
   CurrencyTotals,
   Flag,
+  FlagRow,
+  FlagSection,
+  OverallRisk,
   Severity,
   Summary,
   Transaction,
@@ -68,7 +78,21 @@ const SEVERITY_ROW: Record<Severity, string> = {
   yellow: "border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-950/30",
 };
 
-const severityRank = (s: Severity) => (s === "red" ? 0 : 1);
+const RISK_STYLE: Record<OverallRisk, string> = {
+  High: "border-l-red-500 bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200",
+  Medium: "border-l-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200",
+  Low: "border-l-green-500 bg-green-50 text-green-900 dark:bg-green-950/30 dark:text-green-200",
+};
+
+const RISK_NOTE: Record<OverallRisk, string> = {
+  High: "At least one red flag (transaction or account-level).",
+  Medium: "Only yellow flags.",
+  Low: "No flags were raised.",
+};
+
+const COUNTERPARTY_LIMIT = 15;
+const SECTION_LIMIT = 5;
+const BREAKDOWN_LIMIT = 8;
 
 function formatAmount(n: number): string {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -87,37 +111,12 @@ function sumTotals(...all: CurrencyTotals[]): number {
   return all.reduce((acc, t) => acc + Object.values(t).reduce((a, b) => a + b, 0), 0);
 }
 
-function highestSeverity(flags: Flag[]): Severity {
-  return flags.some((f) => f.severity === "red") ? "red" : "yellow";
-}
-
 function SeverityBadge({ severity, children, title }: { severity: Severity; children: React.ReactNode; title?: string }) {
   return (
     <Badge variant="outline" className={SEVERITY_BADGE[severity]} title={title}>
       {children}
     </Badge>
   );
-}
-
-type FlagRow = { rowNumber: number; flags: Flag[]; tx: Transaction | undefined };
-
-// A transaction-level flag belongs to the transaction in its first row number
-// (for F2 that is the OUT; the following rows are the INs it was compared to).
-// Rows are sorted red first, then by row number.
-function buildFlagRows(transactions: Transaction[], counterparties: CounterpartySummary[]): FlagRow[] {
-  const byRow = new Map<number, Flag[]>();
-  for (const f of counterparties.flatMap((c) => c.flags)) {
-    const row = f.rowNumbers[0];
-    byRow.set(row, [...(byRow.get(row) ?? []), f]);
-  }
-  const txByRow = new Map(transactions.map((t) => [t.rowNumber, t]));
-  return [...byRow.entries()]
-    .map(([rowNumber, flags]) => ({ rowNumber, flags, tx: txByRow.get(rowNumber) }))
-    .sort(
-      (a, b) =>
-        severityRank(highestSeverity(a.flags)) - severityRank(highestSeverity(b.flags)) ||
-        a.rowNumber - b.rowNumber,
-    );
 }
 
 // ---------- CSV export of the counterparty table ----------
@@ -298,10 +297,9 @@ function Results({ result }: { result: AnalysisResult }) {
     [summary],
   );
 
-  const flagRows = useMemo(
-    () => buildFlagRows(transactions, summary.counterparties),
-    [transactions, summary],
-  );
+  const flagRows = useMemo(() => buildFlagRows(transactions, summary), [transactions, summary]);
+  const sections = useMemo(() => buildFlagSections(flagRows), [flagRows]);
+  const risk = overallRisk(summary);
   // A transaction counts once, under its highest severity.
   const redCount = flagRows.filter((r) => highestSeverity(r.flags) === "red").length;
   const yellowCount = flagRows.length - redCount;
@@ -331,12 +329,13 @@ function Results({ result }: { result: AnalysisResult }) {
         <>
           <TopSummary
             summary={summary}
+            risk={risk}
             redCount={redCount}
             yellowCount={yellowCount}
             accountRed={accountRed}
             accountYellow={accountYellow}
           />
-          <FlagsList flagRows={flagRows} accountFlags={summary.accountFlags} />
+          <FlagsList sections={sections} accountFlags={summary.accountFlags} />
           <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
           <ExcludedTable transactions={summary.excluded} />
         </>
@@ -347,12 +346,14 @@ function Results({ result }: { result: AnalysisResult }) {
 
 function TopSummary({
   summary,
+  risk,
   redCount,
   yellowCount,
   accountRed,
   accountYellow,
 }: {
   summary: Summary;
+  risk: OverallRisk;
   redCount: number;
   yellowCount: number;
   accountRed: number;
@@ -363,7 +364,11 @@ function TopSummary({
     { label: "Total out (accepted)", lines: formatTotals(summary.totals.outTotals) },
   ];
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
+    <div className={`rounded-md border-l-4 p-3 ${RISK_STYLE[risk]}`}>
+      <span className="font-semibold">Overall risk: {risk}</span>
+      <span className="ml-2 text-sm">{RISK_NOTE[risk]}</span>
+    </div>
     <div className="grid gap-4 sm:grid-cols-4">
       {tiles.map((t) => (
         <Card key={t.label}>
@@ -399,59 +404,108 @@ function TopSummary({
   );
 }
 
-function FlagsList({ flagRows, accountFlags }: { flagRows: FlagRow[]; accountFlags: Flag[] }) {
+function FlagsList({ sections, accountFlags }: { sections: FlagSection[]; accountFlags: Flag[] }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-4">
       <h2 className="text-xl font-bold">Flags</h2>
 
-      {accountFlags.map((f, i) => (
-        <div key={i} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[f.severity]}`}>
-          <div className="mb-1 flex items-center gap-2 font-medium">
-            <SeverityBadge severity={f.severity} title={f.id}>
-              {flagLabel(f)}
-            </SeverityBadge>
-            Account-level flag
-          </div>
-          <div>{f.reason}</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {f.rowNumbers.length} transactions involved
-          </div>
+      {accountFlags.length > 0 && (
+        <div className="flex flex-col gap-3">
+          {accountFlags.map((f, i) => (
+            <div key={i} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[f.severity]}`}>
+              <div className="mb-1 flex items-center gap-2 font-medium">
+                <SeverityBadge severity={f.severity} title={f.id}>
+                  {flagLabel(f)}
+                </SeverityBadge>
+                Account-level flag
+              </div>
+              <div>{f.reason}</div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                {f.rowNumbers.length} transactions involved
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
 
-      {flagRows.length === 0 && accountFlags.length === 0 && (
+      {sections.length === 0 && accountFlags.length === 0 && (
         <p className="text-sm text-muted-foreground">No flags were raised.</p>
       )}
 
-      {flagRows.map(({ rowNumber, flags, tx }) => (
-        <div key={rowNumber} className={`rounded-md p-3 text-sm ${SEVERITY_ROW[highestSeverity(flags)]}`}>
-          <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
-            <span>Row {rowNumber}</span>
-            {tx && (
-              <>
-                <span>{formatDate(tx.date)}</span>
-                <span>
-                  {tx.direction} {formatAmount(tx.amount)} {tx.currency}
-                </span>
-                <span>{tx.counterpartyName || counterpartyKey(tx)}</span>
-              </>
-            )}
-          </div>
-          <ul className="space-y-1">
-            {[...flags]
-              .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.id.localeCompare(b.id))
-              .map((f, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <SeverityBadge severity={f.severity} title={f.id}>
-                    {flagLabel(f)}
-                  </SeverityBadge>
-                  <span>{f.reason}</span>
-                </li>
-              ))}
-          </ul>
-        </div>
+      {sections.map((section) => (
+        <FlagSectionView key={section.label} section={section} />
       ))}
     </section>
+  );
+}
+
+function FlagSectionView({ section }: { section: FlagSection }) {
+  const [expanded, setExpanded] = useState(false);
+  const rows = expanded ? section.rows : section.rows.slice(0, SECTION_LIMIT);
+  const shownBreakdown = section.breakdown.slice(0, BREAKDOWN_LIMIT);
+  const moreBreakdown = section.breakdown.length - shownBreakdown.length;
+  const count = section.rows.length;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <h3 className="flex items-center gap-2 font-semibold">
+          <span
+            title={section.id}
+            className={`inline-block size-2.5 rounded-full ${section.severity === "red" ? "bg-red-500" : "bg-amber-500"}`}
+          />
+          {section.label} – {count} {count === 1 ? "transaction" : "transactions"}
+        </h3>
+        {shownBreakdown.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {shownBreakdown.map((b) => `${b.label} ×${b.count}`).join(", ")}
+            {moreBreakdown > 0 ? `, and ${moreBreakdown} more` : ""}
+          </p>
+        )}
+      </div>
+      {rows.map((row) => (
+        <FlagRowCard key={row.rowNumber} row={row} />
+      ))}
+      {count > SECTION_LIMIT && (
+        <div>
+          <Button variant="outline" size="sm" onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Show fewer" : `Show all (${count})`}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One transaction with all of its flag reasons, colored by its highest severity. */
+function FlagRowCard({ row: { rowNumber, flags, tx } }: { row: FlagRow }) {
+  return (
+    <div className={`rounded-md p-3 text-sm ${SEVERITY_ROW[highestSeverity(flags)]}`}>
+      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
+        <span>Row {rowNumber}</span>
+        {tx && (
+          <>
+            <span>{formatDate(tx.date)}</span>
+            <span>
+              {tx.direction} {formatAmount(tx.amount)} {tx.currency}
+            </span>
+            <span>{tx.counterpartyName || counterpartyKey(tx)}</span>
+          </>
+        )}
+      </div>
+      <ul className="space-y-1">
+        {[...flags]
+          .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.id.localeCompare(b.id))
+          .map((f, i) => (
+            <li key={i} className="flex items-start gap-2">
+              <SeverityBadge severity={f.severity} title={f.id}>
+                {flagLabel(f)}
+              </SeverityBadge>
+              <span>{f.reason}</span>
+            </li>
+          ))}
+      </ul>
+    </div>
   );
 }
 
@@ -483,6 +537,8 @@ function CounterpartyTable({
   counterparties: CounterpartySummary[];
   excluded: Transaction[];
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? counterparties : counterparties.slice(0, COUNTERPARTY_LIMIT);
   const excludedCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const t of excluded) {
@@ -517,7 +573,7 @@ function CounterpartyTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {counterparties.map((cp) => (
+          {visible.map((cp) => (
             <TableRow key={cp.key}>
               <TableCell>
                 <div className="font-medium">{cp.name}</div>
@@ -556,6 +612,13 @@ function CounterpartyTable({
           ))}
         </TableBody>
       </Table>
+      {counterparties.length > COUNTERPARTY_LIMIT && (
+        <div>
+          <Button variant="outline" size="sm" onClick={() => setShowAll(!showAll)}>
+            {showAll ? `Show top ${COUNTERPARTY_LIMIT}` : `Show all (${counterparties.length})`}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

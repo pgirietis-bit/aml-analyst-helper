@@ -255,6 +255,7 @@ describe("F5 keywords", () => {
     expect(flags[0].reason).toContain('"tren"');
   });
   it("no flag without keywords", () => expect(f5("Invoice 2231")).toHaveLength(0));
+  it("exposes the matched keywords", () => expect(f5("anavar and tren")[0].keywords).toEqual(["anavar", "tren"]));
 });
 
 describe("demo-case-1 (pass-through via UAE)", () => {

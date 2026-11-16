@@ -31,6 +31,28 @@ export type Flag = {
   rowNumbers: number[];
   /** Counterparty the flag belongs to, or null for account-level flags (F3). */
   counterpartyKey: string | null;
+  /** F5 only: the keywords that matched in the payment description. */
+  keywords?: string[];
+};
+
+export type OverallRisk = "High" | "Medium" | "Low";
+
+/** A transaction together with all transaction-level flags raised on it. */
+export type FlagRow = {
+  rowNumber: number;
+  flags: Flag[];
+  tx: Transaction | undefined;
+};
+
+/** All transactions that have a flag of one type (e.g. "Keyword"). */
+export type FlagSection = {
+  id: FlagId;
+  label: string;
+  /** Highest severity among the flags in this section. */
+  severity: Severity;
+  rows: FlagRow[];
+  /** What matched, most frequent first (keywords, countries, counterparties, statuses). */
+  breakdown: { label: string; count: number }[];
 };
 
 /** Amounts per currency code, e.g. { EUR: 1234.5 }. No currency conversion. */

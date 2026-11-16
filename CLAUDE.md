@@ -29,7 +29,7 @@ Base: official `with-supabase` Next.js starter.
 - One logical change per commit; do not mix unrelated changes.
 
 ## Git and secrets
-- **Never commit or push any env files** to GitHub: `.env`, `.env.local`, `.env.example`, `.env.*` or similar. Keep them in `.gitignore`.
+- **Never commit or push any env files** to GitHub: `.env`, `.env.local`, `.env.example`, `.env.*` or similar. Keep them in `.gitignore` with a broad `.env*` pattern.
 - Never put API keys, tokens or passwords in code, comments, tests, logs or commit messages.
 - Before every commit, check `git status` and make sure no env or secret files are staged.
 
@@ -51,7 +51,10 @@ Base: official `with-supabase` Next.js starter.
 - Kept as-is: amounts, dates, currencies, country codes, direction, payment type, payment status.
 - Tests must prove that no original identifier appears anywhere in the masked output.
 - All LLM calls are server-side only. Keys only in env vars.
-- Every table has RLS: users see only their own rows.
+- Never rely on the proxy alone for auth. Every route handler and server action must verify the user server-side (supabase.auth.getUser(), not only getClaims) through one server-only data-access module (`import "server-only"`), and scope every query to that user's ID.
+- Every table has RLS: users see only their own rows. Every schema change is committed as a SQL migration in `supabase/migrations/` (RLS enabled, policies using auth.uid() with USING and WITH CHECK pinned to the owner).
+- Auth must fail closed: if Supabase env vars are missing, block access instead of skipping the check.
+- Redirects only to relative paths starting with "/" (never "//" or full URLs).
 - Every AI output is labelled "AI-generated draft – review required".
 - Use only fictional sample data. Never add real customer data to the repo.
 - Counterparty summary and flags are deterministic code, not LLM.

@@ -27,8 +27,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { csvCell } from "@/lib/csv-export";
 import { counterpartyKey, flagLabel } from "@/lib/flags";
-import { parseTransactionsCsv } from "@/lib/parse-csv";
+import { checkInputLimits, MAX_INPUT_BYTES, parseTransactionsCsv } from "@/lib/parse-csv";
 import {
   buildCounterpartySummary,
   buildFlagRows,
@@ -62,8 +63,18 @@ type ClientProfile = {
 type AnalysisResult = {
   transactions: Transaction[];
   warnings: string[];
+  rowsTotal: number;
+  rowsSkipped: number;
+  /** Why the analysis may be incomplete; empty when nothing is missing. */
+  incompleteReasons: string[];
   summary: Summary;
 };
+
+/** What the risk banner shows: the computed risk, or "Incomplete" instead of "Low" when data is missing. */
+type DisplayRisk = OverallRisk | "Incomplete";
+
+const WARNING_LIMIT = 20;
+const DOWNLOAD_REVOKE_DELAY_MS = 10_000;
 
 // ---------- formatting helpers ----------
 
@@ -78,16 +89,18 @@ const SEVERITY_ROW: Record<Severity, string> = {
   yellow: "border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-950/30",
 };
 
-const RISK_STYLE: Record<OverallRisk, string> = {
+const RISK_STYLE: Record<DisplayRisk, string> = {
   High: "border-l-red-500 bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200",
   Medium: "border-l-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200",
   Low: "border-l-green-500 bg-green-50 text-green-900 dark:bg-green-950/30 dark:text-green-200",
+  Incomplete: "border-l-slate-500 bg-slate-100 text-slate-900 dark:bg-slate-900/40 dark:text-slate-200",
 };
 
-const RISK_NOTE: Record<OverallRisk, string> = {
+const RISK_NOTE: Record<DisplayRisk, string> = {
   High: "At least one red flag (transaction or account-level).",
   Medium: "Only yellow flags.",
   Low: "No flags were raised.",
+  Incomplete: "No flags were raised, but some data could not be checked.",
 };
 
 const COUNTERPARTY_LIMIT = 15;
@@ -120,13 +133,6 @@ function SeverityBadge({ severity, children, title }: { severity: Severity; chil
 }
 
 // ---------- CSV export of the counterparty table ----------
-
-function csvCell(value: string | number): string {
-  let s = String(value);
-  // Prevent spreadsheet formula injection.
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 function buildCounterpartyCsv(counterparties: CounterpartySummary[]): string {
   const header = [
@@ -163,7 +169,8 @@ function downloadCsv(filename: string, content: string) {
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  // Revoking right away can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_REVOKE_DELAY_MS);
 }
 
 // ---------- page ----------
@@ -178,10 +185,27 @@ export default function NewCasePage() {
     country: "",
   });
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  // Changing the key resets the (uncontrolled) file input, so the same file can be chosen again.
+  const [fileInputKey, setFileInputKey] = useState(0);
+
+  /** New input: the results on screen belong to the old one, so clear them until Analyze is clicked. */
+  function clearResults() {
+    setResult(null);
+    setAnalyzeError(null);
+  }
 
   async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    clearResults();
+    if (file.size > MAX_INPUT_BYTES) {
+      setCsvText("");
+      setFileName(null);
+      setFileError(`The file is larger than ${MAX_INPUT_BYTES / 1024 / 1024} MB. Split it and analyze it in parts.`);
+      setFileInputKey((k) => k + 1);
+      return;
+    }
     try {
       setCsvText(await file.text());
       setFileName(file.name);
@@ -191,9 +215,28 @@ export default function NewCasePage() {
     }
   }
 
+  function onTextChange(value: string) {
+    setCsvText(value);
+    setFileName(null);
+    setFileError(null);
+    setFileInputKey((k) => k + 1);
+    clearResults();
+  }
+
   function analyze() {
-    const { transactions, warnings } = parseTransactionsCsv(csvText);
-    setResult({ transactions, warnings, summary: buildCounterpartySummary(transactions) });
+    setAnalyzeError(null);
+    setResult(null);
+    const tooLarge = checkInputLimits(csvText);
+    if (tooLarge) {
+      setAnalyzeError(tooLarge);
+      return;
+    }
+    try {
+      const parsed = parseTransactionsCsv(csvText);
+      setResult({ ...parsed, summary: buildCounterpartySummary(parsed.transactions) });
+    } catch {
+      setAnalyzeError("The data could not be analyzed. Check that it is a CSV file with the expected columns.");
+    }
   }
 
   return (
@@ -255,7 +298,7 @@ export default function NewCasePage() {
         <CardContent className="grid gap-4">
           <div className="grid gap-2">
             <Label htmlFor="file">Upload a .csv file</Label>
-            <Input id="file" type="file" accept=".csv,text/csv" onChange={onFileChange} />
+            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" onChange={onFileChange} />
             {fileName && <p className="text-xs text-muted-foreground">Loaded: {fileName}</p>}
             {fileError && <p className="text-xs text-destructive">{fileError}</p>}
           </div>
@@ -266,7 +309,7 @@ export default function NewCasePage() {
               rows={8}
               className="font-mono text-xs"
               value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
+              onChange={(e) => onTextChange(e.target.value)}
               placeholder="date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status"
             />
           </div>
@@ -274,6 +317,7 @@ export default function NewCasePage() {
             <Button onClick={analyze} disabled={csvText.trim() === ""}>
               Analyze
             </Button>
+            {analyzeError && <p className="mt-2 text-sm text-destructive">{analyzeError}</p>}
           </div>
         </CardContent>
       </Card>
@@ -286,7 +330,7 @@ export default function NewCasePage() {
 // ---------- results ----------
 
 function Results({ result }: { result: AnalysisResult }) {
-  const { transactions, warnings, summary } = result;
+  const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
 
   const counterparties = useMemo(
     () =>
@@ -299,7 +343,9 @@ function Results({ result }: { result: AnalysisResult }) {
 
   const flagRows = useMemo(() => buildFlagRows(transactions, summary), [transactions, summary]);
   const sections = useMemo(() => buildFlagSections(flagRows), [flagRows]);
-  const risk = overallRisk(summary);
+  const incomplete = incompleteReasons.length > 0;
+  const computedRisk = overallRisk(summary);
+  const risk: DisplayRisk = computedRisk === "Low" && incomplete ? "Incomplete" : computedRisk;
   // A transaction counts once, under its highest severity.
   const redCount = flagRows.filter((r) => highestSeverity(r.flags) === "red").length;
   const yellowCount = flagRows.length - redCount;
@@ -308,6 +354,10 @@ function Results({ result }: { result: AnalysisResult }) {
 
   return (
     <div className="flex flex-col gap-8">
+      <p className={`text-sm ${incomplete ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
+        {rowsTotal - rowsSkipped} of {rowsTotal} rows analysed
+      </p>
+
       {warnings.length > 0 && (
         <Card className="border-amber-300">
           <CardHeader>
@@ -315,10 +365,13 @@ function Results({ result }: { result: AnalysisResult }) {
           </CardHeader>
           <CardContent>
             <ul className="list-disc space-y-1 pl-5 text-sm">
-              {warnings.map((w, i) => (
+              {warnings.slice(0, WARNING_LIMIT).map((w, i) => (
                 <li key={i}>{w}</li>
               ))}
             </ul>
+            {warnings.length > WARNING_LIMIT && (
+              <p className="mt-2 text-sm text-muted-foreground">+{warnings.length - WARNING_LIMIT} more</p>
+            )}
           </CardContent>
         </Card>
       )}
@@ -330,6 +383,7 @@ function Results({ result }: { result: AnalysisResult }) {
           <TopSummary
             summary={summary}
             risk={risk}
+            incompleteReasons={incompleteReasons}
             redCount={redCount}
             yellowCount={yellowCount}
             accountRed={accountRed}
@@ -347,13 +401,15 @@ function Results({ result }: { result: AnalysisResult }) {
 function TopSummary({
   summary,
   risk,
+  incompleteReasons,
   redCount,
   yellowCount,
   accountRed,
   accountYellow,
 }: {
   summary: Summary;
-  risk: OverallRisk;
+  risk: DisplayRisk;
+  incompleteReasons: string[];
   redCount: number;
   yellowCount: number;
   accountRed: number;
@@ -366,8 +422,13 @@ function TopSummary({
   return (
     <div className="flex flex-col gap-3">
     <div className={`rounded-md border-l-4 p-3 ${RISK_STYLE[risk]}`}>
-      <span className="font-semibold">Overall risk: {risk}</span>
+      <span className="font-semibold">
+        {risk === "Incomplete" ? "Incomplete data – check warnings" : `Overall risk: ${risk}`}
+      </span>
       <span className="ml-2 text-sm">{RISK_NOTE[risk]}</span>
+      {incompleteReasons.length > 0 && (
+        <div className="mt-1 text-sm">Data incomplete: {incompleteReasons.join("; ")}. Check the warnings below.</div>
+      )}
     </div>
     <div className="grid gap-4 sm:grid-cols-4">
       {tiles.map((t) => (

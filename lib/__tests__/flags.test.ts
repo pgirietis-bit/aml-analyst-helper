@@ -81,6 +81,12 @@ describe("F2 pass-through", () => {
   it("ignores an OUT with no INs before it", () => {
     expect(ids([tx({ direction: "OUT", amount: 900, day: 5 })], "F2")).toHaveLength(0);
   });
+  it("ignores an OUT when the inflow in the window is below the minimum amount (e.g. rent)", () => {
+    expect(ids([tx({ amount: 50, day: 1 }), tx({ direction: "OUT", amount: 800, day: 2 })], "F2")).toHaveLength(0);
+  });
+  it("flags when the inflow in the window is exactly the minimum amount", () => {
+    expect(ids([tx({ amount: 500, day: 1 }), tx({ direction: "OUT", amount: 500, day: 2 })], "F2")).toHaveLength(1);
+  });
   it("ignores an IN that comes after the OUT", () => {
     expect(
       ids([tx({ direction: "OUT", amount: 900, day: 2 }), tx({ amount: 1000, day: 3 })], "F2"),

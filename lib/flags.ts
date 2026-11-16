@@ -54,7 +54,8 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
       (t) => t.currency === out.currency && t.date.getTime() >= from && t.date.getTime() <= to,
     );
     const sum = related.reduce((acc, t) => acc + t.amount, 0);
-    if (sum === 0) continue;
+    // Ignore small inflows: they are not a meaningful source for the OUT.
+    if (sum < minOutAmount) continue;
     if (out.amount < minRatio * sum - 1e-9) continue;
 
     const risk = countryRisk(out.counterpartyCountry, config);

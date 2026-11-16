@@ -6,6 +6,18 @@ describe("csvCell", () => {
     expect(csvCell(v).replace(/^"/, "")[0]).toBe("'");
   });
 
+  it.each(["\x00cmd", "\x01cmd", "\x0bcmd", "\x0ccmd", "\x1bcmd", "\x1fcmd", "\x7fcmd", "\ncmd"])(
+    "neutralises a leading control character in %j",
+    (v) => {
+      expect(csvCell(v).replace(/^"/, "")[0]).toBe("'");
+    },
+  );
+
+  it("does not prefix a control character in the middle or a space at the start", () => {
+    expect(csvCell("a\x01b")).toBe("a\x01b");
+    expect(csvCell(" =1")).toBe(" =1");
+  });
+
   it("prefixes only at the start of the value", () => {
     expect(csvCell("a=b")).toBe("a=b");
   });

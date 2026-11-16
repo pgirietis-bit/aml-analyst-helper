@@ -1,0 +1,58 @@
+// All thresholds, keyword lists and country lists live here so they can be
+// changed without touching the flag logic in lib/flags.ts.
+
+export const flagsConfig = {
+  /** ISO country codes treated as high risk. */
+  redCountries: ["KP", "IR", "MM", "RU", "BY"],
+  yellowCountries: [
+    "AO", "BO", "BA", "CM", "HT", "IQ", "KE", "KW", "LA", "LB",
+    "NP", "PG", "SS", "SY", "VE", "VN", "VG", "YE", "AE",
+  ],
+
+  /** F2: large OUT that is at least minRatio of the INs received in the previous windowDays. */
+  passThrough: {
+    windowDays: 3,
+    minOutAmount: 500,
+    minRatio: 0.9,
+  },
+
+  /** F3: many different payers sending small amounts. */
+  manySmallInbound: {
+    windowDays: 30,
+    maxAmount: 500,
+    yellowPayers: 10,
+    redPayers: 20,
+  },
+
+  /** Country code -> name, used only to make flag reasons readable. Unknown codes are shown as the code. */
+  countryNames: {
+    // Red and yellow lists
+    KP: "North Korea", IR: "Iran", MM: "Myanmar", RU: "Russia", BY: "Belarus",
+    AO: "Angola", BO: "Bolivia", BA: "Bosnia and Herzegovina", CM: "Cameroon", HT: "Haiti",
+    IQ: "Iraq", KE: "Kenya", KW: "Kuwait", LA: "Laos", LB: "Lebanon", NP: "Nepal",
+    PG: "Papua New Guinea", SS: "South Sudan", SY: "Syria", VE: "Venezuela", VN: "Vietnam",
+    VG: "British Virgin Islands", YE: "Yemen", AE: "United Arab Emirates",
+    // EU / EEA / UK / CH
+    AT: "Austria", BE: "Belgium", BG: "Bulgaria", HR: "Croatia", CY: "Cyprus", CZ: "Czechia",
+    DK: "Denmark", EE: "Estonia", FI: "Finland", FR: "France", DE: "Germany", GR: "Greece",
+    HU: "Hungary", IE: "Ireland", IT: "Italy", LV: "Latvia", LT: "Lithuania", LU: "Luxembourg",
+    MT: "Malta", NL: "Netherlands", PL: "Poland", PT: "Portugal", RO: "Romania", SK: "Slovakia",
+    SI: "Slovenia", ES: "Spain", SE: "Sweden", NO: "Norway", IS: "Iceland", LI: "Liechtenstein",
+    CH: "Switzerland", GB: "United Kingdom",
+    // Other common countries
+    US: "United States", CA: "Canada", UA: "Ukraine", TR: "Turkey", CN: "China", HK: "Hong Kong",
+    IN: "India", AU: "Australia", JP: "Japan", SG: "Singapore", IL: "Israel", GE: "Georgia",
+    KZ: "Kazakhstan", MD: "Moldova", RS: "Serbia", AL: "Albania", MK: "North Macedonia",
+    ME: "Montenegro", AM: "Armenia", AZ: "Azerbaijan", UZ: "Uzbekistan", BR: "Brazil",
+    MX: "Mexico", NG: "Nigeria", ZA: "South Africa", EG: "Egypt", TH: "Thailand",
+  } as Record<string, string>,
+
+  /** F5: matched as whole words / whole phrases, case-insensitive. */
+  keywords: [
+    "testosterone", "steroid", "anavar", "clenbuterol", "tren", "hgh",
+    "growth hormone", "thc", "cannabis", "weed", "crypto", "bitcoin", "usdt",
+    "gift card", "casino", "betting", "loan", "cash",
+  ],
+};
+
+export type FlagsConfig = typeof flagsConfig;

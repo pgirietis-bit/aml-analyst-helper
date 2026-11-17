@@ -1,6 +1,6 @@
 import { flagsConfig } from "./flags-config";
 import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "./mask-allowlist";
-import { ALLOWLIST_LT } from "./mask-allowlist-lt";
+import { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } from "./mask-allowlist-lt";
 import { maskConfig, WORD_CHAR, type MaskConfig } from "./mask-config";
 import type {
   CurrencyTotals,
@@ -137,7 +137,8 @@ function allowedWords(config: MaskConfig = maskConfig): Set<string> {
   // Company forms are not identifying ("UAB", "Ltd"); single letters from "s.r.o." are left out.
   for (const w of [...config.companyForms, ...config.companyFormsCaseSensitive]) add(w, 2);
   for (const w of Object.values(flagsConfig.countryNames)) add(w);
-  for (const w of EXCLUDED_AS_NAMES) set.delete(w);
+  // Config words (e.g. country names) can also be names: names always win.
+  for (const w of [...EXCLUDED_AS_NAMES, ...EXCLUDED_AS_NAMES_LT]) for (const f of foldWords(w)) set.delete(f);
   allowedCache = set;
   return set;
 }

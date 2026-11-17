@@ -8,6 +8,18 @@
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
+/**
+ * Lithuanian first names and surnames that are also ordinary words ("rasa" = dew,
+ * "vilkas" = wolf). They must never be added to an allow-list; in a description they
+ * are [REDACTED].
+ */
+export const EXCLUDED_AS_NAMES_LT: readonly string[] = words(`
+  rasa aušra viltis laima saulė gintaras ąžuolas giedrė rūta dalia daina jūra banga vaiva audra
+  linas ramunė eglė liepa rimas žibutė rožė lelija vėjas milda gabija austėja
+  vilkas kalvis kubilius stalius siuvėjas puodžius dailidė žvirblis varnas vanagas gandras briedis
+  kiškis šernas beržas klevas uosis
+`);
+
 export const ALLOWLIST_LT: readonly string[] = [
   ...new Set(
     words(`

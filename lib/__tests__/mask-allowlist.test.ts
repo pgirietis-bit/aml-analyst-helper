@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "../mask-allowlist";
-import { ALLOWLIST_LT } from "../mask-allowlist-lt";
+import { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } from "../mask-allowlist-lt";
 
-/** Common Lithuanian first names; none may be on any allow-list. */
-const LT_NAMES = [
+/** Common Lithuanian first names that are not ordinary words; none may be on any allow-list either. */
+const LT_FIRST_NAMES = [
   "jonas", "petras", "tomas", "lukas", "mantas", "darius", "paulius", "rokas", "marius", "karolis",
-  "ona", "rasa", "asta", "lina", "laura", "greta", "agnė", "eglė", "ieva", "rūta", "simas", "žydrūnas",
+  "ona", "asta", "lina", "laura", "greta", "agnė", "ieva", "simas", "žydrūnas",
 ];
+
+/** Lower case without diacritics, so "rūta" and "ruta" compare equal. */
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 const LISTS: [string, readonly string[]][] = [
   ["English", ALLOWLIST_EN],
@@ -15,17 +18,30 @@ const LISTS: [string, readonly string[]][] = [
 
 describe.each(LISTS)("%s allow-list", (_, list) => {
   it("contains only lowercase letters", () => {
-    const bad = list.filter((w) => !/^\p{Ll}+$/u.test(w));
-    expect(bad).toEqual([]);
+    expect(list.filter((w) => !/^\p{Ll}+$/u.test(w))).toEqual([]);
   });
 
-  it("contains no words that are also names", () => {
-    const names = new Set([...EXCLUDED_AS_NAMES, ...LT_NAMES]);
-    expect(list.filter((w) => names.has(w))).toEqual([]);
+  it("contains no words that are also names (English or Lithuanian)", () => {
+    const names = new Set([...EXCLUDED_AS_NAMES, ...EXCLUDED_AS_NAMES_LT, ...LT_FIRST_NAMES].map(fold));
+    expect(list.filter((w) => names.has(fold(w)))).toEqual([]);
   });
 
   it("has no duplicates", () => {
     expect(new Set(list).size).toBe(list.length);
+  });
+});
+
+describe("Lithuanian names that are also words", () => {
+  it("are lowercase letters only and include the agreed examples", () => {
+    expect(EXCLUDED_AS_NAMES_LT.filter((w) => !/^\p{Ll}+$/u.test(w))).toEqual([]);
+    for (const w of ["rasa", "aušra", "viltis", "laima", "saulė", "gintaras", "vilkas", "ąžuolas", "giedrė", "rūta"]) {
+      expect(EXCLUDED_AS_NAMES_LT).toContain(w);
+    }
+  });
+
+  it("are not on the Lithuanian allow-list, also when diacritics are ignored", () => {
+    const allowed = new Set(ALLOWLIST_LT.map(fold));
+    expect(EXCLUDED_AS_NAMES_LT.filter((w) => allowed.has(fold(w)))).toEqual([]);
   });
 });
 

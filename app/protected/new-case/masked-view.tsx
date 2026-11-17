@@ -18,15 +18,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { computeFlags, flagLabel } from "@/lib/flags";
-import { findLeakTypes, findLeaks, maskCase, type MaskedCase, type TokenKind } from "@/lib/mask";
-import type { CurrencyTotals, Flag, Severity, Summary, Transaction } from "@/lib/types";
+import { checkLeaks, maskCase, REDACTED, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
+import type { CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
 
 const LEGEND: { kind: TokenKind; meaning: string }[] = [
   { kind: "PERSON", meaning: "Person name" },
   { kind: "COMPANY", meaning: "Company name (with a company form)" },
   { kind: "PARTY", meaning: "Other name, e.g. a shop" },
   { kind: "IBAN", meaning: "IBAN" },
-  { kind: "ACCOUNT", meaning: "Other account number or long digit sequence" },
+  { kind: "ACCOUNT", meaning: "Account number that is not an IBAN" },
   { kind: "ATM", meaning: "ATM ID" },
   { kind: "CARD", meaning: "Card number" },
   { kind: "EMAIL", meaning: "Email address" },
@@ -53,24 +53,36 @@ const formatTotals = (totals: CurrencyTotals) =>
     .join(", ") || "-";
 
 const formatDate = (d: Date | null) =>
-  d ? d.toISOString().slice(0, 16).replace("T", " ").replace(" 00:00", "") : "-";
+  d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 16).replace("T", " ").replace(" 00:00", "") : "-";
 
 const mono = "font-mono text-xs";
+
+type Check =
+  | { status: "ok"; masked: MaskedCase; leakCount: number; leakTypes: TokenKind[] }
+  | { status: "error" };
+
+const BANNER = {
+  ok: "border-l-green-500 bg-green-50 text-green-900 dark:bg-green-950/30 dark:text-green-200",
+  failed: "border-l-red-500 bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200",
+};
 
 export function MaskedView({ transactions, summary }: { transactions: Transaction[]; summary: Summary }) {
   const [showJson, setShowJson] = useState(false);
 
-  const check = useMemo(() => {
-    const { masked, tokenMap } = maskCase(transactions, summary, computeFlags(transactions));
-    // Last check, on the exact object that would be sent.
-    const leakCount = findLeaks(masked, tokenMap).length;
-    const leakTypes = leakCount > 0 ? findLeakTypes(masked, tokenMap) : [];
-    // tokenMap is not returned from here: nothing else in the UI can reach the real values.
-    return { masked, leakCount, leakTypes };
+  const check = useMemo((): Check => {
+    // Fail closed: if masking or the leak check throws, nothing is shown and nothing can be sent.
+    try {
+      const { masked, tokenMap } = maskCase(transactions, summary, computeFlags(transactions));
+      // Last check, on the exact object that would be sent.
+      const { values, kinds } = checkLeaks(masked, tokenMap);
+      // The token map is not returned from here, so nothing below can read the real values.
+      return { status: "ok", masked, leakCount: values.length, leakTypes: kinds };
+    } catch {
+      return { status: "error" };
+    }
   }, [transactions, summary]);
 
-  const { masked, leakCount, leakTypes } = check;
-  const failed = leakCount > 0;
+  const failed = check.status === "error" || check.leakCount > 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -79,29 +91,29 @@ export function MaskedView({ transactions, summary }: { transactions: Transactio
         with tokens in this browser; the real values never leave it.
       </p>
 
-      <div
-        role="status"
-        className={`rounded-md border-l-4 p-3 text-sm font-medium ${
-          failed
-            ? "border-l-red-500 bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200"
-            : "border-l-green-500 bg-green-50 text-green-900 dark:bg-green-950/30 dark:text-green-200"
-        }`}
-      >
-        {failed ? (
+      <div role="status" className={`rounded-md border-l-4 p-3 text-sm font-medium ${failed ? BANNER.failed : BANNER.ok}`}>
+        {check.status === "error" ? (
+          "Masking failed – nothing can be sent to AI"
+        ) : check.leakCount > 0 ? (
           <>
-            Leak check failed: {leakCount} {leakCount === 1 ? "value" : "values"}
+            Leak check failed: {check.leakCount} {check.leakCount === 1 ? "value" : "values"}
             <span className="block font-normal">
-              Affected token types: {leakTypes.join(", ")}. The payload is hidden and must not be sent.
+              Affected token types: {check.leakTypes.join(", ")}. The payload is hidden and must not be sent.
             </span>
           </>
         ) : (
-          "No identifiers found in the AI payload"
+          <>
+            No known identifiers found in the AI payload
+            <span className="block font-normal">
+              Descriptions are reduced to allowed words; everything else is {REDACTED}.
+            </span>
+          </>
         )}
       </div>
 
       <Legend />
 
-      {!failed && (
+      {check.status === "ok" && !failed && (
         <>
           <div>
             <Button variant="outline" size="sm" onClick={() => setShowJson((v) => !v)}>
@@ -110,10 +122,10 @@ export function MaskedView({ transactions, summary }: { transactions: Transactio
           </div>
           {showJson ? (
             <pre className="max-h-[32rem] overflow-auto rounded-md border bg-muted/40 p-3 text-xs">
-              {JSON.stringify(masked, null, 2)}
+              {JSON.stringify(check.masked, null, 2)}
             </pre>
           ) : (
-            <MaskedTables masked={masked} />
+            <MaskedTables masked={check.masked} />
           )}
         </>
       )}
@@ -154,7 +166,7 @@ function MaskedTables({ masked }: { masked: MaskedCase }) {
         ) : (
           <ul className="flex flex-col gap-2">
             {flags.map((f, i) => (
-              <MaskedFlag key={i} flag={f} />
+              <MaskedFlagItem key={i} flag={f} />
             ))}
           </ul>
         )}
@@ -248,7 +260,7 @@ function MaskedTables({ masked }: { masked: MaskedCase }) {
   );
 }
 
-function MaskedFlag({ flag }: { flag: Flag }) {
+function MaskedFlagItem({ flag }: { flag: MaskedFlag }) {
   return (
     <li className="flex flex-wrap items-baseline gap-2 text-sm">
       <Badge variant="outline" className={SEVERITY_BADGE[flag.severity]}>

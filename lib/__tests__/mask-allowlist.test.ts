@@ -1,6 +1,56 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "../mask-allowlist";
+import { isAllowedWord } from "../mask";
+import { ALLOWLIST_EN, EXCLUDED_AS_NAMES, KEEP_DESPITE_NAME } from "../mask-allowlist";
 import { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } from "../mask-allowlist-lt";
+
+/**
+ * Top 1,000 US first names and surnames (public-domain US government data; the source of
+ * each list is noted at the top of its file in lib/__tests__/fixtures).
+ */
+function nameFixture(file: string): string[] {
+  return readFileSync(join(__dirname, "fixtures", file), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line !== "" && !line.startsWith("#"));
+}
+
+const US_FIRST_NAMES = nameFixture("us-ssa-first-names-top1000.txt");
+const US_SURNAMES = nameFixture("us-census-2010-surnames-top1000.txt");
+
+describe("allow-lists against the top 1,000 US first names and surnames", () => {
+  it("loads both name lists", () => {
+    expect(US_FIRST_NAMES).toHaveLength(1000);
+    expect(US_SURNAMES).toHaveLength(1000);
+  });
+
+  // isAllowedWord covers both lists, the words added from config, and every plural the -s / -es /
+  // -ies rule can produce.
+  it.each([
+    ["first names", US_FIRST_NAMES],
+    ["surnames", US_SURNAMES],
+  ])("no %s are allowed words, except KEEP_DESPITE_NAME", (_, names) => {
+    const keep = new Set(KEEP_DESPITE_NAME);
+    expect(names.filter((n) => isAllowedWord(n) && !keep.has(n))).toEqual([]);
+  });
+
+  it("KEEP_DESPITE_NAME words are on the English allow-list and not excluded", () => {
+    for (const w of KEEP_DESPITE_NAME) {
+      expect(ALLOWLIST_EN).toContain(w);
+      expect(EXCLUDED_AS_NAMES).not.toContain(w);
+    }
+  });
+
+  it("the plural rule never produces a name, but still works for ordinary words", () => {
+    expect(isAllowedWord("jam")).toBe(true);
+    expect(isAllowedWord("james")).toBe(false);
+    expect(isAllowedWord("wells")).toBe(false);
+    expect(isAllowedWord("parks")).toBe(false);
+    expect(isAllowedWord("park")).toBe(true);
+    expect(isAllowedWord("vitamins")).toBe(true);
+    expect(isAllowedWord("supplies")).toBe(true);
+  });
+});
 
 /** Common Lithuanian first names that are not ordinary words; none may be on any allow-list either. */
 const LT_FIRST_NAMES = [

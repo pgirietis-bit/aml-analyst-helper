@@ -34,9 +34,9 @@ describe("allow-lists against the top 1,000 US first names and surnames", () => 
     expect(names.filter((n) => isAllowedWord(n) && !keep.has(n))).toEqual([]);
   });
 
-  it("KEEP_DESPITE_NAME words are on the English allow-list and not excluded", () => {
+  it("KEEP_DESPITE_NAME words are allowed (as a list word or a plural) and not excluded", () => {
     for (const w of KEEP_DESPITE_NAME) {
-      expect(ALLOWLIST_EN).toContain(w);
+      expect(isAllowedWord(w), w).toBe(true);
       expect(EXCLUDED_AS_NAMES).not.toContain(w);
     }
   });

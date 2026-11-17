@@ -29,8 +29,8 @@ export const EXCLUDED_AS_NAMES: readonly string[] = words(`
   felicity harmony melody destiny trinity serenity liberty justice candy cherry georgia jordan chad
   florence victoria paris carol christian august
   hunt carpenter sharp farmer wise hood clay frost crane bean church rush jan rice gross bond
-  james frances morales wells burns powers parks waters flowers combs bridges gates meadows gaines
-  sellers weeks walls
+  james frances morales wells burns powers parks waters combs bridges gates meadows gaines sellers
+  walls
 `);
 
 /**
@@ -38,7 +38,7 @@ export const EXCLUDED_AS_NAMES: readonly string[] = words(`
  * payment descriptions, and a lone surname without a first name is weak identification.
  */
 export const KEEP_DESPITE_NAME: readonly string[] = words(`
-  person case house good day small little short cross park branch ball glass wall
+  person case house good day small little short cross park branch ball glass wall weeks flowers
 `);
 
 /** Common English words. */

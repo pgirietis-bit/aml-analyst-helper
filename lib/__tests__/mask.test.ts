@@ -385,7 +385,9 @@ describe("payment_desc (allow-list)", () => {
   });
 
   it("does not keep a surname through the plural rule", () => {
-    expect(maskDescs(["2 weeks rent to Wells"]).out[0]).toBe(`2 ${REDACTED} rent to ${REDACTED}`);
+    // "weeks" is kept on purpose (KEEP_DESPITE_NAME); "wells" is not.
+    expect(maskDescs(["2 weeks rent to Wells"]).out[0]).toBe(`2 weeks rent to ${REDACTED}`);
+    expect(maskDescs(["flowers for Waters"]).out[0]).toBe(`flowers for ${REDACTED}`);
   });
 
   it("keeps dates and amounts in the formats we parse", () => {

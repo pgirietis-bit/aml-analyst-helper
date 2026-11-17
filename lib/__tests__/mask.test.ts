@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { computeFlags } from "../flags";
-import { findLeaks, maskCase, unmask } from "../mask";
+import { findLeakTypes, findLeaks, maskCase, unmask } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
 import type { Transaction } from "../types";
@@ -399,5 +399,20 @@ describe("findLeaks", () => {
   it("ignores numbers and dates in the payload", () => {
     const { tokenMap } = base();
     expect(findLeaks({ n: 2231, d: new Date(), ok: true, nothing: null }, tokenMap)).toEqual([]);
+  });
+});
+
+describe("findLeakTypes", () => {
+  it("returns the token types of leaked values, not the values", () => {
+    const { tokenMap } = maskTransactions([
+      tx({ counterpartyName: "Ivan Petrov", counterpartyIban: "AE070331234567890123456", paymentDesc: "Invoice 2231" }),
+      tx({ counterpartyName: "UAB Baltijos Prekyba" }),
+    ]);
+    expect(findLeakTypes("clean PERSON_1 text", tokenMap)).toEqual([]);
+    expect(findLeakTypes({ a: "ae070331234567890123456", b: "to Ivan Petrov", c: "Baltijos" }, tokenMap)).toEqual([
+      "PERSON",
+      "COMPANY",
+      "IBAN",
+    ]);
   });
 });

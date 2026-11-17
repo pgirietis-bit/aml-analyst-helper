@@ -358,7 +358,7 @@ export function unmask(text: string, tokenMap: TokenMap): string {
   return text.replace(TOKEN_RE, (token) => tokenMap[token] ?? token);
 }
 
-type Needle = { value: string; test: (haystack: string, stripped: string) => boolean };
+type Needle = { value: string; kind: string; test: (haystack: string, stripped: string) => boolean };
 
 const STRIPPED_KINDS = new Set<string>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ID"]);
 
@@ -371,13 +371,14 @@ function buildNeedles(tokenMap: TokenMap, config: MaskConfig): Needle[] {
     seen.add(key);
     if (wholeWord) {
       const re = wholeWordRe(value);
-      needles.push({ value, test: (h) => re.test(h) });
+      needles.push({ value, kind, test: (h) => re.test(h) });
       return;
     }
     const lower = value.toLowerCase();
     const strippedNeedle = STRIPPED_KINDS.has(kind) ? compact(value) : "";
     needles.push({
       value,
+      kind,
       test: (h, stripped) =>
         h.toLowerCase().includes(lower) || (strippedNeedle.length >= 6 && stripped.includes(strippedNeedle)),
     });
@@ -415,6 +416,18 @@ function collectStrings(payload: unknown, out: string[], seen: WeakSet<object>):
   }
 }
 
+function scanLeaks(payload: unknown, tokenMap: TokenMap): Needle[] {
+  const needles = buildNeedles(tokenMap, maskConfig);
+  const strings: string[] = [];
+  collectStrings(payload, strings, new WeakSet());
+  const leaks = new Set<Needle>();
+  for (const s of strings) {
+    const stripped = compact(s);
+    for (const n of needles) if (!leaks.has(n) && n.test(s, stripped)) leaks.add(n);
+  }
+  return [...leaks];
+}
+
 /**
  * Returns the original values (and single words of person names) that still appear
  * anywhere in the payload: all strings and keys, deep, case-insensitive. Values of 3
@@ -422,13 +435,14 @@ function collectStrings(payload: unknown, out: string[], seen: WeakSet<object>):
  * An empty list means the payload is clean. Run this last, before anything is sent.
  */
 export function findLeaks(payload: unknown, tokenMap: TokenMap): string[] {
-  const needles = buildNeedles(tokenMap, maskConfig);
-  const strings: string[] = [];
-  collectStrings(payload, strings, new WeakSet());
-  const leaks = new Set<string>();
-  for (const s of strings) {
-    const stripped = compact(s);
-    for (const n of needles) if (!leaks.has(n.value) && n.test(s, stripped)) leaks.add(n.value);
-  }
-  return [...leaks];
+  return scanLeaks(payload, tokenMap).map((n) => n.value);
+}
+
+/**
+ * Like findLeaks, but returns only the token types of the leaked values (e.g. ["PERSON", "IBAN"]),
+ * so a leak can be reported without handling the raw values.
+ */
+export function findLeakTypes(payload: unknown, tokenMap: TokenMap): TokenKind[] {
+  const kinds = new Set(scanLeaks(payload, tokenMap).map((n) => n.kind));
+  return TOKEN_KINDS.filter((k) => kinds.has(k));
 }

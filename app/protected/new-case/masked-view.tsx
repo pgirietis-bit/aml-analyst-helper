@@ -18,7 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { computeFlags, flagLabel } from "@/lib/flags";
-import { checkLeaks, maskCase, REDACTED, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
+import { checkLeaks, maskCase, REDACTED, type LeakKind, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
 import type { CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
 
 const LEGEND: { kind: TokenKind; meaning: string }[] = [
@@ -58,7 +58,7 @@ const formatDate = (d: Date | null) =>
 const mono = "font-mono text-xs";
 
 type Check =
-  | { status: "ok"; masked: MaskedCase; leakCount: number; leakTypes: TokenKind[] }
+  | { status: "ok"; masked: MaskedCase; leakCount: number; leakTypes: LeakKind[] }
   | { status: "error" };
 
 const BANNER = {

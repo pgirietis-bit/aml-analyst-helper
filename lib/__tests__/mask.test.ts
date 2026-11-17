@@ -552,11 +552,39 @@ describe("findLeaks / checkLeaks", () => {
     const { tokenMap } = base();
     expect(Object.values(tokenMap)).toContain("2231");
     expect(findLeaks("row 2231, EUR 2,231.00", tokenMap)).toEqual([]);
+  });
+
+  it("finds a reference number with or without its keyword, as a whole number", () => {
+    const { tokenMap } = base();
     expect(findLeaks("Invoice 22315", tokenMap)).toEqual(["22315"]);
-    expect(findLeaks("invoice no. 22315", tokenMap)).toEqual(["22315"]);
-    // A reference number without its keyword is just a number (row numbers and amounts in flag text).
-    expect(findLeaks("OUT 100.00 EUR (row 22315)", tokenMap)).toEqual([]);
+    expect(findLeaks("paid 22315 yesterday", tokenMap)).toEqual(["22315"]);
+    expect(findLeaks("OUT 100.00 EUR (row 22315)", tokenMap)).toEqual(["22315"]);
     expect(findLeaks("EUR 122315", tokenMap)).toEqual([]);
+  });
+
+  it("ignores only the row references that flag reasons contain", () => {
+    const { tokenMap } = base();
+    const flag = (reason: string) => ({ id: "F2", severity: "red", reason, rowNumbers: [22314, 22315], counterpartyKey: null });
+    const reason = "OUT 100.00 EUR (row 22315) is 100% of IN 100.00 EUR received in the previous 3 days (rows 22314, 22315 and 2 more).";
+    expect(findLeaks({ flags: [flag(reason)] }, tokenMap)).toEqual([]);
+    // The same number elsewhere in a reason, or in any other field, is still a leak.
+    expect(findLeaks({ flags: [flag("Invoice 22315 (row 2)")] }, tokenMap)).toEqual(["22315"]);
+    expect(findLeaks({ paymentDesc: reason }, tokenMap)).toEqual(["22315"]);
+  });
+
+  it("reports any plain number with 8 or more digits as a NUMBER leak, also without a token", () => {
+    expect(checkLeaks({ paymentDesc: "code 39001010001" }, {})).toEqual({ values: ["39001010001"], kinds: ["NUMBER"] });
+    expect(checkLeaks({ key: "12345678" }, {}).kinds).toEqual(["NUMBER"]);
+    // A long "row" number in a flag reason is not a row reference (row numbers have at most 6 digits).
+    const flag = { id: "F2", severity: "red", reason: "see row 39001010001", rowNumbers: [2], counterpartyKey: null };
+    expect(checkLeaks({ flags: [flag] }, {}).values).toEqual(["39001010001"]);
+    // Not leaks: shorter numbers, the integer part of an amount, grouped amounts, and dates.
+    expect(checkLeaks({ d: "1234567, 12345678.90, 12,345,678.00, 1 234 567,89, 2026-08-02" }, {})).toEqual({ values: [], kinds: [] });
+  });
+
+  it("reports a long number that has a token once, under its token type", () => {
+    const { tokenMap } = maskTransactions([tx({ counterpartyIban: "217683821073" })]);
+    expect(checkLeaks("from 217683821073", tokenMap)).toEqual({ values: ["217683821073"], kinds: ["ACCOUNT"] });
   });
 
   it("ignores numbers, dates and booleans in the payload", () => {

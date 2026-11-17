@@ -34,6 +34,8 @@ export const maskConfig = {
   minRedactedDigitRun: 7,
   /** findLeaks ignores purely numeric original values with fewer digits (they collide with row numbers and amounts). */
   minLeakNeedleDigits: 5,
+  /** findLeaks reports any plain number with at least this many digits, even without a token (e.g. a personal code). */
+  minLeakPlainDigits: 8,
 
   /** Words that introduce a reference number: "Invoice 2231", "Order #4821", "Contract no. 12". */
   refKeywords: ["invoice", "inv", "order", "contract", "agreement", "reference", "ref", "receipt", "booking"],

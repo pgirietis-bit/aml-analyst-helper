@@ -618,6 +618,15 @@ const compactForm = (folded: string) => folded.replace(/[\s.\-()/+]/g, "");
 
 const COMPACT_KINDS = new Set<string>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ID", "ATM"]);
 
+/**
+ * Row references that lib/flags.ts writes into flag reasons: "row 12", "rows 2, 5", "rows 1, 2 and 4 more".
+ * Row numbers have at most 6 digits (input limit), so a longer number is never removed by this.
+ */
+const ROW_REFERENCE = /\brows? \d{1,6}(?!\d)(?:, \d{1,6}(?!\d))*(?: and \d{1,6} more)?/g;
+
+/** A flag as built by maskCase: only its `reason` gets the row references removed. */
+const isFlagLike = (o: object) => "reason" in o && "severity" in o && "rowNumbers" in o;
+
 function collectStrings(payload: unknown, out: string[], seen: WeakSet<object>): void {
   if (typeof payload === "string") {
     out.push(payload);
@@ -634,18 +643,24 @@ function collectStrings(payload: unknown, out: string[], seen: WeakSet<object>):
   } else if (Array.isArray(payload) || payload instanceof Set) {
     for (const item of payload) collectStrings(item, out, seen);
   } else {
+    const flag = isFlagLike(payload);
     for (const [k, v] of Object.entries(payload)) {
       out.push(k);
-      collectStrings(v, out, seen);
+      if (flag && k === "reason" && typeof v === "string") out.push(v.replace(ROW_REFERENCE, " "));
+      else collectStrings(v, out, seen);
     }
   }
 }
 
+/** Token types, plus NUMBER for a long plain number that has no token. */
+export type LeakKind = TokenKind | "NUMBER";
+const LEAK_KINDS: LeakKind[] = [...TOKEN_KINDS, "NUMBER"];
+
 export type LeakReport = {
   /** Original values found in the payload, one per identifier (also when only a word of it was found). */
   values: string[];
-  /** Token types of those values, without the values. */
-  kinds: TokenKind[];
+  /** Types of those values, without the values. */
+  kinds: LeakKind[];
 };
 
 /**
@@ -654,27 +669,26 @@ export type LeakReport = {
  * diacritics, full-width and invisible characters. Also checked: words and core names of
  * person and company names (whole words), and IBAN / account / card / phone / ATM values
  * with separators removed. Whole-word only: values shorter than 4 characters, reference
- * numbers and name words. Purely numeric reference numbers count only right after a
- * reference keyword ("invoice 10000"). Not checked: purely numeric values under 5 digits,
- * and single name words that are allowed words on their own.
+ * numbers and name words. Not checked: purely numeric values under 5 digits, and single
+ * name words that are allowed words on their own. The "row N" references that flag reasons
+ * contain are ignored.
  *
- * It only knows registered values: it cannot find an identifier that never got a token.
+ * Independently of the token map, any plain number with 8 or more digits (not the integer
+ * part of an amount like 12345678.90) is a leak of type NUMBER: for example a personal code.
  */
 export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskConfig = maskConfig): LeakReport {
-  type Needle = { value: string; kind: TokenKind; length: number; anchored: boolean };
+  type Needle = { value: string; kind: TokenKind };
   const needles: Needle[] = [];
   const words = new MultiMatcher();
   const compact = new MultiMatcher();
   const added = new Set<string>();
-  const refKeywords = new Set(config.refKeywords.flatMap(foldWords));
 
   /** Adds `text` (a value, or a word or core name of it) as a needle that reports `original`. */
   const add = (text: string, original: string, kind: TokenKind, wholeWord: boolean, part: boolean) => {
     const w = foldWords(text);
     if (w.length === 0) return;
     const joined = w.join("");
-    const numeric = /^\d+$/.test(joined);
-    if (numeric && joined.length < config.minLeakNeedleDigits) return;
+    if (/^\d+$/.test(joined) && joined.length < config.minLeakNeedleDigits) return;
     if (part && w.length === 1 && !isIdentifyingWord(w[0])) return;
     const plain = w.join(" ");
     const pattern = wholeWord || plain.length < config.minSubstringLength ? ` ${plain} ` : plain;
@@ -683,9 +697,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     if (added.has(key)) return;
     added.add(key);
     const id = needles.length;
-    // A reference number is only a leak next to its keyword ("invoice 10000"); on its own it is
-    // just a number, like the row numbers and amounts in our own flag text.
-    needles.push({ value: original.trim(), kind, length: pattern.length, anchored: kind === "REF" && numeric });
+    needles.push({ value: original.trim(), kind });
     words.add(pattern, id);
     if (c.length >= 6 && !(/^\d+$/.test(c) && c.length < config.minLeakNeedleDigits)) compact.add(c, id);
   };
@@ -704,32 +716,28 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   words.build();
   compact.build();
 
-  /** True when the word before the match (or the one before "no" / "nr") is a reference keyword. */
-  const afterRefKeyword = (text: string, start: number) => {
-    const before = text.slice(Math.max(0, start - 40), start).trim().split(" ");
-    const last = before[before.length - 1];
-    const prev = before[before.length - 2];
-    return refKeywords.has(last) || (["no", "nr", "num", "number"].includes(last) && refKeywords.has(prev));
-  };
-
+  const longNumber = new RegExp(`(?<!\\d)(?<!\\d[.,])\\d{${config.minLeakPlainDigits},}(?!\\d|[.,]\\d)`, "g");
   const strings: string[] = [];
   collectStrings(payload, strings, new WeakSet());
   const hits = new Set<number>();
+  const numbers = new Set<string>();
   // Each distinct string once. Our own tokens are removed first: they identify nobody, and
   // "REF_10000" would otherwise read as the words "ref 10000".
   for (const s of new Set(strings)) {
     const folded = fold(s.replace(TOKEN_RE, " "));
-    const text = wordForm(folded);
-    words.search(text, (id, end) => {
-      const n = needles[id];
-      if (!n.anchored || afterRefKeyword(text, end - n.length + 1)) hits.add(id);
-    });
+    words.search(wordForm(folded), (id) => hits.add(id));
     compact.search(compactForm(folded), (id) => hits.add(id));
+    for (const m of folded.match(longNumber) ?? []) numbers.add(m);
   }
 
   const found = [...hits].sort((a, b) => a - b).map((id) => needles[id]);
-  const kinds = new Set(found.map((n) => n.kind));
-  return { values: [...new Set(found.map((n) => n.value))], kinds: TOKEN_KINDS.filter((k) => kinds.has(k)) };
+  const values = [...new Set(found.map((n) => n.value))];
+  // A long number that is also a registered value is reported once, under its token type.
+  const known = new Set(values.map(digitsOnly));
+  const unknownNumbers = [...numbers].filter((n) => !known.has(n));
+  const kinds = new Set<LeakKind>(found.map((n) => n.kind));
+  if (unknownNumbers.length > 0) kinds.add("NUMBER");
+  return { values: [...values, ...unknownNumbers], kinds: LEAK_KINDS.filter((k) => kinds.has(k)) };
 }
 
 /** The original values still present in the payload (see checkLeaks). Empty means clean. */
@@ -737,7 +745,7 @@ export function findLeaks(payload: unknown, tokenMap: TokenMap): string[] {
   return checkLeaks(payload, tokenMap).values;
 }
 
-/** Only the token types of leaked values (see checkLeaks), so a leak can be reported without the values. */
-export function findLeakTypes(payload: unknown, tokenMap: TokenMap): TokenKind[] {
+/** Only the types of leaked values (see checkLeaks), so a leak can be reported without the values. */
+export function findLeakTypes(payload: unknown, tokenMap: TokenMap): LeakKind[] {
   return checkLeaks(payload, tokenMap).kinds;
 }

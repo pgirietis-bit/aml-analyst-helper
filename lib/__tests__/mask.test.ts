@@ -374,6 +374,20 @@ describe("payment_desc (allow-list)", () => {
     expect(masked.transactions[0].paymentDesc).toBe(`from ${masked.transactions[0].counterpartyIban}`);
   });
 
+  it("keeps dates written with a month name, although month names alone that are names are redacted", () => {
+    const dates = ["15 Jan 2026", "15-Jan-2026", "3rd March, 2026", "Jan 15, 2026", "January 2026", "1 May 2026", "15 jan. 2026"];
+    const { out } = maskDescs(dates.map((d) => `Rent for ${d}`));
+    expect(out).toEqual(dates.map((d) => `Rent for ${d}`));
+    expect(maskDescs(["Gift from Jan", "Gift from May and James"]).out).toEqual([
+      `Gift from ${REDACTED}`,
+      `Gift from ${REDACTED} and ${REDACTED}`,
+    ]);
+  });
+
+  it("does not keep a surname through the plural rule", () => {
+    expect(maskDescs(["2 weeks rent to Wells"]).out[0]).toBe(`2 ${REDACTED} rent to ${REDACTED}`);
+  });
+
   it("keeps dates and amounts in the formats we parse", () => {
     const text =
       "Paid 4,500.00 EUR on 2026-08-02, then 4500.00, 1 234,56, 12345678.90, 4 500, 02.08.2026 and 2026-08-02 08:30, Invoice 2026-08-02, Invoice 4,500.00";

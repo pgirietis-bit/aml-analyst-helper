@@ -138,18 +138,31 @@ function allowedWords(config: MaskConfig = maskConfig): Set<string> {
   for (const w of [...config.companyForms, ...config.companyFormsCaseSensitive]) add(w, 2);
   for (const w of Object.values(flagsConfig.countryNames)) add(w);
   // Config words (e.g. country names) can also be names: names always win.
-  for (const w of [...EXCLUDED_AS_NAMES, ...EXCLUDED_AS_NAMES_LT]) for (const f of foldWords(w)) set.delete(f);
+  for (const w of NAME_WORDS) set.delete(w);
   allowedCache = set;
   return set;
 }
 
-/** True when a folded word is allowed, also as a plural of an allowed word ("vitamins", "boxes", "supplies"). */
+/** Folded name words from all exclusion lists. */
+const NAME_WORDS = new Set([...EXCLUDED_AS_NAMES, ...EXCLUDED_AS_NAMES_LT].flatMap(foldWords));
+
+/**
+ * True when a folded word is allowed, also as a plural of an allowed word ("vitamins", "boxes",
+ * "supplies"). The plural rule never allows a name: "james" is not allowed although "jam" is.
+ */
 function isAllowed(w: string): boolean {
   const set = allowedWords();
   if (set.has(w)) return true;
+  if (NAME_WORDS.has(w)) return false;
   if (w.length > 3 && w.endsWith("ies") && set.has(`${w.slice(0, -3)}y`)) return true;
   if (w.length > 3 && w.endsWith("es") && set.has(w.slice(0, -2))) return true;
   return w.length > 2 && w.endsWith("s") && set.has(w.slice(0, -1));
+}
+
+/** Whether a single description word would be kept by the allow-list (case and diacritics ignored). */
+export function isAllowedWord(word: string): boolean {
+  const w = foldWords(word);
+  return w.length === 1 && isAllowed(w[0]);
 }
 
 const AML_KEYWORDS = new Set(flagsConfig.keywords.flatMap(foldWords));

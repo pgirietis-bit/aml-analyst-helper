@@ -12,6 +12,17 @@ export const WORD_CHAR = R`\p{L}\p{N}_`;
 const START = R`(?<![\p{L}\p{N}])`;
 const END = R`(?![\p{L}\p{N}])`;
 
+/** English month names and abbreviations; full names first so "January" is not cut to "Jan". */
+const MONTHS = [
+  "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+  "november", "december", "sept", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+];
+/** "jan" -> "[Jj][Aa][Nn]": the detector regex is case-sensitive (IBANs must be upper case). */
+const anyCase = (w: string) => [...w].map((c) => `[${c.toUpperCase()}${c}]`).join("");
+const MONTH = `(?:${MONTHS.map(anyCase).join("|")})\\.?`;
+const DAY = R`(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?`;
+const YEAR = R`(?:19|20)\d{2}`;
+
 export const maskConfig = {
   /** A name containing one of these as a whole word is a COMPANY. Matched case-insensitively. */
   companyForms: [
@@ -48,12 +59,17 @@ export const maskConfig = {
   /** Detectors run on the whole description before it is split into words. Order matters (see mask.ts). */
   patterns: {
     email: R`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`,
-    // 2026-08-02, 2026-08-02 08:30[:00], 02.08.2026, 2/8/2026, 2026/08/02. Kept as-is.
+    // 2026-08-02, 2026-08-02 08:30[:00], 02.08.2026, 2/8/2026, 2026/08/02, and with a month name:
+    // 15 Jan 2026, 15-Jan-2026, 3rd March, 2026, Jan 15, 2026, January 2026. Kept as-is (month names
+    // such as "May" or "Jan" are names on their own and are [REDACTED] outside a date).
     date:
       START +
       R`(?:\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?Z?)?` +
       R`|(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}` +
-      R`|(?:19|20)\d{2}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\d|3[01]))` +
+      R`|(?:19|20)\d{2}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\d|3[01])` +
+      `|${DAY}[ .-]?${MONTH}[ ,.-]+${YEAR}` +
+      `|${MONTH} ${DAY},? ${YEAR}` +
+      `|${MONTH}[ ,]+${YEAR})` +
       END,
     // Upper-case country code, then groups of 4 separated by nothing, a space, "." or "-".
     iban: START + R`[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]{4}){2,7}(?:[ .-]?[A-Z0-9]{1,4})?` + END,

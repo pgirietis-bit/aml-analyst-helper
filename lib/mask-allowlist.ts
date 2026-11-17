@@ -5,14 +5,17 @@
 //
 // Rules for this list: lowercase letters only, no names. Words that are also common
 // first names or surnames are listed in EXCLUDED_AS_NAMES instead and must never be
-// added here (a test checks this). Plurals ending in -s / -es / -ies are matched
-// automatically from the singular, so they do not need their own entry.
+// added here, except the few in KEEP_DESPITE_NAME. Plurals ending in -s / -es / -ies
+// are matched automatically from the singular, but never when the plural is in
+// EXCLUDED_AS_NAMES ("james" is not allowed although "jam" is). Tests check all of this
+// against the top 1,000 US first names and surnames in lib/__tests__/fixtures.
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
 /**
  * Words deliberately left out of every allow-list because they are also used as first
- * names or surnames. In a description they are [REDACTED].
+ * names or surnames, including name-like plurals of allowed words ("james", "wells").
+ * In a description they are [REDACTED].
  */
 export const EXCLUDED_AS_NAMES: readonly string[] = words(`
   will mark bill may june april august grace hope faith joy rose lily ivy daisy holly heather iris
@@ -25,6 +28,17 @@ export const EXCLUDED_AS_NAMES: readonly string[] = words(`
   banks hall field forest brook river storm star patience constance prudence honor mercy charity
   felicity harmony melody destiny trinity serenity liberty justice candy cherry georgia jordan chad
   florence victoria paris carol christian august
+  hunt carpenter sharp farmer wise hood clay frost crane bean church rush jan rice gross bond
+  james frances morales wells burns powers parks waters flowers combs bridges gates meadows gaines
+  sellers weeks walls
+`);
+
+/**
+ * Words that are also common surnames but are kept on the allow-list: they are useful in
+ * payment descriptions, and a lone surname without a first name is weak identification.
+ */
+export const KEEP_DESPITE_NAME: readonly string[] = words(`
+  person case house good day small little short cross park branch ball glass wall
 `);
 
 /** Common English words. */
@@ -94,11 +108,11 @@ const NOUNS = words(`
   amount animal annual answer apartment app appliance application appointment area arrangement
   arrival article asset assistance association attempt auction audit authority auto automobile
   baby bag balance bank banking bar base basket bath battery beauty bed beer benefit bet beverage
-  bicycle bike bin birthday blanket board boat body bond bonus book booking boot bottle box branch
+  bicycle bike bin birthday blanket board boat body bonus book booking boot bottle box branch
   bread breakfast bridge broker budget building bundle bus business butter button cab cable cafe
   cake camera camp campaign candle cap capital car card care cargo carpet case catering cause centre
   center certificate chair chairman charge cheque check chemist child childcare children
-  church cinema circle city claim class cleaning client clinic clothes clothing club coach coat code
+  cinema circle city claim class cleaning client clinic clothes clothing club coach coat code
   coffee coin college colour color commission committee community company compensation competition
   computer concert condition conference connection construction consultancy consultant consulting
   consumer contact container contract contractor contribution cooking copy corporate cost costume
@@ -144,7 +158,7 @@ const ADJECTIVES = words(`
   available average bad basic big blue bonus brief broken business busy cheap clean clear closed
   commercial common complete correct current daily damaged dark due early easy electric electronic
   empty equal extra failed fair false fast final financial fixed foreign former free fresh full
-  general giant global gold good gross half hard heavy high home hot important incoming initial
+  general giant global gold good half hard heavy high home hot important incoming initial
   insufficient internal international invalid key large late legal light local low main manual
   medical medium minimum missing monthly mutual national net new normal official old online open
   ordinary original other outgoing outstanding overdue paid partial past pending personal physical
@@ -181,7 +195,7 @@ const PRODUCTS = words(`
 
 /** Time words. Months that are also first names (May, June, April, August) are excluded. */
 const TIME = words(`
-  january february march july september october november december jan feb mar apr jul sep sept oct
+  january february march july september october november december feb mar apr jul sep sept oct
   nov dec monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun today
   tomorrow yesterday daily weekly monthly yearly annually quarter quarterly week weekend month
   year day days hour minute second morning evening night period term deadline
@@ -210,20 +224,20 @@ const EVERYDAY = words(`
   arena argument armchair arrow artwork assembly assessment assignment assistant assurance athlete
   atmosphere attendance attention attorney attraction auditor author availability avenue award
   backpack bacon badge baggage bakery balcony ball ballet balloon banana band bandage banner bargain
-  barrel barrier basement basketball batch bathroom beach bean bear beef belt bench bid billboard
+  barrel barrier basement basketball batch bathroom beach bear beef belt bench bid billboard
   binder biology biscuit blade blender blind block blog blood blouse boarding boiler bolt bone
   bookcase bookkeeping bookshop bottom bouquet bowl bracelet brake brand breakage breakdown brick
   broadband brochure broom brother brush bucket buffet bug builder bulb bulletin bureau burger cabin
-  cabinet cafeteria calendar campsite canteen canvas capacity captain caravan carbon career carpenter
+  cabinet cafeteria calendar campsite canteen canvas capacity captain caravan carbon career
   carriage carrier carton cartoon cashmere casino castle catalogue catalog category cattle ceiling
   cellar cement cereal ceremony chain chalk champagne champion channel chapter chart charter cheese
   chef chemical chemistry chicken chimney chocolate choice cigar citizen civil claimant classroom
-  clay clerk climate clock closet cloth cloud coal coast cocktail coconut collection collector column
+  clerk climate clock closet cloth cloud coal coast cocktail coconut collection collector column
   comb comedy comfort comic command comment commerce commodity communication compact companion
   comparison complaint component concrete condominium conditioner confirmation consent conservation
   consulate consumption contest context control convenience cooker cookie cooler copper copyright
   cord corner correction cosmetic cottage cotton couch counselling counseling courier cousin cow
-  crane crash creation creature crop cross crowd cruise cucumber cuisine culture cupboard curtain
+  crash creation creature crop cross crowd cruise cucumber cuisine culture cupboard curtain
   cushion custom cutlery dairy dance daughter dealer debate decade decision deck decor defence
   defense degree delay deli demand demo dental deodorant departure deputy description desert
   dessert destination detergent development diagnosis diamond diary dictionary diet dining diploma
@@ -232,14 +246,14 @@ const EVERYDAY = words(`
   effort elevator embassy emergency employment encyclopedia engineer engineering entertainment
   entrance envelope environment episode equity error essay evaluation evening examination example
   exhibition exit expansion expedition explanation exterior extension eye face facial factor faculty
-  failure fan farmer father fault favour favor feature federation feedback fence ferry fertiliser
+  failure fan father fault favour favor feature federation feedback fence ferry fertiliser
   fertilizer fiction figure filling filter finger fire firewood firm fitting flag flame flavour
   flavor fleet flooring flour flu folder font foot footwear forecast format formula foundation
-  fountain fraction fragment frame franchise freezer frequency frost fryer funeral fur gallery gaming
+  fountain fraction fragment frame franchise freezer frequency fryer funeral fur gallery gaming
   gap garbage garment gasket generator glove glue goal golf grade graduation grain grandfather
   grandmother grape graphic grass gravel grill ground guard guitar gutter habit haircut hairdresser
   ham hammer handbag harbour harbor hat headquarters hearing heart heater helmet herb highway hint
-  hobby hockey holder hood hook horse hose hospitality hostess humidity husband hygiene icon idea
+  hobby hockey holder hook horse hose hospitality hostess humidity husband hygiene icon idea
   identity illness image incident indicator infant infrastructure ingredient injury ink inn
   inspection installer instance institute instruction instrument intern interior interview
   introduction investor invitation iron island jam jar jeans jet joint joke journalist judge jug
@@ -261,7 +275,7 @@ const EVERYDAY = words(`
   promotion proposal provision publication publisher pump puzzle quality queue quiz rack radiator
   radio rail railway rain raincoat ranch range razor receiver recipe recording recycling referee
   refrigerator region rehearsal relationship relief religion removal renovation replacement
-  representative republic research resident resource response restoration retirement rice robe rock
+  representative republic research resident resource response restoration retirement robe rock
   roof rope route router rubber rug salad salmon salt sandwich satellite sauce sausage scale scanner
   scarf science scissors scooter score screw script sculpture sea seafood secretary sector seed
   semester sequence series server setting sewing shade shed sheet shelf shelter shift shorts shower
@@ -300,13 +314,13 @@ const MORE = words(`
   particular passive patient peaceful perfect permanent pleasant polite poor popular portable
   positive powerful practical precious precise pregnant pretty prior productive profitable proper
   proud pure rare raw reasonable regional reliable relevant religious remarkable repeated responsible
-  rough royal rural sad scared secondary senior sensitive serious severe shallow sharp shiny sick
+  rough royal rural sad scared secondary senior sensitive serious severe shallow shiny sick
   significant silent silly similar sincere skilled slight slow smart smooth soft solid sorry southern
   spare specific spicy stable steady sticky strange strict stupid substantial sudden sufficient
   suitable super superb sure surprised suspicious sweet tall technical temporary terrible thick thin
   tidy tiny tired top tough traditional tropical typical ugly ultimate unable uncomfortable unique
   unlikely unusual upper upset urban useful useless vacant vague valuable vast visible visual vital
-  warm weak wealthy weird western wet wide wild wise wonderful wooden worried worth yellow
+  warm weak wealthy weird western wet wide wild wonderful wooden worried worth yellow
   achieve acquire adapt admire admit adopt advertise afford aim alter amend analyse analyze announce
   annoy appear appreciate approach argue arise arrive attend attract bake bargain beat beg behave
   bend bet bind bite blame blow boil bother bounce break breathe burn bury carve catch cause
@@ -317,7 +331,7 @@ const MORE = words(`
   dress drop educate elect emerge employ encourage engage enjoy ensure entertain escape establish
   evaluate examine exceed exist expand explore express fall fasten fear feel fetch fight fit flash
   float flow fly fold forget forgive form freeze frighten gain gather generate glance grab greet
-  grind guess hang hate hear heat hide hit hug hunt hurry hurt identify ignore illustrate imagine
+  grind guess hang hate hear heat hide hit hug hurry hurt identify ignore illustrate imagine
   impress indicate influence inspect inspire instruct intend interrupt introduce invent invite jump
   kick kill kiss knit knock label laugh lay learn lie lift listen lower maintain marry melt mention
   mix modify motivate multiply negotiate nod observe occupy organise organize overcome participate
@@ -325,7 +339,7 @@ const MORE = words(`
   promise promote protect prove publish pull punch push qualify quit race realise realize recall
   recognise recognize recommend recover recruit recycle reflect refuse regret relax rely remember
   repeat represent rescue resign resist respond rest restore retire reveal ride ring rise rub ruin
-  rush satisfy scare scratch scream search seek seem select separate shake shape shine shoot shout
+  satisfy scare scratch scream search seek seem select separate shake shape shine shoot shout
   shut sing sit sleep slide slip smell smile smoke solve sort speak specify spell spill spin spoil
   spread squeeze stare steal stick sting stir strike struggle succeed suffer suggest surround survive
   swallow swear sweep swim swing talk teach tear tease think throw tie touch translate trust undo

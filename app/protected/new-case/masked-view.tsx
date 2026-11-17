@@ -31,7 +31,6 @@ const LEGEND: { kind: TokenKind; meaning: string }[] = [
   { kind: "CARD", meaning: "Card number" },
   { kind: "EMAIL", meaning: "Email address" },
   { kind: "PHONE", meaning: "Phone number" },
-  { kind: "ID", meaning: "Personal code" },
   { kind: "REF", meaning: "Invoice, order or contract number" },
 ];
 

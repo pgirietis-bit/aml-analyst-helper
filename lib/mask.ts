@@ -59,17 +59,37 @@ const IBAN_SHAPE = /^[a-z]{2}\d{2}[a-z0-9]{10,30}$/i;
 const ATM_NAME = /^ATM\s?\d+$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DOTTED_DATE = /^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/;
+const GROUPED_AMOUNT = /^\d{1,3}(?:\s\d{3})+(?:[.,]\d{1,2})?$/;
 const COMPACT_DATE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
 
 const nameWordRe = /^\p{Lu}\p{L}*(?:['’-]\p{L}+)*$/u;
 const initialRe = /^\p{Lu}\.?$/u;
 
-function hasCompanyForm(name: string, config: MaskConfig): boolean {
+/** Regexes for the company forms: the first ignores case, the second matches the exact spelling. */
+function companyFormRegexes(config: MaskConfig, flags: string): RegExp[] {
   const around = `(?<![${WORD_CHAR}])`;
   const after = `(?![${WORD_CHAR}])`;
-  const build = (forms: string[], flags: string) =>
-    new RegExp(`${around}(?:${forms.map((f) => escapeRe(f).replace(/\\?\s+/g, "\\s+")).join("|")})${after}`, flags);
-  return build(config.companyForms, "iu").test(name) || build(config.companyFormsCaseSensitive, "u").test(name);
+  const build = (forms: string[], f: string) =>
+    new RegExp(`${around}(?:${forms.map((x) => escapeRe(x).replace(/\s+/g, "\\s+")).join("|")})${after}`, f);
+  return [build(config.companyForms, `i${flags}u`), build(config.companyFormsCaseSensitive, `${flags}u`)];
+}
+
+function hasCompanyForm(name: string, config: MaskConfig): boolean {
+  return companyFormRegexes(config, "").some((re) => re.test(name));
+}
+
+/** The company name without its company form: "UAB Baltijos Prekyba" -> "Baltijos Prekyba". */
+function companyCore(name: string, config: MaskConfig): string {
+  let core = name;
+  for (const re of companyFormRegexes(config, "g")) core = core.replace(re, " ");
+  return core.replace(/\s+/g, " ").replace(/^[\s,;:.\-–]+|[\s,;:.\-–]+$/g, "");
+}
+
+/** Capitalised letter-only words of a company's core name that are long enough to mask on their own. */
+function companyWords(core: string, config: MaskConfig): string[] {
+  return core
+    .split(/[\s'’-]+/)
+    .filter((w) => w.length >= config.minCompanyWordLength && /^\p{Lu}\p{L}+$/u.test(w));
 }
 
 /** Words of a name that looks personal: 1-3 capitalised letter-only words, optionally ending with an initial. */
@@ -152,13 +172,20 @@ class Masker {
   /** Call after all names and IBANs are registered: builds the text matcher. */
   prepare(): void {
     const { config } = this;
-    // Words of PERSON names are masked on their own too; a full name or IBAN always wins over a word.
-    const parts = new Map<string, string>();
+    // Parts of names are masked on their own too: words of PERSON names, and the core name
+    // (without company form) and long words of COMPANY names. Full values and IBANs always win.
+    const partials = new Map<string, { token: string; wholeWord: boolean }>();
+    const addPartial = (value: string, token: string, wholeWord: boolean) => {
+      const key = normName(value);
+      if (key !== "" && !this.known.has(key) && !partials.has(key)) partials.set(key, { token, wholeWord });
+    };
     for (const [token, original] of Object.entries(this.tokenMap)) {
-      if (!token.startsWith("PERSON_")) continue;
-      for (const part of personParts(original, config)) {
-        const key = normName(part);
-        if (!this.known.has(key) && !parts.has(key)) parts.set(key, token);
+      if (token.startsWith("PERSON_")) {
+        for (const part of personParts(original, config)) addPartial(part, token, true);
+      } else if (token.startsWith("COMPANY_")) {
+        const core = companyCore(original, config);
+        addPartial(core, token, core.length < config.minSubstringLength);
+        for (const word of companyWords(core, config)) addPartial(word, token, true);
       }
     }
 
@@ -180,10 +207,10 @@ class Masker {
         entries.push({ text: key, wholeWord: key.length < config.minSubstringLength, pattern: core });
       }
     }
-    for (const [key, token] of parts) {
+    for (const [key, { token, wholeWord }] of partials) {
       this.known.set(key, token);
       const core = key.split(" ").map(escapeRe).join("\\s+");
-      entries.push({ text: key, wholeWord: true, pattern: core });
+      entries.push({ text: key, wholeWord, pattern: core });
     }
     entries.sort((a, b) => b.text.length - a.text.length);
 
@@ -233,6 +260,8 @@ class Masker {
         case "IBAN":
           return this.token("IBAN", m, compact(m));
         case "PHONE":
+          // Local formats start like dates or amounts sometimes: "02.08.2026", "80 000 000".
+          if (!m.startsWith("+") && (ISO_DATE.test(m) || DOTTED_DATE.test(m) || GROUPED_AMOUNT.test(m))) return m;
           return this.token("PHONE", m, digitsOnly(m));
         case "REF":
           // A date after "Invoice" is a date, not a reference number.
@@ -360,6 +389,11 @@ function buildNeedles(tokenMap: TokenMap, config: MaskConfig): Needle[] {
     // Reference numbers are short and common; match them as whole words only.
     add(value, value.length < config.minSubstringLength || kind === "REF", kind);
     if (kind === "PERSON") for (const part of personParts(value, config)) add(part, true, kind);
+    if (kind === "COMPANY") {
+      const core = companyCore(value, config);
+      if (core !== "") add(core, core.length < config.minSubstringLength, kind);
+      for (const word of companyWords(core, config)) add(word, true, kind);
+    }
   }
   return needles;
 }

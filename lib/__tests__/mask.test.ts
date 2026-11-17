@@ -41,6 +41,11 @@ function maskDescs(descs: string[], names: string[] = []) {
   return { out: masked.transactions.slice(names.length).map((t) => t.paymentDesc), tokenMap, masked, transactions };
 }
 
+/** Token of the counterparty name of the i-th row, i.e. the company token. */
+function maskTransactionsToken(masked: { transactions: { counterpartyName: string }[] }, i: number) {
+  return masked.transactions[i].counterpartyName;
+}
+
 function demo(name: string) {
   const csv = readFileSync(join(__dirname, "..", "..", "sample-data", name), "utf8");
   return parseTransactionsCsv(csv).transactions;
@@ -250,6 +255,71 @@ describe("payment_desc", () => {
     expect(masked.transactions[0].paymentDesc).toBe(text);
     expect(masked.transactions[0].amount).toBe(4500);
     expect(masked.transactions[0].date).toEqual(t.date);
+  });
+});
+
+describe("company names without the company form", () => {
+  const companies = ["UAB Baltijos Prekyba", "Vitalis Supply s.r.o."];
+
+  it('masks the core name and its words with the company token ("Payment to Baltijos Prekyba")', () => {
+    const { out, masked } = maskDescs(["Payment to Baltijos Prekyba", "Baltijos invoice", "to baltijos prekyba ltd."], companies);
+    const token = maskTransactionsToken(masked, 0);
+    expect(out[0]).toBe(`Payment to ${token}`);
+    expect(out[1]).toBe(`${token} invoice`);
+    expect(out[2]).toBe(`to ${token} ltd.`);
+  });
+
+  it("masks words of other companies, and the core name of a company with a trailing form", () => {
+    const { out, masked } = maskDescs(["for Vitalis Supply", "Vitalis order"], companies);
+    const token = maskTransactionsToken(masked, 1);
+    expect(out).toEqual([`for ${token}`, `${token} order`]);
+  });
+
+  it("does not mask short words, parts of longer words or digits-only variants", () => {
+    const { out } = maskDescs(["Prekybal and baltijosx, rio", "Rio Nova x"], ["Rio Nova Supply Ltd"]);
+    expect(out[0]).toBe("Prekybal and baltijosx, rio");
+    expect(out[1]).toBe("Rio COMPANY_1 x"); // "Rio" has only 3 letters
+  });
+
+  it("finds a leaked core name or company word", () => {
+    const { masked, tokenMap } = maskDescs(["x"], companies);
+    expect(findLeaks("paid Baltijos Prekyba today", tokenMap)).toContain("Baltijos Prekyba");
+    expect(findLeaks("paid baltijos today", tokenMap)).toContain("Baltijos");
+    expect(findLeaks("Baltijosx", tokenMap)).toEqual([]);
+    expect(findLeaks(masked, tokenMap)).toEqual([]);
+  });
+});
+
+describe("phones", () => {
+  it.each([
+    ["Call 8 612 34567 now", "Call PHONE_1 now"],
+    ["Call +370 612 34567 now", "Call PHONE_1 now"],
+    ["Call (0) 612-34567 now", "Call PHONE_1 now"],
+    ["Call 0612-34567.", "Call PHONE_1."],
+    ["Call +44 (20) 7946 0958, ok", "Call PHONE_1, ok"],
+    ["tel 8-612-34567", "tel PHONE_1"],
+  ])("masks %s", (text, expected) => {
+    expect(maskDescs([text]).out[0]).toBe(expected);
+  });
+
+  it("gives the same number in the same format the same token and different numbers different tokens", () => {
+    const { out } = maskDescs(["8 612 34567 and 8 612 34567 and 8 612 34568"]);
+    expect(out[0]).toBe("PHONE_1 and PHONE_1 and PHONE_2");
+  });
+
+  it("leaves amounts and dates untouched", () => {
+    const text = "Paid 4 500,00 and 8 500,00 and 1 234 567,89 on 2026-08-02 and 2026-08-02 08:30, 02.08.2026 08:30, 80 000 000";
+    expect(maskDescs([text]).out[0]).toBe(text);
+  });
+
+  it("does not turn plain digit runs starting with 0 or 8 into phones", () => {
+    const { out } = maskDescs(["to 80123456789 and 08123456"]);
+    expect(out[0]).toBe("to ID_1 and ACCOUNT_1");
+  });
+
+  it("detects a leaked phone number in any format", () => {
+    const { tokenMap } = maskDescs(["Call 8 612 34567"]);
+    expect(findLeaks("call 8-612-34567", tokenMap)).toContain("8 612 34567");
   });
 });
 

@@ -21,6 +21,9 @@ export const maskConfig = {
   /** A word of a PERSON name is masked on its own in text when it has at least this many letters. */
   minNamePartLength: 3,
 
+  /** A capitalised word of a company's core name is masked on its own in text when it has at least this many letters. */
+  minCompanyWordLength: 4,
+
   /** A personal code has exactly this many digits. */
   personalCodeDigits: 11,
   /** A standalone digit sequence of at least this length is masked as ACCOUNT. */
@@ -38,8 +41,12 @@ export const maskConfig = {
     // 13-19 digits, plain or in groups separated by a space or "-". Dates (2026-08-02) never match.
     card:
       R`(?<!\d)(?<!\d[.,])(?:\d{13,19}|\d{4}(?:[ -]\d{4}){3}(?:[ -]?\d{1,3})?|\d{4}(?:[ -]\d{4}){2}[ -]\d{1,3}|\d{4}[ -]\d{6}[ -]\d{4,5})(?![\d]|[.,]\d)`,
-    // International numbers: "+370 612 34567", "+44 (20) 7946 0958".
-    phone: R`(?<![${WORD_CHAR}+])\+\d{1,3}[\s().-]?\d(?:[\s().-]?\d){6,12}(?!\d)`,
+    // Phones: "+370 612 34567", "+44 (20) 7946 0958", or local "8 612 34567", "(0) 612-34567", "0612-34567".
+    // 8-15 digits in groups separated by spaces, dashes, dots or parentheses. A local number starts with
+    // 0 or 8 and has at least one separator, so plain digit runs stay ID / ACCOUNT. Dates and amounts that
+    // match are put back by mask.ts.
+    phone:
+      R`(?<![${WORD_CHAR}+])(?:\+\d(?:[\s().-]{0,2}\d){7,14}|(?<!\d[\s.,-])(?=\(|\d+[\s().-]\d)\(?[08]\)?(?:[\s().-]{0,2}\d){7,14})(?!\d)(?![.,]\d)(?!:\d)`,
   },
 };
 

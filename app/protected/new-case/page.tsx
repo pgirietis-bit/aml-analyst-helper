@@ -26,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { csvCell } from "@/lib/csv-export";
 import { counterpartyKey, flagLabel } from "@/lib/flags";
@@ -49,6 +50,8 @@ import type {
   Summary,
   Transaction,
 } from "@/lib/types";
+
+import { MaskedView } from "./masked-view";
 
 // Radix Select items cannot have an empty value, so "not set" uses a sentinel.
 const NOT_SET = "not-set";
@@ -379,20 +382,29 @@ function Results({ result }: { result: AnalysisResult }) {
       {transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">No valid transactions were found.</p>
       ) : (
-        <>
-          <TopSummary
-            summary={summary}
-            risk={risk}
-            incompleteReasons={incompleteReasons}
-            redCount={redCount}
-            yellowCount={yellowCount}
-            accountRed={accountRed}
-            accountYellow={accountYellow}
-          />
-          <FlagsList sections={sections} accountFlags={summary.accountFlags} />
-          <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
-          <ExcludedTable transactions={summary.excluded} />
-        </>
+        <Tabs defaultValue="original">
+          <TabsList>
+            <TabsTrigger value="original">Original</TabsTrigger>
+            <TabsTrigger value="masked">What AI sees</TabsTrigger>
+          </TabsList>
+          <TabsContent value="original" className="flex flex-col gap-8">
+            <TopSummary
+              summary={summary}
+              risk={risk}
+              incompleteReasons={incompleteReasons}
+              redCount={redCount}
+              yellowCount={yellowCount}
+              accountRed={accountRed}
+              accountYellow={accountYellow}
+            />
+            <FlagsList sections={sections} accountFlags={summary.accountFlags} />
+            <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
+            <ExcludedTable transactions={summary.excluded} />
+          </TabsContent>
+          <TabsContent value="masked">
+            <MaskedView transactions={transactions} summary={summary} />
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   );

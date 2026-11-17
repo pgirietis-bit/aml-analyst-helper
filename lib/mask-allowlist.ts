@@ -46,7 +46,7 @@ const GENERAL = words(`
   up upon us very via was we well were what whatever when whenever where whereas wherever whether
   which while who whoever whole whom whose why with within without would yet you your yours yourself
   yourselves yes ok okay thanks thank thx pls hi hello dear regards kind etc eg ie vs approx incl excl
-  ref nr num no number nos
+  ref nr num no number nos tel mob fax
 `);
 
 const VERBS = words(`
@@ -176,6 +176,7 @@ const PRODUCTS = words(`
   merchandise ointment oral peptide perfume pill pills powder propionate protein sachet serum
   shampoo spare spray supplement supplements syringe tab tablet tablets vial vials vitamin vitamins
   vape electronics gadget phone charger cable headphones smartphone console games furniture tyres
+  pcs pc qty pce
 `);
 
 /** Time words. Months that are also first names (May, June, April, August) are excluded. */

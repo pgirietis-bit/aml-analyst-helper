@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { computeFlags } from "../flags";
-import { findLeakTypes, findLeaks, maskCase, unmask } from "../mask";
+import { checkLeaks, findLeakTypes, findLeaks, maskCase, REDACTED, unmask } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
-import type { Transaction } from "../types";
+import type { Flag, Summary, Transaction } from "../types";
 
 let nextRow = 2;
 
@@ -31,27 +31,42 @@ function maskTransactions(transactions: Transaction[]) {
   return maskCase(transactions, buildCounterpartySummary(transactions), computeFlags(transactions));
 }
 
-/** Masks the descriptions and returns the masked text of each one. */
+/** Masks the descriptions (after rows that only register `names`) and returns the masked descriptions. */
 function maskDescs(descs: string[], names: string[] = []) {
   const transactions = [
     ...names.map((counterpartyName) => tx({ counterpartyName })),
     ...descs.map((paymentDesc) => tx({ paymentDesc })),
   ];
   const { masked, tokenMap } = maskTransactions(transactions);
-  return { out: masked.transactions.slice(names.length).map((t) => t.paymentDesc), tokenMap, masked, transactions };
+  return { out: masked.transactions.slice(names.length).map((t) => t.paymentDesc), tokenMap, masked };
 }
 
-/** Token of the counterparty name of the i-th row, i.e. the company token. */
-function maskTransactionsToken(masked: { transactions: { counterpartyName: string }[] }, i: number) {
-  return masked.transactions[i].counterpartyName;
+/** The token that the i-th row's counterparty name got. */
+const nameTokenAt = (masked: { transactions: { counterpartyName: string }[] }, i: number) =>
+  masked.transactions[i].counterpartyName;
+
+function readCsv(...path: string[]) {
+  return parseTransactionsCsv(readFileSync(join(__dirname, ...path), "utf8")).transactions;
 }
 
-function demo(name: string) {
-  const csv = readFileSync(join(__dirname, "..", "..", "sample-data", name), "utf8");
-  return parseTransactionsCsv(csv).transactions;
-}
+const demo = (name: string) => readCsv("..", "..", "sample-data", name);
 
 const DEMOS = ["demo-case-1-pass-through-uae.csv", "demo-case-2-online-pharma-funnel.csv"];
+
+/** Lower case without diacritics, as the masker compares text. */
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** True when `word` appears as a whole word in `text` (case and diacritics ignored). */
+const hasWord = (text: string, word: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${fold(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(
+    fold(text),
+  );
+
+/** True when the digits / letters of `value` appear in `text` with separators ignored. */
+const hasCompact = (text: string, value: string) => {
+  const strip = (s: string) => fold(s).replace(/[\s.\-()/+]/g, "");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${strip(value)}(?![\\p{L}\\p{N}])`, "u").test(strip(text));
+};
 
 describe("demo files", () => {
   for (const file of DEMOS) {
@@ -61,17 +76,15 @@ describe("demo files", () => {
       const { masked, tokenMap } = maskTransactions(transactions);
 
       expect(findLeaks(masked, tokenMap)).toEqual([]);
-
       // Independent check: every original column value is absent from the serialized output.
-      const json = JSON.stringify(masked).toLowerCase();
+      const json = JSON.stringify(masked);
       for (const t of transactions) {
-        for (const value of [t.counterpartyName, t.counterpartyIban]) {
-          if (value && value !== "-") expect(json).not.toContain(value.toLowerCase());
-        }
+        if (t.counterpartyName) expect(hasWord(json, t.counterpartyName)).toBe(false);
+        if (t.counterpartyIban) expect(hasCompact(json, t.counterpartyIban)).toBe(false);
       }
     });
 
-    it(`${file}: keeps amounts, dates, countries, directions, statuses, row numbers and flag ids`, () => {
+    it(`${file}: keeps amounts, dates, countries, directions, statuses, payment types, row numbers and flags`, () => {
       const transactions = demo(file);
       const flags = computeFlags(transactions);
       const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), flags);
@@ -88,8 +101,8 @@ describe("demo files", () => {
           paymentStatus: t.paymentStatus,
         });
       });
-      expect(masked.flags.map((f) => [f.id, f.severity, f.rowNumbers])).toEqual(
-        flags.map((f) => [f.id, f.severity, f.rowNumbers]),
+      expect(masked.flags.map((f) => [f.id, f.severity, f.rowNumbers, f.reason])).toEqual(
+        flags.map((f) => [f.id, f.severity, f.rowNumbers, f.reason]),
       );
     });
   }
@@ -101,9 +114,17 @@ describe("demo files", () => {
     expect(tokenMap[loan.counterpartyName]).toBe("Jonas Jonaitis");
   });
 
-  it("masks counterparty names and keys in the summary and flags", () => {
-    const transactions = demo(DEMOS[0]);
-    const { masked } = maskTransactions(transactions);
+  it("demo 2: product descriptions and AML keywords are kept", () => {
+    const { masked } = maskTransactions(demo(DEMOS[1]));
+    const descs = masked.transactions.map((t) => t.paymentDesc);
+    for (const kept of ["Anavar 10mg x100", "Clenbuterol 40mcg", "Growth hormone 36iu", "HGH pen", "for vitamins", "Tren 100mg"]) {
+      expect(descs).toContain(kept);
+    }
+    expect(descs.filter((d) => d.startsWith("Order #")).every((d) => /^Order #REF_\d+$/.test(d))).toBe(true);
+  });
+
+  it("masks counterparty names and keys in the summary", () => {
+    const { masked } = maskTransactions(demo(DEMOS[0]));
     for (const cp of masked.summary.counterparties) {
       expect(cp.name).toMatch(/^[A-Z]+_\d+$/);
       expect(cp.key).toMatch(/^[A-Z]+_\d+$/);
@@ -111,11 +132,61 @@ describe("demo files", () => {
   });
 });
 
+describe("messy fixture", () => {
+  const transactions = readCsv("fixtures", "messy-case.csv");
+  const { masked, tokenMap } = maskTransactions(transactions);
+  const json = JSON.stringify(masked);
+
+  it("parses every row", () => {
+    expect(transactions).toHaveLength(8);
+  });
+
+  it("removes names (with and without diacritics), a non-counterparty name and an address", () => {
+    for (const word of [
+      "Žydrūnas", "Zydrunas", "Šimkus", "Simkus", "Šiaurės", "Siaures", "Prekyba", "Kazlauskienė", "Ona", "Rasa",
+      "Petras", "Petraitis", "Jonas", "Jonui", "Zaneta", "Simkute", "Vitalis", "Gedimino", "Vilnius", "rugsėjį",
+    ]) {
+      expect(hasWord(json, word), word).toBe(false);
+    }
+  });
+
+  it("removes emails, phones in many formats, the ATM ID, IBANs (also dotted), accounts, cards and codes", () => {
+    for (const email of ["siaures.prekyba@example.com", "ona.k@example.org"]) expect(json).not.toContain(email);
+    for (const value of [
+      "+370 612 34567", "8 612 34567", "(0) 612-34567", "861 234 567", "00370 612 34568",
+      "3703838", "ATM3703838",
+      "LT12 1000 0111 0100 1000", "LT607300010012345678", "LT60.7300.0100.1234.5678", "LT447300010098765432",
+      "SK3112000000198742637541", "217683821073",
+      "4111 1111 1111 1111", "39001010001", "390 010 100 01", "2026118", "01103",
+    ]) {
+      expect(hasCompact(json, value), value).toBe(false);
+    }
+  });
+
+  it("keeps dates, amounts, units and AML keywords in descriptions", () => {
+    const descs = masked.transactions.map((t) => t.paymentDesc).join(" | ");
+    for (const kept of ["2026-09-02", "4 500,00", "Testosterone", "250mg", "x100", "Cash", "Loan return"]) {
+      expect(descs).toContain(kept);
+    }
+  });
+
+  it("keeps Lithuanian payment words and gives the dotted IBAN the column's token", () => {
+    const [first, second, , , fifth] = masked.transactions;
+    expect(first.paymentDesc).toMatch(/^Paskolos grąžinimas PERSON_\d+, tel\. PHONE_\d+$/);
+    expect(second.paymentDesc).toContain("Sąskaita faktūra");
+    expect(fifth.paymentDesc).toContain(`to ${second.counterpartyIban}`);
+  });
+
+  it("passes the leak check", () => {
+    expect(checkLeaks(masked, tokenMap)).toEqual({ values: [], kinds: [] });
+  });
+});
+
 describe("tokens", () => {
-  it("gives the same value the same token, ignoring case, spacing and IBAN formatting", () => {
+  it("gives the same value the same token, ignoring case, spacing, diacritics and IBAN formatting", () => {
     const { masked } = maskTransactions([
-      tx({ counterpartyName: "Ivan Petrov", counterpartyIban: "AE07 0331 2345 6789 0123 456" }),
-      tx({ counterpartyName: "  IVAN   petrov ", counterpartyIban: "ae070331234567890123456" }),
+      tx({ counterpartyName: "Žydrūnas Šimkus", counterpartyIban: "AE07 0331 2345 6789 0123 456" }),
+      tx({ counterpartyName: "  ZYDRUNAS   simkus ", counterpartyIban: "ae070331234567890123456" }),
     ]);
     const [a, b] = masked.transactions;
     expect(a.counterpartyName).toBe(b.counterpartyName);
@@ -130,7 +201,7 @@ describe("tokens", () => {
     const [a, b] = masked.transactions;
     expect(a.counterpartyName).not.toBe(b.counterpartyName);
     expect(a.counterpartyIban).not.toBe(b.counterpartyIban);
-    expect(new Set(Object.keys(tokenMap)).size).toBe(4);
+    expect(Object.keys(tokenMap)).toHaveLength(4);
   });
 
   it("uses COMPANY for names with a company form", () => {
@@ -163,17 +234,50 @@ describe("tokens", () => {
     expect(masked.transactions[2].counterpartyIban).toMatch(/^ACCOUNT_\d+$/);
   });
 
-  it("leaves empty names alone", () => {
+  it("gives an IBAN-only counterparty its IBAN token everywhere, never a PARTY token", () => {
+    const { masked, tokenMap } = maskTransactions([
+      tx({ counterpartyName: "", counterpartyIban: "LT607300010012345678", paymentDesc: "to LT607300010012345678" }),
+    ]);
+    const [t] = masked.transactions;
+    expect(t.counterpartyIban).toBe("IBAN_1");
+    expect(t.paymentDesc).toBe("to IBAN_1");
+    expect(masked.summary.counterparties[0]).toMatchObject({ key: "IBAN_1", name: "IBAN_1" });
+    expect(Object.keys(tokenMap)).toEqual(["IBAN_1"]);
+  });
+
+  it("leaves empty names and the unknown-counterparty placeholder alone", () => {
     const { masked, tokenMap } = maskTransactions([tx({ counterpartyName: "", counterpartyIban: null, paymentDesc: "-" })]);
     expect(masked.transactions[0]).toMatchObject({ counterpartyName: "", counterpartyIban: null, paymentDesc: "-" });
+    expect(masked.summary.counterparties[0].key).toMatch(/^\(unknown, row \d+\)$/);
     expect(tokenMap).toEqual({});
   });
 });
 
-describe("payment_desc", () => {
-  it("replaces a counterparty name with the same token as the name column (case-insensitive)", () => {
+describe("payment_desc (allow-list)", () => {
+  it("keeps allowed words and redacts every other word, keeping punctuation", () => {
+    const { out } = maskDescs(["Loan from Petras Petraitis, thanks!", "for vitamins and supplies"]);
+    expect(out).toEqual([`Loan from ${REDACTED} ${REDACTED}, thanks!`, "for vitamins and supplies"]);
+  });
+
+  it("redacts addresses and words that are also names", () => {
+    const { out } = maskDescs(["Rent Gedimino pr. 9-12, Vilnius LT-01103", "Gift from Mark and Grace"]);
+    expect(out[0]).toBe(`Rent ${REDACTED} ${REDACTED}. 9-12, ${REDACTED} ${REDACTED}-${REDACTED}`);
+    expect(out[1]).toBe(`Gift from ${REDACTED} and ${REDACTED}`);
+  });
+
+  it("keeps Lithuanian payment words, with or without diacritics", () => {
+    const { out } = maskDescs(["Mokėjimas už prekes ir paslaugas", "saskaita faktura"]);
+    expect(out).toEqual(["Mokėjimas už prekes ir paslaugas", "saskaita faktura"]);
+  });
+
+  it("redacts names hidden with invisible or full-width characters", () => {
+    const { out } = maskDescs(["Loan to Pe​tras", "Loan to Ｐｅｔｒａｓ"]);
+    expect(out).toEqual([`Loan to ${REDACTED}`, `Loan to ${REDACTED}`]);
+  });
+
+  it("replaces a counterparty name with the same token as the name column (case and diacritics ignored)", () => {
     const { masked } = maskTransactions([
-      tx({ counterpartyName: "Jonas Jonaitis", paymentDesc: "Loan return to JONAS jonaitis, thanks" }),
+      tx({ counterpartyName: "Žydrūnas Šimkus", paymentDesc: "Loan return to ZYDRUNAS simkus, thanks" }),
     ]);
     const [t] = masked.transactions;
     expect(t.counterpartyName).toMatch(/^PERSON_\d+$/);
@@ -185,15 +289,7 @@ describe("payment_desc", () => {
       tx({ counterpartyName: "Ivan Petrov" }),
       tx({ counterpartyName: "UAB Baltijos Prekyba", paymentDesc: "Refund for Ivan Petrov" }),
     ]);
-    expect(masked.transactions[1].paymentDesc).toBe(`Refund for ${masked.transactions[0].counterpartyName}`);
-  });
-
-  it("replaces an IBAN, also with spaces, with the same token as the IBAN column", () => {
-    const { masked } = maskTransactions([
-      tx({ counterpartyName: "Jonas Jonaitis", counterpartyIban: "LT607300010012345678", paymentDesc: "to LT60 7300 0100 1234 5678 please" }),
-    ]);
-    const [t] = masked.transactions;
-    expect(t.paymentDesc).toBe(`to ${t.counterpartyIban} please`);
+    expect(masked.transactions[1].paymentDesc).toBe(`Refund for ${nameTokenAt(masked, 0)}`);
   });
 
   it("masks single words of a person name with the token of the full name", () => {
@@ -206,28 +302,50 @@ describe("payment_desc", () => {
     expect(b.paymentDesc).toBe(`from ${b.counterpartyName}, ${b.counterpartyName} and ${b.counterpartyName}`);
   });
 
-  it("masks a name part only as a whole word and ignores initials and short words", () => {
-    const { out } = maskDescs(["Jonasson paid", "Jo paid Ana"], ["Jonas Jo Ana Li"]);
-    expect(out[0]).toBe("Jonasson paid");
-    expect(out[1]).toBe("Jo paid Ana");
-  });
-
-  it("keeps the words of the description and masks only identifiers", () => {
-    const { out } = maskDescs(["Testosterone 250mg x100", "for vitamins"]);
-    expect(out).toEqual(["Testosterone 250mg x100", "for vitamins"]);
-  });
-
-  it("masks emails, phones, personal codes and reference numbers", () => {
-    const { out, tokenMap } = maskDescs([
-      "Contact ana.k@example.com or +370 612 34567, code 39001010001, Invoice 2231, Order #4821",
+  it("masks the core name and long words of a company with the company token", () => {
+    const companies = ["UAB Baltijos Prekyba", "Vitalis Supply s.r.o."];
+    const { out, masked } = maskDescs(
+      ["Payment to Baltijos Prekyba", "Baltijos invoice", "to baltijos prekyba ltd.", "for Vitalis Supply", "supply of goods"],
+      companies,
+    );
+    const baltijos = nameTokenAt(masked, 0);
+    const vitalis = nameTokenAt(masked, 1);
+    expect(out).toEqual([
+      `Payment to ${baltijos}`,
+      `${baltijos} invoice`,
+      `to ${baltijos} ltd.`,
+      `for ${vitalis}`,
+      // "supply" is an allowed word: on its own it identifies nobody, so it is kept.
+      "supply of goods",
     ]);
-    expect(out[0]).toBe("Contact EMAIL_1 or PHONE_1, code ID_1, Invoice REF_1, Order #REF_2");
-    expect(Object.values(tokenMap)).toEqual(["ana.k@example.com", "+370 612 34567", "39001010001", "2231", "4821"]);
   });
 
-  it("masks contract and invoice numbers with letters", () => {
-    const { out } = maskDescs(["Contract no. A-1234/22 and invoice INV-2231."]);
-    expect(out[0]).toBe("Contract no. REF_1 and invoice REF_2.");
+  it("masks an ATM ID however it is written", () => {
+    const { out, masked } = maskDescs(["Cash ATM 3703838", "atm3703838", "terminal 3703838"], ["ATM3703838"]);
+    const atm = nameTokenAt(masked, 0);
+    expect(out).toEqual([`Cash ${atm}`, atm, `terminal ${atm}`]);
+  });
+
+  it("replaces an IBAN (spaced, dotted or dashed) with the same token as the IBAN column", () => {
+    const { masked } = maskTransactions([
+      tx({
+        counterpartyIban: "LT607300010012345678",
+        paymentDesc: "to LT60 7300 0100 1234 5678, LT60.7300.0100.1234.5678 or LT60-7300-0100-1234-5678 please",
+      }),
+    ]);
+    const [t] = masked.transactions;
+    expect(t.paymentDesc).toBe(`to ${t.counterpartyIban}, ${t.counterpartyIban} or ${t.counterpartyIban} please`);
+  });
+
+  it("masks emails, phones and reference numbers with typed tokens", () => {
+    const { out, tokenMap } = maskDescs(["Contact ana.k@example.com or +370 612 34567, Invoice 2231, Order #4821"]);
+    expect(out[0]).toBe("Contact EMAIL_1 or PHONE_1, Invoice REF_1, Order #REF_2");
+    expect(Object.values(tokenMap)).toEqual(["ana.k@example.com", "+370 612 34567", "2231", "4821"]);
+  });
+
+  it("treats a number shortly after a reference keyword as the reference", () => {
+    const { out } = maskDescs(["Contract no. A1234 and invoice INV-2231.", "Order 2 pcs"]);
+    expect(out).toEqual(["Contract no. REF_1 and invoice INV-REF_2.", "Order 2 pcs"]);
   });
 
   it("gives the same reference or email the same token", () => {
@@ -237,56 +355,42 @@ describe("payment_desc", () => {
   });
 
   it("masks card numbers with or without separators", () => {
-    const { out } = maskDescs(["Card 4111 1111 1111 1111, 4111111111111111 and 4111-1111-1111-1111", "Amex 3782 822463 10005"]);
+    const { out } = maskDescs(["Card 4111 1111 1111 1111, 4111111111111111 and 4111-1111-1111-1111", "card 3782 822463 10005"]);
     expect(out[0]).toBe("Card CARD_1, CARD_1 and CARD_1");
-    expect(out[1]).toBe("Amex CARD_2");
+    expect(out[1]).toBe("card CARD_2");
   });
 
-  it("masks standalone digit sequences of 8 or more digits as ACCOUNT", () => {
-    const { out } = maskDescs(["to 1234567890 and 12345678 and 123456789012", "short 1234567 stays"]);
-    expect(out[0]).toMatch(/^to ACCOUNT_1 and ACCOUNT_2 and ACCOUNT_3$/);
-    expect(out[1]).toBe("short 1234567 stays");
+  it("redacts personal codes, unknown account numbers and long digit groups", () => {
+    const { out } = maskDescs(["code 39001010001", "to 1234567890 and 20260802", "code 390 010 100 01 and 6123 4567"]);
+    expect(out).toEqual([
+      `code ${REDACTED}`,
+      `to ${REDACTED} and ${REDACTED}`,
+      `code ${REDACTED} and ${REDACTED}`,
+    ]);
   });
 
-  it("does not mask dates or amounts in text or columns", () => {
-    const text = "Paid 4,500.00 EUR on 2026-08-02, then 4500.00, 1 234,56, 12345678.90, 20260802 and 02.08.2026, Invoice 2026-08-02, Invoice 4,500.00";
+  it("uses the column's token for a known account number in the text", () => {
+    const { masked } = maskTransactions([tx({ counterpartyIban: "217683821073", paymentDesc: "from 217683821073" })]);
+    expect(masked.transactions[0].paymentDesc).toBe(`from ${masked.transactions[0].counterpartyIban}`);
+  });
+
+  it("keeps dates and amounts in the formats we parse", () => {
+    const text =
+      "Paid 4,500.00 EUR on 2026-08-02, then 4500.00, 1 234,56, 12345678.90, 4 500, 02.08.2026 and 2026-08-02 08:30, Invoice 2026-08-02, Invoice 4,500.00";
     const t = tx({ paymentDesc: text, amount: 4500, counterpartyName: "Ana Kask" });
     const { masked } = maskTransactions([t]);
     expect(masked.transactions[0].paymentDesc).toBe(text);
     expect(masked.transactions[0].amount).toBe(4500);
     expect(masked.transactions[0].date).toEqual(t.date);
   });
-});
 
-describe("company names without the company form", () => {
-  const companies = ["UAB Baltijos Prekyba", "Vitalis Supply s.r.o."];
-
-  it('masks the core name and its words with the company token ("Payment to Baltijos Prekyba")', () => {
-    const { out, masked } = maskDescs(["Payment to Baltijos Prekyba", "Baltijos invoice", "to baltijos prekyba ltd."], companies);
-    const token = maskTransactionsToken(masked, 0);
-    expect(out[0]).toBe(`Payment to ${token}`);
-    expect(out[1]).toBe(`${token} invoice`);
-    expect(out[2]).toBe(`to ${token} ltd.`);
-  });
-
-  it("masks words of other companies, and the core name of a company with a trailing form", () => {
-    const { out, masked } = maskDescs(["for Vitalis Supply", "Vitalis order"], companies);
-    const token = maskTransactionsToken(masked, 1);
-    expect(out).toEqual([`for ${token}`, `${token} order`]);
-  });
-
-  it("does not mask short words, parts of longer words or digits-only variants", () => {
-    const { out } = maskDescs(["Prekybal and baltijosx, rio", "Rio Nova x"], ["Rio Nova Supply Ltd"]);
-    expect(out[0]).toBe("Prekybal and baltijosx, rio");
-    expect(out[1]).toBe("Rio COMPANY_1 x"); // "Rio" has only 3 letters
-  });
-
-  it("finds a leaked core name or company word", () => {
-    const { masked, tokenMap } = maskDescs(["x"], companies);
-    expect(findLeaks("paid Baltijos Prekyba today", tokenMap)).toContain("Baltijos Prekyba");
-    expect(findLeaks("paid baltijos today", tokenMap)).toContain("Baltijos");
-    expect(findLeaks("Baltijosx", tokenMap)).toEqual([]);
-    expect(findLeaks(masked, tokenMap)).toEqual([]);
+  it("masks the payment type with the same allow-list", () => {
+    const { masked } = maskTransactions([
+      tx({ paymentType: "ATM_withdrawal" }),
+      tx({ paymentType: "card_payment" }),
+      tx({ paymentType: "transfer Petrauskas" }),
+    ]);
+    expect(masked.transactions.map((t) => t.paymentType)).toEqual(["ATM_withdrawal", "card_payment", `transfer ${REDACTED}`]);
   });
 });
 
@@ -298,37 +402,79 @@ describe("phones", () => {
     ["Call 0612-34567.", "Call PHONE_1."],
     ["Call +44 (20) 7946 0958, ok", "Call PHONE_1, ok"],
     ["tel 8-612-34567", "tel PHONE_1"],
+    ["call 861 234 567 now", "call PHONE_1 now"],
+    ["call 800 123 456 now", "call PHONE_1 now"],
   ])("masks %s", (text, expected) => {
     expect(maskDescs([text]).out[0]).toBe(expected);
   });
 
-  it("gives the same number in the same format the same token and different numbers different tokens", () => {
+  it("redacts numbers without a recognised phone format", () => {
+    expect(maskDescs(["call 370 612 34567"]).out[0]).toBe(`call ${REDACTED}`);
+  });
+
+  it("gives the same number the same token and different numbers different tokens", () => {
     const { out } = maskDescs(["8 612 34567 and 8 612 34567 and 8 612 34568"]);
     expect(out[0]).toBe("PHONE_1 and PHONE_1 and PHONE_2");
   });
 
   it("leaves amounts and dates untouched", () => {
-    const text = "Paid 4 500,00 and 8 500,00 and 1 234 567,89 on 2026-08-02 and 2026-08-02 08:30, 02.08.2026 08:30, 80 000 000";
+    const text = "Paid 4 500,00 and 8 500,00 and 1 234 567,89 on 2026-08-02 and 2026-08-02 08:30, 02.08.2026 08:30, 80 000";
     expect(maskDescs([text]).out[0]).toBe(text);
   });
+});
 
-  it("does not turn plain digit runs starting with 0 or 8 into phones", () => {
-    const { out } = maskDescs(["to 80123456789 and 08123456"]);
-    expect(out[0]).toBe("to ID_1 and ACCOUNT_1");
+describe("explicit payload fields", () => {
+  it("drops fields that are not in the masked types", () => {
+    const t = { ...tx({ counterpartyName: "Ivan Petrov" }), secretNote: "Ivan Petrov, LT607300010012345678" } as Transaction;
+    const summary = buildCounterpartySummary([t]);
+    const extraSummary = { ...summary, holderName: "Ivan Petrov" } as Summary;
+    const extraFlag = { id: "F4", severity: "yellow", reason: "x", rowNumbers: [2], counterpartyKey: null, note: "Ivan" } as Flag;
+    const { masked } = maskCase([t], extraSummary, [extraFlag]);
+    const json = JSON.stringify(masked);
+    expect(json).not.toContain("secretNote");
+    expect(json).not.toContain("holderName");
+    expect(json).not.toContain("note");
+    expect(json).not.toContain("Ivan");
   });
 
-  it("detects a leaked phone number in any format", () => {
-    const { tokenMap } = maskDescs(["Call 8 612 34567"]);
-    expect(findLeaks("call 8-612-34567", tokenMap)).toContain("8 612 34567");
+  it("redacts currency and country values that are not codes", () => {
+    const { masked } = maskTransactions([tx({ currency: "Ivan Petrov", counterpartyCountry: "Vilnius" })]);
+    expect(masked.transactions[0]).toMatchObject({ currency: REDACTED, counterpartyCountry: REDACTED });
+  });
+
+  it("keeps flag reasons, limits keywords to AML keywords and masks flag keys", () => {
+    const transactions = [
+      tx({ counterpartyName: "Ivan Petrov", counterpartyCountry: "RU", amount: 900 }),
+      tx({ counterpartyName: "Rasa K.", paymentDesc: "crypto loan" }),
+    ];
+    const flags = computeFlags(transactions);
+    const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), [
+      ...flags,
+      { id: "F5", severity: "yellow", reason: "r", rowNumbers: [1], counterpartyKey: "nobody", keywords: ["loan", "Ivan"] },
+    ]);
+    expect(masked.flags.slice(0, flags.length).map((f) => f.reason)).toEqual(flags.map((f) => f.reason));
+    expect(masked.flags.every((f) => f.counterpartyKey === null || /^[A-Z]+_\d+$/.test(f.counterpartyKey))).toBe(false);
+    expect(masked.flags.at(-1)).toMatchObject({ counterpartyKey: REDACTED, keywords: ["loan"] });
+    const keyword = masked.flags.find((f) => f.id === "F5" && f.rowNumbers[0] === transactions[1].rowNumber)!;
+    expect(keyword.keywords).toEqual(["crypto", "loan"]);
+    expect(keyword.counterpartyKey).toBe(masked.transactions[1].counterpartyName);
+  });
+
+  it("masks excluded (rejected / in progress) rows and account-level flags", () => {
+    const { masked } = maskTransactions([
+      tx({ counterpartyName: "Ivan Petrov", paymentStatus: "rejected", paymentDesc: "Loan to Ivan" }),
+    ]);
+    expect(masked.summary.excluded[0]).toMatchObject({ counterpartyName: "PERSON_1", paymentDesc: "Loan to PERSON_1" });
+    expect(JSON.stringify(masked.summary)).not.toContain("Ivan");
   });
 });
 
 describe("unmask", () => {
-  it("restores the original text", () => {
+  it("restores tokens in the original text", () => {
     const original = tx({
       counterpartyName: "Ivan Petrov",
       counterpartyIban: "LT607300010012345678",
-      paymentDesc: "Paid Ivan Petrov at LT607300010012345678, mail a@b.co, +370 612 34567, Invoice 2231, card 4111 1111 1111 1111, 39001010001",
+      paymentDesc: "Paid Ivan Petrov at LT607300010012345678, mail a@b.co, +370 612 34567, Invoice 2231, card 4111 1111 1111 1111",
     });
     const { masked, tokenMap } = maskTransactions([original]);
     const [m] = masked.transactions;
@@ -355,11 +501,14 @@ describe("unmask", () => {
   });
 });
 
-describe("findLeaks", () => {
-  const base = () => maskTransactions([
-    tx({ counterpartyName: "Ivan Petrov", counterpartyIban: "AE070331234567890123456", paymentDesc: "Invoice 2231 to Ivan" }),
-    tx({ counterpartyName: "Li", paymentDesc: "x" }),
-  ]);
+describe("findLeaks / checkLeaks", () => {
+  const base = () =>
+    maskTransactions([
+      tx({ counterpartyName: "Ivan Petrov", counterpartyIban: "AE070331234567890123456", paymentDesc: "Invoice 22315 to Ivan" }),
+      tx({ counterpartyName: "Li", paymentDesc: "x" }),
+      tx({ counterpartyName: "UAB Šiaurės Prekyba", paymentDesc: "Invoice 2231" }),
+      tx({ counterpartyName: "ATM3703838" }),
+    ]);
 
   it("returns an empty list for clean output", () => {
     const { masked, tokenMap } = base();
@@ -373,15 +522,24 @@ describe("findLeaks", () => {
     expect(findLeaks(masked, tokenMap)).toContain("Ivan Petrov");
   });
 
-  it("detects a leaked IBAN, also reformatted, and a leaked single name word", () => {
+  it("ignores diacritics, full-width and invisible characters", () => {
     const { tokenMap } = base();
-    expect(findLeaks({ a: ["x", { b: "ae07 0331 2345 6789 0123 456" }] }, tokenMap)).toContain("AE070331234567890123456");
-    expect(findLeaks("see petrov", tokenMap)).toContain("Petrov");
+    expect(findLeaks("from Siaures Prekyba", tokenMap)).toEqual(["UAB Šiaurės Prekyba"]);
+    expect(findLeaks("from Ｐｅｔｒｏｖ", tokenMap)).toEqual(["Ivan Petrov"]);
+    expect(findLeaks("from Iv​an Pet­rov", tokenMap)).toContain("Ivan Petrov");
   });
 
-  it("detects leaks in nested keys and arrays", () => {
+  it("detects a leaked IBAN or ATM ID, also reformatted", () => {
+    const { tokenMap } = base();
+    expect(findLeaks({ a: ["x", { b: "ae07 0331 2345 6789 0123 456" }] }, tokenMap)).toContain("AE070331234567890123456");
+    expect(findLeaks("AE07.0331.2345.6789.0123.456", tokenMap)).toContain("AE070331234567890123456");
+    expect(findLeaks("cash at atm 3703838", tokenMap)).toEqual(["ATM3703838"]);
+  });
+
+  it("detects leaks in nested keys, arrays, maps and sets", () => {
     const { tokenMap } = base();
     expect(findLeaks({ list: [{ "Ivan Petrov": 1 }] }, tokenMap)).toContain("Ivan Petrov");
+    expect(findLeaks(new Map([["k", new Set(["to Petrov"])]]), tokenMap)).toEqual(["Ivan Petrov"]);
   });
 
   it("matches values shorter than 4 characters as whole words only", () => {
@@ -390,29 +548,96 @@ describe("findLeaks", () => {
     expect(findLeaks("sent to li today", tokenMap)).toContain("Li");
   });
 
-  it("matches reference numbers as whole numbers only", () => {
+  it("ignores numeric values under 5 digits, which collide with row numbers and amounts", () => {
     const { tokenMap } = base();
-    expect(findLeaks("EUR 12,231.00 and 22315", tokenMap)).toEqual([]);
-    expect(findLeaks("Invoice 2231", tokenMap)).toContain("2231");
+    expect(Object.values(tokenMap)).toContain("2231");
+    expect(findLeaks("row 2231, EUR 2,231.00", tokenMap)).toEqual([]);
+    expect(findLeaks("Invoice 22315", tokenMap)).toEqual(["22315"]);
+    expect(findLeaks("invoice no. 22315", tokenMap)).toEqual(["22315"]);
+    // A reference number without its keyword is just a number (row numbers and amounts in flag text).
+    expect(findLeaks("OUT 100.00 EUR (row 22315)", tokenMap)).toEqual([]);
+    expect(findLeaks("EUR 122315", tokenMap)).toEqual([]);
   });
 
-  it("ignores numbers and dates in the payload", () => {
+  it("ignores numbers, dates and booleans in the payload", () => {
     const { tokenMap } = base();
-    expect(findLeaks({ n: 2231, d: new Date(), ok: true, nothing: null }, tokenMap)).toEqual([]);
+    expect(findLeaks({ n: 22315, d: new Date(), ok: true, nothing: null }, tokenMap)).toEqual([]);
+  });
+
+  it("returns values and token types in one pass", () => {
+    const { tokenMap } = base();
+    const report = checkLeaks({ a: "ae070331234567890123456", b: "to Ivan Petrov", c: "Siaures" }, tokenMap);
+    expect(report.kinds).toEqual(["PERSON", "COMPANY", "IBAN"]);
+    // One value per identifier: "Ivan Petrov" once, although the name and its words all match.
+    expect(report.values.sort()).toEqual(["AE070331234567890123456", "Ivan Petrov", "UAB Šiaurės Prekyba"]);
+    expect(findLeakTypes("clean PERSON_1 text", tokenMap)).toEqual([]);
   });
 });
 
-describe("findLeakTypes", () => {
-  it("returns the token types of leaked values, not the values", () => {
-    const { tokenMap } = maskTransactions([
-      tx({ counterpartyName: "Ivan Petrov", counterpartyIban: "AE070331234567890123456", paymentDesc: "Invoice 2231" }),
-      tx({ counterpartyName: "UAB Baltijos Prekyba" }),
-    ]);
-    expect(findLeakTypes("clean PERSON_1 text", tokenMap)).toEqual([]);
-    expect(findLeakTypes({ a: "ae070331234567890123456", b: "to Ivan Petrov", c: "Baltijos" }, tokenMap)).toEqual([
-      "PERSON",
-      "COMPANY",
-      "IBAN",
-    ]);
+describe("performance", () => {
+  /** "a", "b", ..., "z", "ba", ...: letters only, so the names are classified as PERSON. */
+  const letters = (i: number) => {
+    let s = "";
+    do {
+      s = String.fromCharCode(97 + (i % 26)) + s;
+      i = Math.floor(i / 26);
+    } while (i > 0);
+    return s;
+  };
+
+  it("masks and checks 50,000 rows with 5,000 counterparties in under 3 seconds", { timeout: 60_000 }, () => {
+    const transactions: Transaction[] = [];
+    for (let r = 0; r < 50_000; r++) {
+      const i = r % 5_000;
+      const name = `Jon${letters(i)} Pet${letters(i)}`;
+      const descs = [`Invoice ${10_000 + r} for ${name}`, `Loan return to Jon${letters(i)}`, "Payment for goods 45.20 EUR", `Order #${r}`];
+      transactions.push(
+        tx({
+          rowNumber: r + 2,
+          date: new Date(Date.UTC(2026, 0, 1 + (r % 300))),
+          direction: r % 2 ? "OUT" : "IN",
+          counterpartyName: name,
+          counterpartyIban: `LT${10 + (i % 90)}${String(i).padStart(16, "0")}`,
+          paymentDesc: descs[r % descs.length],
+        }),
+      );
+    }
+    // Summary and flags are built directly: this test times masking, not lib/summary.ts or lib/flags.ts.
+    // The flag reasons contain 5-digit row numbers, which must not be mistaken for reference numbers.
+    const flags: Flag[] = transactions
+      .filter((t) => t.direction === "OUT")
+      .map((t) => ({
+        id: "F2",
+        severity: "red",
+        reason: `OUT 100.00 EUR (row ${t.rowNumber}) is 100% of IN 100.00 EUR received in the previous 3 days (row ${t.rowNumber - 1}).`,
+        rowNumbers: [t.rowNumber - 1, t.rowNumber],
+        counterpartyKey: t.counterpartyIban,
+      }));
+    const byKey = new Map<string, Summary["counterparties"][number]>();
+    for (const t of transactions) {
+      const key = t.counterpartyIban!;
+      const cp = byKey.get(key) ?? {
+        key, name: t.counterpartyName, country: "LT", paymentTypes: ["transfer"], inCount: 0, inTotals: {},
+        outCount: 0, outTotals: {}, firstDate: t.date, lastDate: t.date, flags: [],
+      };
+      if (t.direction === "IN") cp.inCount++;
+      else cp.outCount++;
+      byKey.set(key, cp);
+    }
+    const summary: Summary = {
+      counterparties: [...byKey.values()],
+      totals: { inCount: 25_000, inTotals: { EUR: 2_500_000 }, outCount: 25_000, outTotals: { EUR: 2_500_000 } },
+      excluded: [],
+      accountFlags: [],
+    };
+
+    const start = performance.now();
+    const { masked, tokenMap } = maskCase(transactions, summary, flags);
+    const report = checkLeaks(masked, tokenMap);
+    const elapsed = performance.now() - start;
+
+    expect(report.values).toEqual([]);
+    expect(Object.keys(tokenMap).filter((t) => t.startsWith("PERSON_"))).toHaveLength(5_000);
+    expect(elapsed).toBeLessThan(3_000);
   });
 });

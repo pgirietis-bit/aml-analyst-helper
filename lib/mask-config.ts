@@ -1,11 +1,16 @@
 // Lists, limits and patterns used by lib/mask.ts. Change them here without
-// touching the masking logic. Patterns are regex sources (compiled with the
-// "iu" flags in mask.ts); they are strings so they work with the ES2017 target.
+// touching the masking logic. Patterns are regex sources compiled in mask.ts with
+// the "u" flag (case-sensitive). They are kept as strings because TypeScript checks
+// regex literals against the ES2017 target and rejects lookbehind and \p{...}.
 
 const R = String.raw;
 
 /** Letters, digits and "_" – a match next to one of these is not a whole word. */
 export const WORD_CHAR = R`\p{L}\p{N}_`;
+
+/** Not preceded / followed by a letter or digit. */
+const START = R`(?<![\p{L}\p{N}])`;
+const END = R`(?![\p{L}\p{N}])`;
 
 export const maskConfig = {
   /** A name containing one of these as a whole word is a COMPANY. Matched case-insensitively. */
@@ -16,37 +21,56 @@ export const maskConfig = {
   /** Short forms that are also ordinary words or names, so only the exact (upper-case) spelling counts. */
   companyFormsCaseSensitive: ["AS", "AB", "SA", "OY", "SRL", "SpA", "NV"],
 
-  /** Values shorter than this are matched as whole words only (in text and in findLeaks). */
+  /** In findLeaks, values shorter than this are matched as whole words only. */
   minSubstringLength: 4,
-  /** A word of a PERSON name is masked on its own in text when it has at least this many letters. */
+  /** A capitalised word (or hyphen / apostrophe piece) of a PERSON name gets the name's token on its own from this many letters. */
   minNamePartLength: 3,
-
-  /** A capitalised word of a company's core name is masked on its own in text when it has at least this many letters. */
+  /** A capitalised word of a company's core name gets the company's token on its own from this many letters. */
   minCompanyWordLength: 4,
 
-  /** A personal code has exactly this many digits. */
-  personalCodeDigits: 11,
-  /** A standalone digit sequence of at least this length is masked as ACCOUNT. */
-  minAccountDigits: 8,
+  /** Plain integers in a description with at most this many digits are kept ("2 pcs", "x 100"). */
+  maxKeptIntegerDigits: 3,
+  /** A group of digit blocks ("390 010 100 01") with at least this many digits in total is [REDACTED]. */
+  minRedactedDigitRun: 7,
+  /** findLeaks ignores purely numeric original values with fewer digits (they collide with row numbers and amounts). */
+  minLeakNeedleDigits: 5,
 
-  /** Words that introduce a reference number: "Invoice 2231", "Order #4821", "Contract no. A-12". */
-  refKeywords: [
-    "invoice", "inv", "order", "contract", "agreement", "reference", "ref", "receipt", "booking",
-  ],
+  /** Words that introduce a reference number: "Invoice 2231", "Order #4821", "Contract no. 12". */
+  refKeywords: ["invoice", "inv", "order", "contract", "agreement", "reference", "ref", "receipt", "booking"],
+  /** How many words after a reference keyword a number is still treated as the reference (REF_n). */
+  refWindow: 3,
 
+  /** Product units kept in descriptions: "250mg", "36iu", "40mcg", "x100", "10x". Matched on one word, case-insensitive. */
+  unitPattern: R`^(?:\d{1,4}(?:mg|mcg|ug|g|kg|ml|l|iu|ui|cc|pcs|pc|tab|tabs|caps|amp|amps|x)|x\d{1,4})$`,
+
+  /** Detectors run on the whole description before it is split into words. Order matters (see mask.ts). */
   patterns: {
     email: R`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`,
-    ibanCompact: R`(?<![${WORD_CHAR}])[a-z]{2}\d{2}[a-z0-9]{10,30}(?![${WORD_CHAR}])`,
-    ibanSpaced: R`(?<![${WORD_CHAR}])[a-z]{2}\d{2}(?: ?[a-z0-9]{4}){3,7}(?: ?[a-z0-9]{1,3})?(?![${WORD_CHAR}])`,
+    // 2026-08-02, 2026-08-02 08:30[:00], 02.08.2026, 2/8/2026, 2026/08/02. Kept as-is.
+    date:
+      START +
+      R`(?:\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?Z?)?` +
+      R`|(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}` +
+      R`|(?:19|20)\d{2}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\d|3[01]))` +
+      END,
+    // Upper-case country code, then groups of 4 separated by nothing, a space, "." or "-".
+    iban: START + R`[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]{4}){2,7}(?:[ .-]?[A-Z0-9]{1,4})?` + END,
     // 13-19 digits, plain or in groups separated by a space or "-". Dates (2026-08-02) never match.
     card:
       R`(?<!\d)(?<!\d[.,])(?:\d{13,19}|\d{4}(?:[ -]\d{4}){3}(?:[ -]?\d{1,3})?|\d{4}(?:[ -]\d{4}){2}[ -]\d{1,3}|\d{4}[ -]\d{6}[ -]\d{4,5})(?![\d]|[.,]\d)`,
+    // Amounts kept as-is: with a decimal part ("45.20", "4,500.00", "1 234,56"), or one thousands group
+    // without decimals ("4 500", "4,500"). Longer digit groups without decimals are not amounts here,
+    // so "861 234 567" is treated as a phone number.
+    amount:
+      R`(?<![\p{L}\p{N}.,])(?:\d{1,3}(?:[  ]\d{3})+[.,]\d{1,2}|\d{1,3}(?:,\d{3})+\.\d{1,2}|\d{1,3}(?:\.\d{3})+,\d{1,2}` +
+      R`|\d{1,3}[  .,]\d{3}|\d+[.,]\d{1,2})(?![\p{L}\p{N}]|[.,]\d|[  ]\d)`,
     // Phones: "+370 612 34567", "+44 (20) 7946 0958", or local "8 612 34567", "(0) 612-34567", "0612-34567".
     // 8-15 digits in groups separated by spaces, dashes, dots or parentheses. A local number starts with
-    // 0 or 8 and has at least one separator, so plain digit runs stay ID / ACCOUNT. Dates and amounts that
-    // match are put back by mask.ts.
+    // 0 or 8 and has at least one separator; a plain digit run is handled word by word.
     phone:
       R`(?<![${WORD_CHAR}+])(?:\+\d(?:[\s().-]{0,2}\d){7,14}|(?<!\d[\s.,-])(?=\(|\d+[\s().-]\d)\(?[08]\)?(?:[\s().-]{0,2}\d){7,14})(?!\d)(?![.,]\d)(?!:\d)`,
+    // Any other group of digit blocks ("390 010 100 01", "6123 4567"): [REDACTED] when long enough.
+    digitRun: START + R`\d+(?:[ .\-/()]{1,2}\d+)+` + END,
   },
 };
 

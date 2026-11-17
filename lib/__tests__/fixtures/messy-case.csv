@@ -1,0 +1,9 @@
+date;direction;amount;currency;counterparty_name;counterparty_iban;counterparty_country;payment_type;payment_desc;payment_status
+2026-09-01 09:15;IN (credit);1 234,56;EUR;Žydrūnas Šimkus;LT12 1000 0111 0100 1000;LT;transfer;Paskolos grąžinimas Zydrunas Simkus, tel. +370 612 34567;accepted
+2026-09-02;OUT (debit);450,00;EUR;UAB Šiaurės Prekyba;LT607300010012345678;LT;transfer;Sąskaita faktūra Nr. 2026118, Siaures prekyba, el. paštas siaures.prekyba@example.com;accepted
+2026-09-03;OUT;500,00;EUR;ATM3703838;-;LT;ATM_withdrawal;Cash ATM 3703838 Vilnius, terminal 3703838;accepted
+2026-09-04;OUT;950,00;EUR;Ona Kazlauskienė;LT447300010098765432;LT;transfer;Nuoma už rugsėjį, Gedimino pr. 9-12, Vilnius LT-01103, mob. 8 612 34567;accepted
+2026-09-05;IN;75,00;EUR;Rasa K.;-;LT;transfer;Loan return from Petras Petraitis to LT60.7300.0100.1234.5678, call (0) 612-34567;accepted
+2026-09-06;OUT;120,00;EUR;Vitalis Supply s.r.o.;SK3112000000198742637541;SK;card_payment;Testosterone 250mg x100, call 861 234 567 or 00370 612 34568, mail ona.k@example.org;accepted
+2026-09-07;OUT;30,00;EUR;Jonas Petraitis;217683821073;LT;transfer;Code 39001010001, card 4111 1111 1111 1111, paid 4 500,00 EUR on 2026-09-02;in progress
+2026-09-08;IN;10 500,00;EUR;jonas petraitis;217683821073;LT;transfer;Pervedimas Jonui, Zaneta Simkute 390 010 100 01;rejected

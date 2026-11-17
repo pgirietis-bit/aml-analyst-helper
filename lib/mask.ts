@@ -1,50 +1,115 @@
+import { flagsConfig } from "./flags-config";
+import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "./mask-allowlist";
+import { ALLOWLIST_LT } from "./mask-allowlist-lt";
 import { maskConfig, WORD_CHAR, type MaskConfig } from "./mask-config";
-import type { Flag, Summary, Transaction } from "./types";
+import type {
+  CurrencyTotals,
+  Direction,
+  Flag,
+  FlagId,
+  PaymentStatus,
+  Severity,
+  Summary,
+  Transaction,
+} from "./types";
 
 // Browser-only, pure functions. Nothing here sends, stores or logs data.
 // The token map (token -> real value) must stay in browser memory: never send or persist it.
 
-export type TokenKind =
-  | "PERSON"
-  | "COMPANY"
-  | "PARTY"
-  | "IBAN"
-  | "ACCOUNT"
-  | "ATM"
-  | "EMAIL"
-  | "PHONE"
-  | "ID"
-  | "CARD"
-  | "REF";
-
-const TOKEN_KINDS: TokenKind[] = [
+export const TOKEN_KINDS = [
   "PERSON", "COMPANY", "PARTY", "IBAN", "ACCOUNT", "ATM", "EMAIL", "PHONE", "ID", "CARD", "REF",
-];
+] as const;
+export type TokenKind = (typeof TOKEN_KINDS)[number];
+
+/** Replaces every description word that is not allowed (see maskText). */
+export const REDACTED = "[REDACTED]";
 
 /** token (e.g. "PERSON_1") -> first-seen original value. */
 export type TokenMap = Record<string, string>;
 
-export type MaskedTransaction = Omit<Transaction, "counterpartyName" | "counterpartyIban" | "paymentDesc"> & {
+// The masked types list every field explicitly: maskCase builds them field by field,
+// so a field added to Transaction or Summary later is not sent unless it is added here.
+
+export type MaskedTransaction = {
+  rowNumber: number;
+  date: Date;
+  direction: Direction;
+  amount: number;
+  currency: string;
   counterpartyName: string;
   counterpartyIban: string | null;
+  counterpartyCountry: string;
+  paymentType: string;
   paymentDesc: string;
+  paymentStatus: PaymentStatus;
+  isAtm: boolean;
 };
 
-export type MaskedSummary = Omit<Summary, "excluded"> & { excluded: MaskedTransaction[] };
+export type MaskedFlag = {
+  id: FlagId;
+  severity: Severity;
+  reason: string;
+  rowNumbers: number[];
+  counterpartyKey: string | null;
+  keywords?: string[];
+};
+
+export type MaskedCounterparty = {
+  key: string;
+  name: string;
+  country: string;
+  paymentTypes: string[];
+  inCount: number;
+  inTotals: CurrencyTotals;
+  outCount: number;
+  outTotals: CurrencyTotals;
+  firstDate: Date | null;
+  lastDate: Date | null;
+  flags: MaskedFlag[];
+};
+
+export type MaskedSummary = {
+  counterparties: MaskedCounterparty[];
+  totals: { inCount: number; inTotals: CurrencyTotals; outCount: number; outTotals: CurrencyTotals };
+  excluded: MaskedTransaction[];
+  accountFlags: MaskedFlag[];
+};
 
 export type MaskedCase = {
   transactions: MaskedTransaction[];
   summary: MaskedSummary;
-  flags: Flag[];
+  flags: MaskedFlag[];
 };
 
-// ---------- helpers ----------
+// ---------- text normalisation ----------
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Name key: trimmed, whitespace collapsed, lower case. */
-const normName = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
-/** Identifier key: no spaces or dashes, lower case. */
-const compact = (s: string) => s.replace(/[\s-]/g, "").toLowerCase();
+/** Soft hyphen, zero-width and direction marks: invisible, but they split words. */
+const INVISIBLE = /[­​-‏‪-‮⁠-⁤﻿]/g;
+const SPECIAL_LETTERS: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe", ı: "i", þ: "th" };
+
+/** Full-width and compatibility characters folded (NFKC), invisible characters removed. */
+const cleanText = (s: string) => s.normalize("NFKC").replace(INVISIBLE, "");
+
+/** Printable ASCII only: nothing to normalise. */
+const PLAIN_ASCII = /^[\x20-\x7e]*$/;
+
+/** Lower case without diacritics: "Šarūnas" -> "sarunas". */
+function fold(s: string): string {
+  if (PLAIN_ASCII.test(s)) return s.toLowerCase();
+  return cleanText(s)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[łøđßæœıþ]/g, (c) => SPECIAL_LETTERS[c]);
+}
+
+const WORD_RE = /[\p{L}\p{M}\p{N}]+/gu;
+/** Folded words of a text: "Žaneta  Šimkutė-Ona" -> ["zaneta", "simkute", "ona"]. */
+const foldWords = (s: string) => fold(s).match(WORD_RE) ?? [];
+/** Key for a name: its folded words joined by single spaces. */
+const foldKey = (s: string) => foldWords(s).join(" ");
+/** Key for an identifier: folded letters and digits only. */
+const compactAll = (s: string) => fold(s).replace(/[^\p{L}\p{N}]/gu, "");
 const digitsOnly = (s: string) => s.replace(/\D/g, "");
 
 /** Placeholder the summary uses for rows without name and IBAN; it identifies nobody. */
@@ -55,15 +120,50 @@ const isEmpty = (s: string) => {
   return t === "" || t === "-" || UNKNOWN_KEY.test(t);
 };
 
+// ---------- allow-list ----------
+
+let allowedCache: Set<string> | null = null;
+
+/** Folded allow-list: English + Lithuanian lists, AML keywords, reference keywords, company forms, country names. */
+function allowedWords(config: MaskConfig = maskConfig): Set<string> {
+  if (allowedCache) return allowedCache;
+  const set = new Set<string>();
+  const add = (s: string, minLength = 1) => {
+    for (const w of foldWords(s)) if (w.length >= minLength) set.add(w);
+  };
+  for (const w of [...ALLOWLIST_EN, ...ALLOWLIST_LT]) add(w);
+  for (const w of flagsConfig.keywords) add(w);
+  for (const w of config.refKeywords) add(w);
+  // Company forms are not identifying ("UAB", "Ltd"); single letters from "s.r.o." are left out.
+  for (const w of [...config.companyForms, ...config.companyFormsCaseSensitive]) add(w, 2);
+  for (const w of Object.values(flagsConfig.countryNames)) add(w);
+  for (const w of EXCLUDED_AS_NAMES) set.delete(w);
+  allowedCache = set;
+  return set;
+}
+
+/** True when a folded word is allowed, also as a plural of an allowed word ("vitamins", "boxes", "supplies"). */
+function isAllowed(w: string): boolean {
+  const set = allowedWords();
+  if (set.has(w)) return true;
+  if (w.length > 3 && w.endsWith("ies") && set.has(`${w.slice(0, -3)}y`)) return true;
+  if (w.length > 3 && w.endsWith("es") && set.has(w.slice(0, -2))) return true;
+  return w.length > 2 && w.endsWith("s") && set.has(w.slice(0, -1));
+}
+
+const AML_KEYWORDS = new Set(flagsConfig.keywords.flatMap(foldWords));
+const AML_KEYWORD_PHRASES = new Set(flagsConfig.keywords.map((k) => k.toLowerCase()));
+
+/** A single word that is allowed on its own identifies nobody, so it is not masked as part of a name. */
+const isIdentifyingWord = (w: string) => !isAllowed(w) && !AML_KEYWORDS.has(w);
+
+// ---------- name classification ----------
+
 const IBAN_SHAPE = /^[a-z]{2}\d{2}[a-z0-9]{10,30}$/i;
 const ATM_NAME = /^ATM\s?\d+$/i;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const DOTTED_DATE = /^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/;
-const GROUPED_AMOUNT = /^\d{1,3}(?:\s\d{3})+(?:[.,]\d{1,2})?$/;
-const COMPACT_DATE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
-
 const nameWordRe = /^\p{Lu}\p{L}*(?:['’-]\p{L}+)*$/u;
 const initialRe = /^\p{Lu}\.?$/u;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Regexes for the company forms: the first ignores case, the second matches the exact spelling. */
 function companyFormRegexes(config: MaskConfig, flags: string): RegExp[] {
@@ -85,7 +185,7 @@ function companyCore(name: string, config: MaskConfig): string {
   return core.replace(/\s+/g, " ").replace(/^[\s,;:.\-–]+|[\s,;:.\-–]+$/g, "");
 }
 
-/** Capitalised letter-only words of a company's core name that are long enough to mask on their own. */
+/** Capitalised letter-only words of a company's core name that are long enough to get the token on their own. */
 function companyWords(core: string, config: MaskConfig): string[] {
   return core
     .split(/[\s'’-]+/)
@@ -106,7 +206,7 @@ function classifyName(name: string, config: MaskConfig): TokenKind {
   return personWords(name) ? "PERSON" : "PARTY";
 }
 
-/** Words of a PERSON name (and the pieces of hyphenated words) that are masked on their own in text. */
+/** Capitalised words of a PERSON name (and hyphen / apostrophe pieces) that get the name's token on their own. */
 function personParts(name: string, config: MaskConfig): string[] {
   const words = personWords(name) ?? [];
   const parts = new Set<string>();
@@ -118,26 +218,44 @@ function personParts(name: string, config: MaskConfig): string[] {
   return [...parts];
 }
 
-/** Regex that matches `value` as a whole word (not inside a longer word, not next to a decimal part). */
-function wholeWordRe(value: string): RegExp {
-  const core = value.trim().split(/\s+/).map(escapeRe).join("\\s+");
-  return new RegExp(`(?<![${WORD_CHAR}])(?<!\\d[.,])${core}(?![${WORD_CHAR}])(?![.,]\\d)`, "iu");
-}
+/** Text pieces that are a known name, matched on folded words (not as one regex). */
+type NameNode = { next: Map<string, NameNode>; token?: string; full?: boolean };
 
 // ---------- masker ----------
-
-type Entry = { text: string; wholeWord: boolean; pattern: string };
 
 class Masker {
   private counters = new Map<TokenKind, number>();
   private byKey = new Map<string, string>();
-  /** Lookup used to turn a matched name / IBAN / ATM ID back into its token. */
-  private known = new Map<string, string>();
   readonly tokenMap: TokenMap = {};
-  private regex: RegExp | null = null;
-  private groupKinds: (TokenKind | "KNOWN")[] = [];
+  /** foldKey(full name) -> token. */
+  private nameKeys = new Map<string, string>();
+  /** compactAll(IBAN / account / ATM ID, or its digits) -> token. */
+  private ids = new Map<string, string>();
+  /** Word trie of known names, name parts and company cores. */
+  private names: NameNode = { next: new Map() };
+  private textCache = new Map<string, string>();
+  private detect: RegExp;
+  private unitRe: RegExp;
+  private refKeywords: Set<string>;
 
-  constructor(private config: MaskConfig = maskConfig) {}
+  constructor(private config: MaskConfig = maskConfig) {
+    const p = config.patterns;
+    // Order matters: at the same position the first pattern wins.
+    this.detect = new RegExp(
+      [
+        `(?<email>${p.email})`,
+        `(?<date>${p.date})`,
+        `(?<iban>${p.iban})`,
+        `(?<card>${p.card})`,
+        `(?<amount>${p.amount})`,
+        `(?<phone>${p.phone})`,
+        `(?<digits>${p.digitRun})`,
+      ].join("|"),
+      "gu",
+    );
+    this.unitRe = new RegExp(config.unitPattern, "iu");
+    this.refKeywords = new Set(config.refKeywords.flatMap(foldWords));
+  }
 
   private token(kind: TokenKind, original: string, key: string): string {
     const k = `${kind}|${key}`;
@@ -151,153 +269,196 @@ class Masker {
     return token;
   }
 
+  /** Adds a word sequence to the name trie. A full name wins over a part of another name. */
+  private addName(words: string[], token: string, full: boolean): void {
+    if (words.length === 0) return;
+    if (!full && words.length === 1 && !isIdentifyingWord(words[0])) return;
+    let node = this.names;
+    for (const w of words) {
+      let next = node.next.get(w);
+      if (!next) {
+        next = { next: new Map() };
+        node.next.set(w, next);
+      }
+      node = next;
+    }
+    if (node.token === undefined || (full && !node.full)) {
+      node.token = token;
+      node.full = full;
+    }
+  }
+
   /** Registers a counterparty name; returns its token, or null for an empty name. */
   registerName(name: string): string | null {
     if (isEmpty(name)) return null;
-    const kind = classifyName(name, this.config);
-    const token = this.token(kind, name, normName(name));
-    this.known.set(normName(name), token);
+    const key = foldKey(name);
+    if (key === "") return null;
+    const existing = this.nameKeys.get(key);
+    if (existing) return existing;
+    // Without a name, the summary uses the IBAN as the counterparty name: keep its IBAN token.
+    const asId = this.ids.get(compactAll(name));
+    if (asId) return asId;
+
+    const { config } = this;
+    const kind = classifyName(name, config);
+    const token = this.token(kind, name, key);
+    this.nameKeys.set(key, token);
+    this.addName(key.split(" "), token, true);
+
+    if (kind === "ATM") {
+      // "ATM3703838" may be written "ATM 3703838" or just "3703838" in a description.
+      const digits = digitsOnly(name);
+      this.ids.set(compactAll(name), token);
+      this.ids.set(digits, token);
+      this.addName(["atm", digits], token, true);
+    } else if (kind === "PERSON") {
+      for (const part of personParts(name, config)) this.addName(foldWords(part), token, false);
+    } else if (kind === "COMPANY") {
+      const core = companyCore(name, config);
+      this.addName(foldWords(core), token, false);
+      for (const w of companyWords(core, config)) this.addName(foldWords(w), token, false);
+    }
     return token;
   }
 
   /** Registers an IBAN or account number; returns its token, or null when there is none. */
   registerIban(value: string | null): string | null {
     if (value === null || isEmpty(value)) return null;
-    const key = compact(value);
+    const key = compactAll(value);
+    if (key === "") return null;
+    const existing = this.ids.get(key);
+    if (existing) return existing;
     const token = this.token(IBAN_SHAPE.test(key) ? "IBAN" : "ACCOUNT", value, key);
-    this.known.set(key, token);
+    this.ids.set(key, token);
     return token;
   }
 
-  /** Call after all names and IBANs are registered: builds the text matcher. */
-  prepare(): void {
-    const { config } = this;
-    // Parts of names are masked on their own too: words of PERSON names, and the core name
-    // (without company form) and long words of COMPANY names. Full values and IBANs always win.
-    const partials = new Map<string, { token: string; wholeWord: boolean }>();
-    const addPartial = (value: string, token: string, wholeWord: boolean) => {
-      const key = normName(value);
-      if (key !== "" && !this.known.has(key) && !partials.has(key)) partials.set(key, { token, wholeWord });
-    };
-    for (const [token, original] of Object.entries(this.tokenMap)) {
-      if (token.startsWith("PERSON_")) {
-        for (const part of personParts(original, config)) addPartial(part, token, true);
-      } else if (token.startsWith("COMPANY_")) {
-        const core = companyCore(original, config);
-        addPartial(core, token, core.length < config.minSubstringLength);
-        for (const word of companyWords(core, config)) addPartial(word, token, true);
-      }
+  /**
+   * Masks free text (fail closed). Emails, IBANs, card and phone numbers become typed tokens;
+   * dates and amounts are kept. The rest is split into words, and each word is kept only if it
+   * is a known name (-> its token), a short number, a product unit, or an allowed word.
+   * Every other word becomes [REDACTED]. Punctuation is kept.
+   */
+  maskText(text: string): string {
+    if (isEmpty(text)) return text;
+    const cached = this.textCache.get(text);
+    if (cached !== undefined) return cached;
+
+    const clean = cleanText(text);
+    const state = { refWindow: 0 };
+    let out = "";
+    let last = 0;
+    for (const m of clean.matchAll(this.detect)) {
+      out += this.maskWords(clean.slice(last, m.index), state);
+      out += this.maskDetected(m, state);
+      last = m.index! + m[0].length;
     }
-
-    const entries: Entry[] = [];
-    const seen = new Set<string>();
-    for (const [token, original] of Object.entries(this.tokenMap)) {
-      const kind = token.slice(0, token.lastIndexOf("_")) as TokenKind;
-      if (kind === "PERSON" || kind === "COMPANY" || kind === "PARTY" || kind === "ATM") {
-        const key = normName(original);
-        if (seen.has(`n|${key}`)) continue;
-        seen.add(`n|${key}`);
-        const core = original.trim().split(/\s+/).map(escapeRe).join("\\s+");
-        entries.push({ text: key, wholeWord: key.length < config.minSubstringLength, pattern: core });
-      } else if (kind === "IBAN" || kind === "ACCOUNT") {
-        const key = compact(original);
-        if (seen.has(`i|${key}`)) continue;
-        seen.add(`i|${key}`);
-        const core = [...key].map(escapeRe).join("[ -]?");
-        entries.push({ text: key, wholeWord: key.length < config.minSubstringLength, pattern: core });
-      }
-    }
-    for (const [key, { token, wholeWord }] of partials) {
-      this.known.set(key, token);
-      const core = key.split(" ").map(escapeRe).join("\\s+");
-      entries.push({ text: key, wholeWord, pattern: core });
-    }
-    entries.sort((a, b) => b.text.length - a.text.length);
-
-    const boundary = (e: Entry) =>
-      e.wholeWord ? `(?<![${WORD_CHAR}])(?:${e.pattern})(?![${WORD_CHAR}])` : `(?:${e.pattern})`;
-
-    const w = WORD_CHAR;
-    const notDigitBefore = String.raw`(?<!\d)(?<!\d[.,])`;
-    const notDigitAfter = String.raw`(?!\d)(?![.,]\d)`;
-    const refWords = config.refKeywords.map(escapeRe).join("|");
-    const ref =
-      String.raw`(?<=(?:(?<![${w}])(?:${refWords})\.?[ \t]*(?:(?:no|nr|num|number)\b\.?[ \t]*)?[:#№-]?[ \t]*|#[ \t]?))` +
-      String.raw`(?=[a-z0-9/_-]*\d)[a-z0-9][a-z0-9/_-]*(?![.,]\d)`;
-
-    // Order matters: at the same position the first matching pattern wins.
-    const patterns: { kind: TokenKind | "KNOWN"; source: string }[] = [
-      { kind: "EMAIL", source: config.patterns.email },
-      ...(entries.length > 0 ? [{ kind: "KNOWN" as const, source: entries.map(boundary).join("|") }] : []),
-      { kind: "CARD", source: config.patterns.card },
-      { kind: "IBAN", source: config.patterns.ibanCompact },
-      { kind: "IBAN", source: config.patterns.ibanSpaced },
-      { kind: "PHONE", source: config.patterns.phone },
-      { kind: "REF", source: ref },
-      { kind: "ID", source: `${notDigitBefore}\\d{${config.personalCodeDigits}}${notDigitAfter}` },
-      { kind: "ACCOUNT", source: `${notDigitBefore}\\d{${config.minAccountDigits},}${notDigitAfter}` },
-    ];
-    this.groupKinds = patterns.map((p) => p.kind);
-    this.regex = new RegExp(patterns.map((p) => `(${p.source})`).join("|"), "giu");
+    out += this.maskWords(clean.slice(last), state);
+    this.textCache.set(text, out);
+    return out;
   }
 
-  /** Replaces every identifier in free text; the words around it are kept. */
-  maskText(text: string): string {
-    if (!this.regex) throw new Error("prepare() must be called before maskText()");
-    if (isEmpty(text)) return text;
-    const n = this.groupKinds.length;
-    return text.replace(this.regex, (...args: unknown[]) => {
-      const m = args[0] as string;
-      const idx = (args.slice(1, 1 + n) as (string | undefined)[]).findIndex((g) => g !== undefined);
-      const kind = this.groupKinds[idx];
-      switch (kind) {
-        case "KNOWN":
-          return this.known.get(normName(m)) ?? this.known.get(compact(m)) ?? m;
-        case "EMAIL":
-          return this.token("EMAIL", m, m.toLowerCase());
-        case "CARD":
-          return this.token("CARD", m, digitsOnly(m));
-        case "IBAN":
-          return this.token("IBAN", m, compact(m));
-        case "PHONE":
-          // Local formats start like dates or amounts sometimes: "02.08.2026", "80 000 000".
-          if (!m.startsWith("+") && (ISO_DATE.test(m) || DOTTED_DATE.test(m) || GROUPED_AMOUNT.test(m))) return m;
-          return this.token("PHONE", m, digitsOnly(m));
-        case "REF":
-          // A date after "Invoice" is a date, not a reference number.
-          return ISO_DATE.test(m) || DOTTED_DATE.test(m) ? m : this.token("REF", m, m.toLowerCase());
-        case "ID":
-          return this.token("ID", m, m);
-        default:
-          return COMPACT_DATE.test(m) ? m : this.token("ACCOUNT", m, m);
+  private maskDetected(m: RegExpMatchArray, state: { refWindow: number }): string {
+    const g = m.groups!;
+    const s = m[0];
+    if (g.email !== undefined) return this.token("EMAIL", s, fold(s));
+    if (g.date !== undefined || g.amount !== undefined) return s;
+    const known = this.ids.get(compactAll(s)) ?? this.ids.get(digitsOnly(s));
+    if (known) return known;
+    if (g.iban !== undefined) return this.token("IBAN", s, compactAll(s));
+    if (g.card !== undefined) return this.token("CARD", s, digitsOnly(s));
+    if (g.phone !== undefined) return this.token("PHONE", s, digitsOnly(s));
+    // Other digit groups: long ones identify something, short ones are handled word by word.
+    return digitsOnly(s).length >= this.config.minRedactedDigitRun ? REDACTED : this.maskWords(s, state);
+  }
+
+  private maskWords(segment: string, state: { refWindow: number }): string {
+    if (segment === "") return "";
+    const spans = [...segment.matchAll(WORD_RE)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+    const folded = spans.map((s) => fold(segment.slice(s.start, s.end)));
+    let out = "";
+    let pos = 0;
+    let i = 0;
+    while (i < spans.length) {
+      // Longest known name starting at this word.
+      let node = this.names.next.get(folded[i]);
+      let j = i;
+      let hitEnd = -1;
+      let hitToken = "";
+      while (node) {
+        if (node.token) {
+          hitEnd = j;
+          hitToken = node.token;
+        }
+        j++;
+        node = j < spans.length ? node.next.get(folded[j]) : undefined;
       }
-    });
+      if (hitEnd >= 0) {
+        out += segment.slice(pos, spans[i].start) + hitToken;
+        pos = spans[hitEnd].end;
+        i = hitEnd + 1;
+        continue;
+      }
+      const word = segment.slice(spans[i].start, spans[i].end);
+      out += segment.slice(pos, spans[i].start) + this.maskWord(word, folded[i], state);
+      pos = spans[i].end;
+      i++;
+    }
+    return out + segment.slice(pos);
+  }
+
+  private maskWord(word: string, f: string, state: { refWindow: number }): string {
+    const afterRefKeyword = state.refWindow > 0;
+    if (state.refWindow > 0) state.refWindow--;
+
+    const known = this.ids.get(f);
+    if (known) return known;
+    if (/^\d+$/.test(f)) {
+      if (f.length <= this.config.maxKeptIntegerDigits) return word;
+      return afterRefKeyword ? this.token("REF", word, f) : REDACTED;
+    }
+    if (afterRefKeyword && /\d/.test(f)) return this.token("REF", word, f);
+    if (this.unitRe.test(f)) return word;
+    if (isAllowed(f)) {
+      if (this.refKeywords.has(f)) state.refWindow = this.config.refWindow;
+      return word;
+    }
+    return REDACTED;
   }
 
   maskName(name: string): string {
     if (isEmpty(name)) return name;
-    return this.known.get(normName(name)) ?? this.registerName(name) ?? name;
+    return this.nameKeys.get(foldKey(name)) ?? this.ids.get(compactAll(name)) ?? this.registerName(name) ?? REDACTED;
   }
 
   maskIban(iban: string | null): string | null {
     if (iban === null || isEmpty(iban)) return null;
-    return this.known.get(compact(iban)) ?? this.registerIban(iban);
+    return this.ids.get(compactAll(iban)) ?? this.registerIban(iban) ?? REDACTED;
   }
 
   /** counterpartyKey is an IBAN, a lower-case name, or "(unknown, row N)". */
   maskKey(key: string): string {
     if (UNKNOWN_KEY.test(key)) return key;
-    return this.known.get(compact(key)) ?? this.known.get(normName(key)) ?? this.maskText(key);
+    return this.ids.get(compactAll(key)) ?? this.nameKeys.get(foldKey(key)) ?? REDACTED;
   }
 }
 
 // ---------- public API ----------
 
+const CURRENCY = /^[A-Z]{3}$/;
+const COUNTRY = /^[A-Z]{2}$/;
+/** Currency and country codes are kept only in their expected shape (or empty when the column is missing). */
+const maskCode = (s: string, re: RegExp) => (s === "" || re.test(s) ? s : REDACTED);
+const maskTotals = (totals: CurrencyTotals): CurrencyTotals =>
+  Object.fromEntries(Object.entries(totals).map(([c, v]) => [maskCode(c, CURRENCY), v]));
+const copyDate = (d: Date | null) => (d ? new Date(d.getTime()) : null);
+
 /**
- * Replaces every identifier (names, IBANs, account numbers, ATM IDs, emails, phones,
- * personal codes, card numbers, reference numbers) with a token. The same value always
- * gets the same token. Amounts, dates, currencies, countries, directions, payment types,
- * statuses, row numbers, flag ids/severities and the words of payment_desc are kept.
+ * Masks a case for sending to AI. Columns: names, IBANs, account numbers and ATM IDs become
+ * tokens (the same value always gets the same token). Descriptions and payment types keep only
+ * allowed words (see Masker.maskText). Amounts, dates, currencies, countries, directions,
+ * statuses, row numbers and flag ids / severities / reasons are kept. The result is built
+ * field by field, so fields that are not listed here are never included.
  */
 export function maskCase(
   transactions: Transaction[],
@@ -307,38 +468,60 @@ export function maskCase(
   const m = new Masker();
 
   // Register all column values first, in row order, so token numbers are stable.
-  const rows = [...transactions, ...summary.excluded];
-  for (const t of rows) {
+  for (const t of [...transactions, ...summary.excluded]) {
     m.registerName(t.counterpartyName);
     m.registerIban(t.counterpartyIban);
   }
   for (const cp of summary.counterparties) m.registerName(cp.name);
-  m.prepare();
 
   const maskTx = (t: Transaction): MaskedTransaction => ({
-    ...t,
+    rowNumber: t.rowNumber,
+    date: new Date(t.date.getTime()),
+    direction: t.direction,
+    amount: t.amount,
+    currency: maskCode(t.currency, CURRENCY),
     counterpartyName: m.maskName(t.counterpartyName),
     counterpartyIban: m.maskIban(t.counterpartyIban),
+    counterpartyCountry: maskCode(t.counterpartyCountry, COUNTRY),
+    paymentType: m.maskText(t.paymentType),
     paymentDesc: m.maskText(t.paymentDesc),
+    paymentStatus: t.paymentStatus,
+    isAtm: t.isAtm,
   });
 
-  const maskFlag = (f: Flag): Flag => ({
-    ...f,
-    reason: m.maskText(f.reason),
+  // Flag reasons are written by lib/flags.ts from amounts, row numbers and config words only;
+  // keywords are limited to the configured AML keywords.
+  const maskFlag = (f: Flag): MaskedFlag => ({
+    id: f.id,
+    severity: f.severity,
+    reason: f.reason,
+    rowNumbers: [...f.rowNumbers],
     counterpartyKey: f.counterpartyKey === null ? null : m.maskKey(f.counterpartyKey),
-    ...(f.keywords ? { keywords: f.keywords.map((k) => m.maskText(k)) } : {}),
+    ...(f.keywords ? { keywords: f.keywords.filter((k) => AML_KEYWORD_PHRASES.has(k.toLowerCase())) } : {}),
   });
 
   const masked: MaskedCase = {
     transactions: transactions.map(maskTx),
     summary: {
-      ...summary,
       counterparties: summary.counterparties.map((cp) => ({
-        ...cp,
         key: m.maskKey(cp.key),
         name: m.maskName(cp.name),
+        country: maskCode(cp.country, COUNTRY),
+        paymentTypes: cp.paymentTypes.map((p) => m.maskText(p)),
+        inCount: cp.inCount,
+        inTotals: maskTotals(cp.inTotals),
+        outCount: cp.outCount,
+        outTotals: maskTotals(cp.outTotals),
+        firstDate: copyDate(cp.firstDate),
+        lastDate: copyDate(cp.lastDate),
         flags: cp.flags.map(maskFlag),
       })),
+      totals: {
+        inCount: summary.totals.inCount,
+        inTotals: maskTotals(summary.totals.inTotals),
+        outCount: summary.totals.outCount,
+        outTotals: maskTotals(summary.totals.outTotals),
+      },
       excluded: summary.excluded.map(maskTx),
       accountFlags: summary.accountFlags.map(maskFlag),
     },
@@ -353,62 +536,104 @@ const TOKEN_RE = new RegExp(`(?<![${WORD_CHAR}])(?:${TOKEN_KINDS.join("|")})_\\d
 /**
  * Puts the original values back. A word of a name that was masked on its own
  * ("Loan return to Jonas") comes back as the full name, since it shares the token.
+ * [REDACTED] words cannot be restored.
  */
 export function unmask(text: string, tokenMap: TokenMap): string {
   return text.replace(TOKEN_RE, (token) => tokenMap[token] ?? token);
 }
 
-type Needle = { value: string; kind: string; test: (haystack: string, stripped: string) => boolean };
+// ---------- leak check ----------
 
-const STRIPPED_KINDS = new Set<string>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ID"]);
+/** Aho-Corasick matcher: finds all needles in a text in one pass over its characters. */
+class MultiMatcher {
+  private static readonly K = 0x10000;
+  private next = new Map<number, number>();
+  private kids: number[][] = [[]];
+  private fail: number[] = [0];
+  private dict: number[] = [0];
+  private outs: (number[] | undefined)[] = [undefined];
 
-function buildNeedles(tokenMap: TokenMap, config: MaskConfig): Needle[] {
-  const needles: Needle[] = [];
-  const seen = new Set<string>();
-  const add = (value: string, wholeWord: boolean, kind: string) => {
-    const key = `${wholeWord ? "w" : "s"}|${value.toLowerCase()}`;
-    if (value.trim() === "" || seen.has(key)) return;
-    seen.add(key);
-    if (wholeWord) {
-      const re = wholeWordRe(value);
-      needles.push({ value, kind, test: (h) => re.test(h) });
-      return;
+  add(pattern: string, id: number): void {
+    let s = 0;
+    for (let i = 0; i < pattern.length; i++) {
+      const c = pattern.charCodeAt(i);
+      let t = this.next.get(s * MultiMatcher.K + c);
+      if (t === undefined) {
+        t = this.fail.length;
+        this.next.set(s * MultiMatcher.K + c, t);
+        this.kids[s].push(c);
+        this.kids.push([]);
+        this.fail.push(0);
+        this.dict.push(0);
+        this.outs.push(undefined);
+      }
+      s = t;
     }
-    const lower = value.toLowerCase();
-    const strippedNeedle = STRIPPED_KINDS.has(kind) ? compact(value) : "";
-    needles.push({
-      value,
-      kind,
-      test: (h, stripped) =>
-        h.toLowerCase().includes(lower) || (strippedNeedle.length >= 6 && stripped.includes(strippedNeedle)),
-    });
-  };
+    (this.outs[s] ??= []).push(id);
+  }
 
-  for (const [token, original] of Object.entries(tokenMap)) {
-    const kind = token.slice(0, token.lastIndexOf("_"));
-    const value = original.trim();
-    // Reference numbers are short and common; match them as whole words only.
-    add(value, value.length < config.minSubstringLength || kind === "REF", kind);
-    if (kind === "PERSON") for (const part of personParts(value, config)) add(part, true, kind);
-    if (kind === "COMPANY") {
-      const core = companyCore(value, config);
-      if (core !== "") add(core, core.length < config.minSubstringLength, kind);
-      for (const word of companyWords(core, config)) add(word, true, kind);
+  build(): void {
+    const queue: number[] = [0];
+    for (let q = 0; q < queue.length; q++) {
+      const u = queue[q];
+      for (const c of this.kids[u]) {
+        const v = this.next.get(u * MultiMatcher.K + c)!;
+        if (u !== 0) {
+          let f = this.fail[u];
+          let t = this.next.get(f * MultiMatcher.K + c);
+          while (t === undefined && f !== 0) {
+            f = this.fail[f];
+            t = this.next.get(f * MultiMatcher.K + c);
+          }
+          this.fail[v] = t ?? 0;
+        }
+        const f = this.fail[v];
+        this.dict[v] = this.outs[f] ? f : this.dict[f];
+        queue.push(v);
+      }
     }
   }
-  return needles;
+
+  search(text: string, found: (id: number, end: number) => void): void {
+    let s = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      let t = this.next.get(s * MultiMatcher.K + c);
+      while (t === undefined && s !== 0) {
+        s = this.fail[s];
+        t = this.next.get(s * MultiMatcher.K + c);
+      }
+      s = t ?? 0;
+      for (let o = this.outs[s] ? s : this.dict[s]; o !== 0; o = this.dict[o]) {
+        for (const id of this.outs[o]!) found(id, i);
+      }
+    }
+  }
 }
+
+/** Words of a folded text separated by single spaces, with a space at both ends for whole-word needles. */
+const wordForm = (folded: string) => ` ${(folded.match(WORD_RE) ?? []).join(" ")} `;
+/** Folded text without spaces and the separators used in IBANs, phones and card numbers. */
+const compactForm = (folded: string) => folded.replace(/[\s.\-()/+]/g, "");
+
+const COMPACT_KINDS = new Set<string>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ID", "ATM"]);
 
 function collectStrings(payload: unknown, out: string[], seen: WeakSet<object>): void {
   if (typeof payload === "string") {
     out.push(payload);
-  } else if (Array.isArray(payload)) {
-    if (seen.has(payload)) return;
-    seen.add(payload);
+    return;
+  }
+  if (payload === null || typeof payload !== "object" || payload instanceof Date) return;
+  if (seen.has(payload)) return;
+  seen.add(payload);
+  if (payload instanceof Map) {
+    for (const [k, v] of payload) {
+      collectStrings(k, out, seen);
+      collectStrings(v, out, seen);
+    }
+  } else if (Array.isArray(payload) || payload instanceof Set) {
     for (const item of payload) collectStrings(item, out, seen);
-  } else if (payload !== null && typeof payload === "object" && !(payload instanceof Date)) {
-    if (seen.has(payload)) return;
-    seen.add(payload);
+  } else {
     for (const [k, v] of Object.entries(payload)) {
       out.push(k);
       collectStrings(v, out, seen);
@@ -416,33 +641,103 @@ function collectStrings(payload: unknown, out: string[], seen: WeakSet<object>):
   }
 }
 
-function scanLeaks(payload: unknown, tokenMap: TokenMap): Needle[] {
-  const needles = buildNeedles(tokenMap, maskConfig);
+export type LeakReport = {
+  /** Original values found in the payload, one per identifier (also when only a word of it was found). */
+  values: string[];
+  /** Token types of those values, without the values. */
+  kinds: TokenKind[];
+};
+
+/**
+ * Last check before anything is sent: looks for every original value in the token map
+ * anywhere in the payload (all strings and object keys, deep). Comparison ignores case,
+ * diacritics, full-width and invisible characters. Also checked: words and core names of
+ * person and company names (whole words), and IBAN / account / card / phone / ATM values
+ * with separators removed. Whole-word only: values shorter than 4 characters, reference
+ * numbers and name words. Purely numeric reference numbers count only right after a
+ * reference keyword ("invoice 10000"). Not checked: purely numeric values under 5 digits,
+ * and single name words that are allowed words on their own.
+ *
+ * It only knows registered values: it cannot find an identifier that never got a token.
+ */
+export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskConfig = maskConfig): LeakReport {
+  type Needle = { value: string; kind: TokenKind; length: number; anchored: boolean };
+  const needles: Needle[] = [];
+  const words = new MultiMatcher();
+  const compact = new MultiMatcher();
+  const added = new Set<string>();
+  const refKeywords = new Set(config.refKeywords.flatMap(foldWords));
+
+  /** Adds `text` (a value, or a word or core name of it) as a needle that reports `original`. */
+  const add = (text: string, original: string, kind: TokenKind, wholeWord: boolean, part: boolean) => {
+    const w = foldWords(text);
+    if (w.length === 0) return;
+    const joined = w.join("");
+    const numeric = /^\d+$/.test(joined);
+    if (numeric && joined.length < config.minLeakNeedleDigits) return;
+    if (part && w.length === 1 && !isIdentifyingWord(w[0])) return;
+    const plain = w.join(" ");
+    const pattern = wholeWord || plain.length < config.minSubstringLength ? ` ${plain} ` : plain;
+    const c = COMPACT_KINDS.has(kind) ? compactForm(fold(text)) : "";
+    const key = `${pattern}|${c}`;
+    if (added.has(key)) return;
+    added.add(key);
+    const id = needles.length;
+    // A reference number is only a leak next to its keyword ("invoice 10000"); on its own it is
+    // just a number, like the row numbers and amounts in our own flag text.
+    needles.push({ value: original.trim(), kind, length: pattern.length, anchored: kind === "REF" && numeric });
+    words.add(pattern, id);
+    if (c.length >= 6 && !(/^\d+$/.test(c) && c.length < config.minLeakNeedleDigits)) compact.add(c, id);
+  };
+
+  for (const [token, original] of Object.entries(tokenMap)) {
+    const kind = token.slice(0, token.lastIndexOf("_")) as TokenKind;
+    add(original, original, kind, kind === "REF", false);
+    if (kind === "PERSON") for (const part of personParts(original, config)) add(part, original, kind, true, true);
+    if (kind === "COMPANY") {
+      const core = companyCore(original, config);
+      add(core, original, kind, false, true);
+      for (const word of companyWords(core, config)) add(word, original, kind, true, true);
+    }
+    if (kind === "ATM") add(digitsOnly(original), original, kind, true, true);
+  }
+  words.build();
+  compact.build();
+
+  /** True when the word before the match (or the one before "no" / "nr") is a reference keyword. */
+  const afterRefKeyword = (text: string, start: number) => {
+    const before = text.slice(Math.max(0, start - 40), start).trim().split(" ");
+    const last = before[before.length - 1];
+    const prev = before[before.length - 2];
+    return refKeywords.has(last) || (["no", "nr", "num", "number"].includes(last) && refKeywords.has(prev));
+  };
+
   const strings: string[] = [];
   collectStrings(payload, strings, new WeakSet());
-  const leaks = new Set<Needle>();
-  for (const s of strings) {
-    const stripped = compact(s);
-    for (const n of needles) if (!leaks.has(n) && n.test(s, stripped)) leaks.add(n);
+  const hits = new Set<number>();
+  // Each distinct string once. Our own tokens are removed first: they identify nobody, and
+  // "REF_10000" would otherwise read as the words "ref 10000".
+  for (const s of new Set(strings)) {
+    const folded = fold(s.replace(TOKEN_RE, " "));
+    const text = wordForm(folded);
+    words.search(text, (id, end) => {
+      const n = needles[id];
+      if (!n.anchored || afterRefKeyword(text, end - n.length + 1)) hits.add(id);
+    });
+    compact.search(compactForm(folded), (id) => hits.add(id));
   }
-  return [...leaks];
+
+  const found = [...hits].sort((a, b) => a - b).map((id) => needles[id]);
+  const kinds = new Set(found.map((n) => n.kind));
+  return { values: [...new Set(found.map((n) => n.value))], kinds: TOKEN_KINDS.filter((k) => kinds.has(k)) };
 }
 
-/**
- * Returns the original values (and single words of person names) that still appear
- * anywhere in the payload: all strings and keys, deep, case-insensitive. Values of 3
- * characters or fewer, reference numbers and single name words match whole words only.
- * An empty list means the payload is clean. Run this last, before anything is sent.
- */
+/** The original values still present in the payload (see checkLeaks). Empty means clean. */
 export function findLeaks(payload: unknown, tokenMap: TokenMap): string[] {
-  return scanLeaks(payload, tokenMap).map((n) => n.value);
+  return checkLeaks(payload, tokenMap).values;
 }
 
-/**
- * Like findLeaks, but returns only the token types of the leaked values (e.g. ["PERSON", "IBAN"]),
- * so a leak can be reported without handling the raw values.
- */
+/** Only the token types of leaked values (see checkLeaks), so a leak can be reported without the values. */
 export function findLeakTypes(payload: unknown, tokenMap: TokenMap): TokenKind[] {
-  const kinds = new Set(scanLeaks(payload, tokenMap).map((n) => n.kind));
-  return TOKEN_KINDS.filter((k) => kinds.has(k));
+  return checkLeaks(payload, tokenMap).kinds;
 }

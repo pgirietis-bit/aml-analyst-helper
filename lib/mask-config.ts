@@ -4,6 +4,7 @@
 // regex literals against the ES2017 target and rejects lookbehind and \p{...}.
 
 import { CURRENCY_CODES } from "./currency-codes";
+import { deepFreeze } from "./deep-freeze";
 
 const R = String.raw;
 
@@ -23,10 +24,10 @@ const END = R`(?![\p{L}\p{N}])`;
 const anyCase = (w: string) => [...w].map((c) => (/\p{L}/u.test(c) ? `[${c.toUpperCase()}${c.toLowerCase()}]` : c)).join("");
 
 /** English month names and abbreviations; full names first so "January" is not cut to "Jan". */
-export const MONTHS = [
+export const MONTHS = deepFreeze([
   "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
   "november", "december", "sept", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-];
+]);
 const MONTH = `(?:${MONTHS.map(anyCase).join("|")})\\.?`;
 const DAY_OF_MONTH = R`(?:0?[1-9]|[12]\d|3[01])`;
 const DAY = R`${DAY_OF_MONTH}(?:st|nd|rd|th)?`;
@@ -73,7 +74,7 @@ const CURRENCY =
   `|${COMMON_CURRENCIES.sort((a, b) => b.length - a.length).map(anyCase).join("|")}|[€$£])`;
 
 /** Units kept after a quantity ("250mg", "2.5 ml", "1500 mg", "2 pcs"). Longer spellings first. */
-export const UNITS = ["mcg", "µg", "μg", "ug", "mg", "kg", "ml", "iu", "cc", "pcs", "tabs", "tab", "caps", "amps", "amp", "g", "l"];
+export const UNITS = deepFreeze(["mcg", "µg", "μg", "ug", "mg", "kg", "ml", "iu", "cc", "pcs", "tabs", "tab", "caps", "amps", "amp", "g", "l"]);
 const UNIT = `(?:${UNITS.map(anyCase).join("|")})`;
 
 /** Countries that use IBANs (ISO 13616 registry). */
@@ -83,7 +84,8 @@ const IBAN_COUNTRIES = (
   "RO RS RU SA SC SD SE SI SK SM SO ST SV TL TN TR UA VA VG XK YE"
 ).split(" ");
 
-export const maskConfig = {
+/** Frozen: no importer can weaken masking or the leak check at runtime. */
+export const maskConfig = deepFreeze({
   /** A name containing one of these as a whole word is a COMPANY. Matched case-insensitively. */
   companyForms: [
     "UAB", "MB", "SIA", "OÜ", "OU", "Ltd", "Ltd.", "Limited", "GmbH", "LLC", "LLP", "PLC", "Inc", "Inc.",
@@ -92,7 +94,7 @@ export const maskConfig = {
   /** Short forms that are also ordinary words or names, so only the exact (upper-case) spelling counts. */
   companyFormsCaseSensitive: ["AS", "AB", "SA", "OY", "SRL", "SpA", "NV"],
 
-  /** In findLeaks, values shorter than this are matched as whole words only. */
+  /** In the leak check (checkLeaks / findLeaks), values shorter than this are matched as whole words only. */
   minSubstringLength: 4,
   /** A capitalised word (or hyphen / apostrophe piece) of a PERSON name gets the name's token on its own from this many letters. */
   minNamePartLength: 3,
@@ -180,6 +182,6 @@ export const maskConfig = {
       R`\d+(?:(?:${SEP_TIGHT}{1,3}|\s{1,2}|${SEP_TIGHT}{1,2}\s{1,2}(?!${DECIMAL_AMOUNT}))(?!${DATE})\d+)+` +
       END,
   },
-};
+});
 
 export type MaskConfig = typeof maskConfig;

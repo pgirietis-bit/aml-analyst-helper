@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { computeFlags } from "../flags";
 import Papa from "papaparse";
-import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, isAllowedWord, maskCase, REDACTED, unmask } from "../mask";
+import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, maskCase, REDACTED, unmask } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
 import type { Flag, Summary, Transaction } from "../types";

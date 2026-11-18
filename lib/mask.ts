@@ -19,7 +19,7 @@ import type {
 // The token map (token -> real value) must stay in browser memory: never send or persist it.
 
 export const TOKEN_KINDS = [
-  "PERSON", "COMPANY", "PARTY", "IBAN", "ACCOUNT", "ATM", "EMAIL", "PHONE", "ID", "CARD", "REF",
+  "PERSON", "COMPANY", "PARTY", "IBAN", "ACCOUNT", "ATM", "EMAIL", "PHONE", "CARD", "REF",
 ] as const;
 export type TokenKind = (typeof TOKEN_KINDS)[number];
 
@@ -288,7 +288,8 @@ class Masker {
   constructor(private config: MaskConfig = maskConfig, earliestDate: Date | null = null) {
     const p = config.patterns;
     // Token-shaped text already in the input ("PERSON_1", "ID_39001010001") is not one of our
-    // tokens: it is redacted, so the leak check never has to trust anything token-shaped.
+    // tokens: it is redacted, so the leak check never has to trust anything token-shaped. "ID"
+    // is no longer a token type but is still caught here, as text from older outputs may use it.
     const fakeToken = `(?<![\\p{L}\\p{N}_])(?:${[...TOKEN_KINDS, "ID"].map(anyCase).join("|")})_\\d+(?![\\p{L}\\p{N}_])`;
     // Order matters: at the same position the first pattern wins.
     this.detect = new RegExp(
@@ -724,7 +725,7 @@ const compactForm = (folded: string) => folded.replace(/[^\p{L}\p{N}]/gu, "");
 /** Characters that may split one number: space, tab, , . - – _ : ; * | / ( ). */
 const DIGIT_SEPARATOR = maskConfig.digitSeparator;
 
-const COMPACT_KINDS = new Set<string>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ID", "ATM"]);
+const COMPACT_KINDS = new Set<TokenKind>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ATM"]);
 
 /**
  * Row references that lib/flags.ts writes into flag reasons: "row 12", "rows 2, 5", "rows 1, 2 and 4 more".
@@ -735,27 +736,51 @@ const ROW_REFERENCE = /\brows? \d{1,6}(?!\d)(?:, \d{1,6}(?!\d))*(?: and \d{1,6} 
 /** A flag as built by maskCase: only its `reason` gets the row references removed. */
 const isFlagLike = (o: object) => "reason" in o && "severity" in o && "rowNumbers" in o;
 
-function collectStrings(payload: unknown, out: string[], seen: WeakSet<object>): void {
+/** Where a string is in the payload: object keys and array indexes; "(key)" marks an object key itself. */
+export type PayloadPath = (string | number)[];
+
+/**
+ * Calls `visit` for every string in the payload (values and object keys, deep). The path array is
+ * reused while walking: copy it if you keep it.
+ */
+function walkStrings(
+  payload: unknown,
+  visit: (s: string, path: PayloadPath) => void,
+  path: PayloadPath = [],
+  seen: WeakSet<object> = new WeakSet(),
+): void {
   if (typeof payload === "string") {
-    out.push(payload);
+    visit(payload, path);
     return;
   }
   if (payload === null || typeof payload !== "object" || payload instanceof Date) return;
   if (seen.has(payload)) return;
   seen.add(payload);
+  const child = (key: string | number, value: unknown) => {
+    path.push(key);
+    walkStrings(value, visit, path, seen);
+    path.pop();
+  };
   if (payload instanceof Map) {
+    let i = 0;
     for (const [k, v] of payload) {
-      collectStrings(k, out, seen);
-      collectStrings(v, out, seen);
+      child(`(map key ${i})`, k);
+      child(i++, v);
     }
   } else if (Array.isArray(payload) || payload instanceof Set) {
-    for (const item of payload) collectStrings(item, out, seen);
+    let i = 0;
+    for (const item of payload) child(i++, item);
   } else {
     const flag = isFlagLike(payload);
     for (const [k, v] of Object.entries(payload)) {
-      out.push(k);
-      if (flag && k === "reason" && typeof v === "string") out.push(v.replace(ROW_REFERENCE, " "));
-      else collectStrings(v, out, seen);
+      path.push(k, "(key)");
+      visit(k, path);
+      path.length -= 2;
+      if (flag && k === "reason" && typeof v === "string") {
+        path.push(k);
+        visit(v.replace(ROW_REFERENCE, " "), path);
+        path.pop();
+      } else child(k, v);
     }
   }
 }
@@ -769,20 +794,23 @@ export type LeakReport = {
   values: string[];
   /** Types of those values, without the values. */
   kinds: LeakKind[];
+  /** Where they were found: payload paths and types, never the values. */
+  locations: { path: PayloadPath; kinds: LeakKind[] }[];
 };
 
 /**
  * Last check before anything is sent: looks for every original value in the token map
  * anywhere in the payload (all strings and object keys, deep). Comparison ignores case,
  * diacritics, full-width and invisible characters. Also checked: words and core names of
- * person and company names (whole words), and IBAN / account / card / phone / ATM values
- * with separators removed. Whole-word only: values shorter than 4 characters, reference
- * numbers and name words. Not checked: purely numeric values under 5 digits, and single
- * name words that are allowed words on their own. The "row N" references that flag reasons
- * contain are ignored.
+ * person and company names (whole words), and IBAN / account / card / phone / ATM values with
+ * all separators removed (from `minLeakCompactLength` characters). Whole-word only: values
+ * shorter than `minSubstringLength`, reference numbers and name words. Not checked: purely
+ * numeric values under `minLeakNeedleDigits` digits, names and single name words made only of
+ * allowed words, the "row N" references in flag reasons, and tokens this masking run issued.
  *
- * Independently of the token map, any plain number with 8 or more digits (not the integer
- * part of an amount like 12345678.90) is a leak of type NUMBER: for example a personal code.
+ * Independently of the token map, any digit run (split by separators or not) with at least
+ * `minLeakPlainDigits` digits is a leak of type NUMBER, unless it is a date, an amount or a
+ * quantity with a unit: for example a personal code.
  */
 export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskConfig = maskConfig): LeakReport {
   type Needle = { value: string; kind: TokenKind };
@@ -829,35 +857,59 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   words.build();
   compact.build();
 
-  // Dates and amounts are blanked out first (same patterns as the masker); any other digit run
-  // split by separators counts as one number.
-  const datesAndAmounts = new RegExp(`${config.patterns.date}|${config.patterns.amount}`, "gu");
+  // Dates, amounts and quantities are blanked out first (same patterns as the masker); any other
+  // digit run split by separators counts as one number.
+  const p = config.patterns;
+  const kept = new RegExp([p.date, p.currencyAmount, p.quantity, p.amount].join("|"), "gu");
   const digitRun = new RegExp(`(?<!\\d)\\d+(?:${DIGIT_SEPARATOR}{1,3}\\d+)*`, "gu");
-  const strings: string[] = [];
-  collectStrings(payload, strings, new WeakSet());
-  const hits = new Set<number>();
-  const numbers = new Set<string>();
-  // Each distinct string once. Our own tokens are removed first: they identify nobody, and
-  // "REF_10000" would otherwise read as the words "ref 10000".
-  for (const s of new Set(strings)) {
+
+  /** Needle ids and long numbers found in one string. */
+  const scan = (s: string) => {
+    const ids = new Set<number>();
+    const numbers: string[] = [];
     // Only tokens this masking run issued are removed; other token-shaped text is checked as is.
     const folded = fold(s.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " " : t)));
-    words.search(wordForm(folded), (id) => hits.add(id));
-    compact.search(compactForm(folded), (id) => hits.add(id));
-    for (const run of folded.replace(datesAndAmounts, " # ").match(digitRun) ?? []) {
+    words.search(wordForm(folded), (id) => ids.add(id));
+    compact.search(compactForm(folded), (id) => ids.add(id));
+    for (const run of folded.replace(kept, " # ").match(digitRun) ?? []) {
       const digits = digitsOnly(run);
-      if (digits.length >= config.minLeakPlainDigits) numbers.add(digits);
+      if (digits.length >= config.minLeakPlainDigits) numbers.push(digits);
     }
-  }
+    return { ids, numbers };
+  };
 
+  // Each distinct string is scanned once.
+  const results = new Map<string, ReturnType<typeof scan>>();
+  walkStrings(payload, (s) => {
+    if (!results.has(s)) results.set(s, scan(s));
+  });
+
+  const hits = new Set<number>();
+  const numbers = new Set<string>();
+  for (const r of results.values()) {
+    r.ids.forEach((id) => hits.add(id));
+    r.numbers.forEach((n) => numbers.add(n));
+  }
   const found = [...hits].sort((a, b) => a - b).map((id) => needles[id]);
   const values = [...new Set(found.map((n) => n.value))];
   // A long number that is also a registered value is reported once, under its token type.
   const known = new Set(values.map(digitsOnly));
-  const unknownNumbers = [...numbers].filter((n) => !known.has(n));
+  const isUnknownNumber = (n: string) => !known.has(n);
+  const unknownNumbers = [...numbers].filter(isUnknownNumber);
   const kinds = new Set<LeakKind>(found.map((n) => n.kind));
   if (unknownNumbers.length > 0) kinds.add("NUMBER");
-  return { values: [...values, ...unknownNumbers], kinds: LEAK_KINDS.filter((k) => kinds.has(k)) };
+
+  // Only when something leaked: walk again to say where (paths and types, never values).
+  const locations: LeakReport["locations"] = [];
+  if (kinds.size > 0) {
+    walkStrings(payload, (s, path) => {
+      const r = results.get(s)!;
+      const here = new Set<LeakKind>([...r.ids].map((id) => needles[id].kind));
+      if (r.numbers.some(isUnknownNumber)) here.add("NUMBER");
+      if (here.size > 0) locations.push({ path: [...path], kinds: LEAK_KINDS.filter((k) => here.has(k)) });
+    });
+  }
+  return { values: [...values, ...unknownNumbers], kinds: LEAK_KINDS.filter((k) => kinds.has(k)), locations };
 }
 
 /** The original values still present in the payload (see checkLeaks). Empty means clean. */

@@ -4,7 +4,7 @@
 // in a description also matches "sąskaita" here.
 //
 // This is a starter list of the most common payment words and their usual forms.
-// Extend it here; tests in lib/__tests__/mask.test.ts check every entry.
+// Extend it here; tests in lib/__tests__/mask-allowlist.test.ts check every entry.
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 

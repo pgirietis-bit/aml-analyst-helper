@@ -7,3 +7,4 @@ date;direction;amount;currency;counterparty_name;counterparty_iban;counterparty_
 2026-09-06;OUT;120,00;EUR;Vitalis Supply s.r.o.;SK3112000000198742637541;SK;card_payment;Testosterone 250mg x100, call 861 234 567 or 00370 612 34568, mail ona.k@example.org;accepted
 2026-09-07;OUT;30,00;EUR;Jonas Petraitis;217683821073;LT;transfer;Code 39001010001, card 4111 1111 1111 1111, paid 4 500,00 EUR on 2026-09-02;in progress
 2026-09-08;IN;10 500,00;EUR;jonas petraitis;217683821073;LT;transfer;Pervedimas Jonui, Zaneta Simkute 390 010 100 01;rejected
+2026-09-09;IN;15,00;EUR;Greta Vaitkutė;lt121000011101001000;Kaunas;transfer Petrauskas;Gim. 14.05.1990, kodas 390'010'100'01, ID_39001010001, see PERSON_1;accepted

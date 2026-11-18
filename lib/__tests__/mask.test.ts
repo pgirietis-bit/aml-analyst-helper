@@ -150,7 +150,7 @@ describe("messy fixture", () => {
   const json = JSON.stringify(masked);
 
   it("parses every row", () => {
-    expect(transactions).toHaveLength(8);
+    expect(transactions).toHaveLength(9);
   });
 
   it("removes names (with and without diacritics), a non-counterparty name and an address", () => {
@@ -780,18 +780,26 @@ describe("lowercase IBANs", () => {
 
 describe("raw input values never reach the payload (checked without findLeaks)", () => {
   // Reads each CSV itself and checks the serialized payload directly, so a value the masker never
-  // recognised (and so never put in the token map) still fails the test.
+  // recognised (and so never put in the token map) still fails the test. It does not use the
+  // masker's allow-list or patterns: only the small word list and strict date pattern below.
   const FILES: [string, ...string[]][] = [
     ["sample-data/demo-case-1-pass-through-uae.csv", "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"],
     ["sample-data/demo-case-2-online-pharma-funnel.csv", "..", "..", "sample-data", "demo-case-2-online-pharma-funnel.csv"],
     ["fixtures/messy-case.csv", "fixtures", "messy-case.csv"],
   ];
 
-  const UNIT = /^(?:\d{1,4}(?:mg|mcg|ug|g|kg|ml|l|iu|cc|pcs|tabs?|caps|amps?)|x\d{1,3}|\d{1,3}x)$/i;
-  // Dates and amounts as the masker keeps them; removed before looking for numbers.
-  const DATE_OR_AMOUNT = /\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|\d{1,2}\.\d{1,2}\.\d{4}|\d{1,3}(?: \d{3})*,\d{2}|\d+\.\d{2}(?!\d)/g;
+  /** Words in these files that may stay in the payload (folded). Reviewed by hand; keep it small. */
+  const TEST_ALLOWED = new Set(
+    `a and at atm card cash code consulting el for from gift groceries growth hgh hormone invoice loan mail
+     mob nr nuoma on or order paid pastas paskolos payment pen pervedimas grazinimas faktura saskaita return
+     see services supplies tel terminal testosterone enanthate anavar clenbuterol tren to transfer uz vitamins
+     withdrawal call eur uab sro s r o supply mg mcg iu x`.split(/\s+/),
+  );
+  /** Strict dates, as the rules keep them; removed before looking for numbers. */
+  const STRICT_DATE = /\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|\d{1,2}[./]\d{1,2}[./]\d{4}/g;
+  const UNIT_WORD = /^(?:\d{1,4}(?:mg|mcg|iu)|x\d{1,3})$/;
 
-  /** Values from the name, IBAN and description cells that must not appear in the payload. */
+  /** Values from the name, IBAN, description, payment type and country cells that must not appear. */
   function rawIdentifiers(csv: string) {
     const rows = Papa.parse<string[]>(csv, { delimitersToGuess: [",", ";"], skipEmptyLines: true }).data;
     const header = rows[0].map((h) => h.trim().toLowerCase());
@@ -800,14 +808,19 @@ describe("raw input values never reach the payload (checked without findLeaks)",
     const numbers = new Set<string>();
     const addWords = (text: string) => {
       for (const w of text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []) {
-        if (/^\d+$/.test(w) || UNIT.test(w) || isAllowedWord(w)) continue;
-        if (w.replace(/\d/g, "").length >= 3 || /\d/.test(w)) words.add(w);
+        if (/^\d+$/.test(w) || UNIT_WORD.test(fold(w)) || TEST_ALLOWED.has(fold(w))) continue;
+        // Words under 3 letters ("LT", "W") are also country codes or initials elsewhere in the payload,
+        // and token type names ("PERSON" from a fake "PERSON_1") are part of every real token.
+        if (w.replace(/\d/g, "").length < 3 && !/\d/.test(w)) continue;
+        if (/^(?:PERSON|COMPANY|PARTY|IBAN|ACCOUNT|ATM|EMAIL|PHONE|CARD|REF|ID)$/i.test(w)) continue;
+        words.add(w);
       }
     };
+    // Digit groups joined across anything that is not a letter or digit, digits next to letters too.
     const addNumbers = (text: string) => {
-      for (const run of text.replace(DATE_OR_AMOUNT, " ").match(/\d+(?:[\s,.\-–_:;*|/()]{1,3}\d+)*/g) ?? []) {
+      for (const run of text.replace(STRICT_DATE, " date ").match(/\d+(?:[^\p{L}\p{N}]+\d+)*/gu) ?? []) {
         const digits = run.replace(/\D/g, "");
-        if (digits.length >= 4 && !/^(?:19|20)\d{2}$/.test(digits)) numbers.add(digits);
+        if (digits.length >= 5) numbers.add(digits);
       }
     };
     const wholeValues = new Set<string>();
@@ -818,21 +831,40 @@ describe("raw input values never reach the payload (checked without findLeaks)",
         addWords(value);
         addNumbers(value);
       }
-      const desc = cell(row, "payment_desc");
-      for (const email of desc.match(/\S+@\S+/g) ?? []) wholeValues.add(email.replace(/[,.;]$/, ""));
-      addWords(desc.replace(/\S+@\S+/g, " "));
-      addNumbers(desc);
+      const country = cell(row, "counterparty_country");
+      if (country !== "" && !/^[A-Za-z]{2}$/.test(country)) wholeValues.add(country);
+      for (const column of ["payment_desc", "payment_type"]) {
+        const text = cell(row, column);
+        for (const email of text.match(/\S+@\S+/g) ?? []) wholeValues.add(email.replace(/[,.;]$/, ""));
+        addWords(text.replace(/\S+@\S+/g, " "));
+        addNumbers(text);
+      }
     }
     return { wholeValues, words, numbers };
   }
 
-  it("collects the identifiers it checks (demo 1)", () => {
-    const csv = readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
-    const { wholeValues, words, numbers } = rawIdentifiers(csv);
-    expect([...wholeValues]).toEqual(expect.arrayContaining(["Ivan Petrov", "LT121000011101001000", "ATM3703838"]));
-    expect([...words]).toEqual(expect.arrayContaining(["Petrov", "Jonaitis", "Baltijos", "ATM3703838"]));
-    expect([...words]).not.toContain("Loan");
-    expect([...numbers]).toEqual(expect.arrayContaining(["2231", "121000011101001000"]));
+  /** True when `digits` appear in `text`, with any separators between digits (also JSON escapes such as \t) ignored. */
+  const hasDigits = (text: string, digits: string) =>
+    new RegExp(`(?<!\\d)${digits}(?!\\d)`).test(
+      text.replace(/\\[tnrfb]/g, " ").replace(/(?<=\d)[^\p{L}\p{N}]+(?=\d)/gu, ""),
+    );
+
+  it("collects the identifiers it checks (demo 1 and the messy fixture)", () => {
+    const demo1 = rawIdentifiers(readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8"));
+    expect([...demo1.wholeValues]).toEqual(expect.arrayContaining(["Ivan Petrov", "LT121000011101001000", "ATM3703838"]));
+    expect([...demo1.words]).toEqual(expect.arrayContaining(["Petrov", "Jonaitis", "Baltijos", "ATM3703838", "Grocery"]));
+    expect([...demo1.words]).not.toContain("Loan");
+    expect([...demo1.numbers]).toEqual(expect.arrayContaining(["121000011101001000"]));
+    const messy = rawIdentifiers(readFileSync(join(__dirname, "fixtures", "messy-case.csv"), "utf8"));
+    expect([...messy.wholeValues]).toEqual(expect.arrayContaining(["Kaunas", "siaures.prekyba@example.com"]));
+    expect([...messy.words]).toEqual(expect.arrayContaining(["Petrauskas", "Vilnius", "kodas"]));
+    expect([...messy.numbers]).toEqual(expect.arrayContaining(["39001010001", "37061234567", "4111111111111111", "01103"]));
+  });
+
+  it("finds digits after a word and across any separator", () => {
+    expect(hasDigits(JSON.stringify({ d: "Code 39001010001" }), "39001010001")).toBe(true);
+    expect(hasDigits(JSON.stringify({ d: "code 390'010\t100—01" }), "39001010001")).toBe(true);
+    expect(hasDigits(JSON.stringify({ d: "code 1390010100011" }), "39001010001")).toBe(false);
   });
 
   it.each(FILES)("%s", (_, ...path) => {
@@ -841,9 +873,12 @@ describe("raw input values never reach the payload (checked without findLeaks)",
     const json = JSON.stringify(masked);
     const { wholeValues, words, numbers } = rawIdentifiers(csv);
     expect(words.size + numbers.size).toBeGreaterThan(0);
-    for (const value of wholeValues) expect(hasWord(json, value) || hasCompact(json, value), value).toBe(false);
+    for (const value of wholeValues) {
+      const digits = value.replace(/\D/g, "");
+      expect(hasWord(json, value) || (digits.length >= 5 && hasDigits(json, digits)), value).toBe(false);
+    }
     for (const word of words) expect(hasWord(json, word), word).toBe(false);
-    for (const digits of numbers) expect(hasCompact(json, digits), digits).toBe(false);
+    for (const digits of numbers) expect(hasDigits(json, digits), digits).toBe(false);
   });
 });
 
@@ -1082,5 +1117,51 @@ describe("invalid country codes", () => {
     const { masked } = maskTransactions([tx({ counterpartyName: "Ivan Petrov", counterpartyCountry: "JJ" })]);
     expect(masked.transactions[0].counterpartyCountry).toBe(REDACTED);
     expect(masked.summary.counterparties[0].country).toBe(REDACTED);
+  });
+});
+
+describe("emails that contain a counterparty name", () => {
+  it("become one EMAIL token, not split by the name", () => {
+    const { out } = maskDescs(["mail siaures.prekyba@example.com or ona.k@example.org"], ["UAB Šiaurės Prekyba", "Ona Kazlauskienė"]);
+    expect(out[0]).toBe("mail EMAIL_1 or EMAIL_2");
+  });
+});
+
+describe("flag reasons (guard)", () => {
+  it("never contain a counterparty name, for every flag type", () => {
+    const names = ["Ivan Petrov", "UAB Baltijos Prekyba", "Grocery Store 112", "Ona Kazlauskienė"];
+    const day = (d: number) => new Date(Date.UTC(2026, 7, d));
+    const transactions: Transaction[] = [
+      // F1 (high-risk country), F2 (pass-through), F4 (rejected), F5 (keyword)
+      tx({ counterpartyName: names[0], counterpartyCountry: "RU", direction: "IN", amount: 1000, date: day(1) }),
+      tx({ counterpartyName: names[1], direction: "OUT", amount: 990, date: day(2), paymentDesc: "loan for Ivan Petrov" }),
+      tx({ counterpartyName: names[2], paymentStatus: "rejected" }),
+      // F3 (many small inbound payers)
+      ...Array.from({ length: 25 }, (_, i) => tx({ counterpartyName: `${names[3]} ${String.fromCharCode(65 + i)}.`, direction: "IN", amount: 50, date: day(3) })),
+    ];
+    const flags = computeFlags(transactions);
+    expect(new Set(flags.map((f) => f.id))).toEqual(new Set(["F1", "F2", "F3", "F4", "F5"]));
+    const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), flags);
+    for (const reason of [...flags, ...masked.flags].map((f) => f.reason)) {
+      for (const name of names) {
+        for (const word of [name, ...name.split(" ")].filter((w) => w.length >= 3)) {
+          expect(hasWord(reason, word), `${word} in "${reason}"`).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe("small coverage gaps", () => {
+  it("finds a bare ATM ID in the leak check through its digits", () => {
+    const { tokenMap } = maskTransactions([tx({ counterpartyName: "ATM3703838" })]);
+    expect(checkLeaks({ d: "terminal 3703838" }, tokenMap)).toMatchObject({ values: ["ATM3703838"], kinds: ["ATM"] });
+  });
+
+  it("masks payment types and countries in the summary too", () => {
+    const { masked } = maskTransactions([tx({ counterpartyName: "Ivan Petrov", paymentType: "transfer Petrauskas", counterpartyCountry: "Kaunas" })]);
+    const [cp] = masked.summary.counterparties;
+    expect(cp.paymentTypes).toEqual([`transfer ${REDACTED}`]);
+    expect(cp.country).toBe(REDACTED);
   });
 });

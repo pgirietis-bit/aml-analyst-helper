@@ -107,3 +107,9 @@ describe("allow-list sizes", () => {
     }
   });
 });
+
+describe("short words kept on purpose", () => {
+  it("keeps song, sun, he and an although they can be surnames", () => {
+    for (const w of ["song", "sun", "he", "an"]) expect(isAllowedWord(w), w).toBe(true);
+  });
+});

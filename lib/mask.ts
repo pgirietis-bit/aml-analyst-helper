@@ -290,6 +290,7 @@ class Masker {
   private names: NameNode = { next: new Map() };
   private textCache = new Map<string, string>();
   private detect: RegExp;
+  private emailRe: RegExp;
   private unitWordRe: RegExp;
   private unitRe: RegExp;
   private currencyRe: RegExp;
@@ -318,6 +319,7 @@ class Masker {
       ].join("|"),
       "gu",
     );
+    this.emailRe = new RegExp(p.email, "gu");
     this.unitWordRe = new RegExp(config.unitWordPattern, "iu");
     this.unitRe = new RegExp(config.unitPattern, "iu");
     this.currencyRe = new RegExp(config.currencyPattern, "u");
@@ -440,7 +442,13 @@ class Masker {
 
   /** Known names in the text: the longest match at each word, left to right. */
   private findNames(text: string): { start: number; end: number; token: string }[] {
-    const spans = [...text.matchAll(WORD_RE)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+    // Words inside an email address are left to the email detector, so the address becomes one
+    // EMAIL token instead of being split by a name in it ("ona.k@example.org").
+    const emails = [...text.matchAll(this.emailRe)].map((m) => [m.index!, m.index! + m[0].length]);
+    const inEmail = (i: number) => emails.some(([a, b]) => i >= a && i < b);
+    const spans = [...text.matchAll(WORD_RE)]
+      .map((m) => ({ start: m.index!, end: m.index! + m[0].length }))
+      .filter((s) => !inEmail(s.start));
     const folded = spans.map((s) => fold(text.slice(s.start, s.end)));
     const hits: { start: number; end: number; token: string }[] = [];
     let i = 0;

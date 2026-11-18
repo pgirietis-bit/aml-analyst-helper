@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { isCurrencyCode } from "./currency-codes";
 import { isUnknownCounterparty, rowsLabel } from "./flags";
 import type { Direction, PaymentStatus, Transaction } from "./types";
 
@@ -186,6 +187,7 @@ export function parseTransactionsCsv(text: string): ParseResult {
   const incompleteReasons: string[] = [];
   let rowsTotal = 0;
   let rowsSkipped = 0;
+  let invalidCurrencyRows = 0;
 
   try {
     const parsed = Papa.parse<string[]>(text, {
@@ -221,6 +223,8 @@ export function parseTransactionsCsv(text: string): ParseResult {
     }
 
     const col = (name: string) => headers.indexOf(name);
+    // Without the column, currency is empty (see COLUMN_EFFECTS); with it, every row needs a valid code.
+    const hasCurrencyColumn = headers.includes("currency");
     const usable = (cells: string[]) => cells.length === headers.length;
 
     // The number format is a property of the file: detect it from the unambiguous amounts.
@@ -301,6 +305,17 @@ export function parseTransactionsCsv(text: string): ParseResult {
           continue;
         }
 
+        // Only known codes may reach totals and flag reasons: free text here could be anything.
+        const currency = get("currency").toUpperCase();
+        if (hasCurrencyColumn && !isCurrencyCode(currency)) {
+          warnings.push(
+            `Row ${rowNumber}: invalid currency "${get("currency")}" (expected a currency code such as EUR), row skipped`,
+          );
+          invalidCurrencyRows++;
+          rowsSkipped++;
+          continue;
+        }
+
         const counterpartyName = get("counterparty_name");
         const paymentType = get("payment_type");
         const iban = get("counterparty_iban");
@@ -310,7 +325,7 @@ export function parseTransactionsCsv(text: string): ParseResult {
           date,
           direction,
           amount,
-          currency: get("currency").toUpperCase(),
+          currency,
           counterpartyName,
           counterpartyIban: iban === "" || iban === "-" ? null : iban,
           counterpartyCountry: get("counterparty_country").toUpperCase(),
@@ -339,6 +354,9 @@ export function parseTransactionsCsv(text: string): ParseResult {
     incompleteReasons.push("file could not be parsed");
   }
 
+  if (invalidCurrencyRows > 0) {
+    incompleteReasons.push(`${invalidCurrencyRows} ${invalidCurrencyRows === 1 ? "row" : "rows"} with invalid currency`);
+  }
   if (rowsSkipped > 0) incompleteReasons.unshift(`${rowsSkipped} of ${rowsTotal} rows skipped`);
   return { transactions, warnings, rowsTotal, rowsSkipped, incompleteReasons };
 }

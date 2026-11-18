@@ -419,3 +419,36 @@ describe("input limits", () => {
     expect(checkInputLimits("x", MAX_INPUT_BYTES)).toBeNull();
   });
 });
+
+describe("currency", () => {
+  it("accepts ISO 4217 and common crypto codes, case-insensitively", () => {
+    const { transactions, warnings } = parseTransactionsCsv(
+      [
+        HEADER,
+        "2026-08-02,IN,10.00,eur,A,-,LT,transfer,x,accepted",
+        "2026-08-03,IN,10.00,USD,B,-,LT,transfer,x,accepted",
+        "2026-08-04,IN,10.00,btc,C,-,LT,transfer,x,accepted",
+        "2026-08-05,IN,10.00,USDT,D,-,LT,transfer,x,accepted",
+      ].join("\n"),
+    );
+    expect(warnings).toEqual([]);
+    expect(transactions.map((t) => t.currency)).toEqual(["EUR", "USD", "BTC", "USDT"]);
+  });
+
+  it("skips rows with an invalid or empty currency and marks the case incomplete", () => {
+    const r = parseTransactionsCsv(
+      [
+        HEADER,
+        "2026-08-02,IN,10.00,EUR,A,-,LT,transfer,x,accepted",
+        "2026-08-03,OUT,10.00,Petraitis,B,-,LT,transfer,x,rejected",
+        "2026-08-04,OUT,10.00,,C,-,LT,transfer,x,accepted",
+        "2026-08-05,OUT,10.00,EURO,D,-,LT,transfer,x,accepted",
+      ].join("\n"),
+    );
+    expect(r.transactions.map((t) => t.currency)).toEqual(["EUR"]);
+    expect(r.rowsSkipped).toBe(3);
+    expect(r.warnings).toHaveLength(3);
+    expect(r.warnings[0]).toMatch(/^Row 3: invalid currency .*row skipped$/);
+    expect(r.incompleteReasons).toEqual(["3 of 4 rows skipped", "3 rows with invalid currency"]);
+  });
+});

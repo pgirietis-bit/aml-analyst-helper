@@ -1,3 +1,4 @@
+import { isCurrencyCode } from "./currency-codes";
 import { flagsConfig, type FlagsConfig } from "./flags-config";
 import type { Flag, Transaction } from "./types";
 
@@ -35,7 +36,8 @@ export function flagLabel(flag: Pick<Flag, "id" | "severity">): string {
 
 /** "4,300.00 EUR": same format as the amounts shown in the UI. */
 const money = (amount: number, currency: string) =>
-  `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`.trim();
+  // Only a validated code is written into a reason, never other cell text.
+  `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCurrencyCode(currency) ? currency : ""}`.trim();
 
 const MAX_ROWS_IN_REASON = 10;
 

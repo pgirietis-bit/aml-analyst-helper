@@ -339,3 +339,14 @@ describe("demo-case-2 (online pharma funnel)", () => {
     expect(flags.filter((f) => f.id === "F5").length).toBeGreaterThan(0);
   });
 });
+
+describe("flag reasons", () => {
+  it("never contain a currency cell that is not a currency code", () => {
+    const flags = computeFlags([
+      tx({ currency: "PETRAITIS", paymentStatus: "rejected" }),
+      tx({ currency: "LT12 3456", counterpartyCountry: "RU" }),
+    ]);
+    expect(flags.length).toBeGreaterThan(0);
+    for (const f of flags) expect(f.reason).not.toMatch(/PETRAITIS|LT12/);
+  });
+});

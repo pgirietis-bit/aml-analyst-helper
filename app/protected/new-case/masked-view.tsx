@@ -57,7 +57,7 @@ const formatDate = (d: Date | null) =>
 const mono = "font-mono text-xs";
 
 type Check =
-  | { status: "ok"; masked: MaskedCase; leakCount: number; leakTypes: LeakKind[] }
+  | { status: "ok"; masked: MaskedCase; leakCount: number; leakTypes: LeakKind[]; ordinaryNames: string[] }
   | { status: "error" };
 
 const BANNER = {
@@ -71,11 +71,11 @@ export function MaskedView({ transactions, summary }: { transactions: Transactio
   const check = useMemo((): Check => {
     // Fail closed: if masking or the leak check throws, nothing is shown and nothing can be sent.
     try {
-      const { masked, tokenMap } = maskCase(transactions, summary, computeFlags(transactions));
+      const { masked, tokenMap, ordinaryNames } = maskCase(transactions, summary, computeFlags(transactions));
       // Last check, on the exact object that would be sent.
       const { values, kinds } = checkLeaks(masked, tokenMap);
       // The token map is not returned from here, so nothing below can read the real values.
-      return { status: "ok", masked, leakCount: values.length, leakTypes: kinds };
+      return { status: "ok", masked, leakCount: values.length, leakTypes: kinds, ordinaryNames };
     } catch {
       return { status: "error" };
     }
@@ -109,6 +109,13 @@ export function MaskedView({ transactions, summary }: { transactions: Transactio
           </>
         )}
       </div>
+
+      {check.status === "ok" && check.ordinaryNames.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          These counterparty names are ordinary words: they are masked in the counterparty fields but kept where the
+          same words appear in descriptions: {check.ordinaryNames.join(", ")}.
+        </p>
+      )}
 
       <Legend />
 

@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { buildAiView, type LeakPlace } from "@/lib/ai-view";
+import { buildAiView, errorTypeOf, logMaskingError, type LeakPlace } from "@/lib/ai-view";
 import { flagLabel } from "@/lib/flags";
 import { genericCounterpartyNames, REDACTED, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
 import type { CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
@@ -74,13 +74,22 @@ function MaskingFailed({ errorType }: { errorType: string }) {
 
 /**
  * Catches errors while this tab renders, so a failure here never removes the Original tab or the
- * loaded analysis. Only the error type is kept, never its message (it could contain data).
+ * loaded analysis. Only the error type is kept, never its message (it could contain data). A new
+ * upload (a different `resetKey`) clears the error.
  */
-class MaskedViewBoundary extends Component<{ children: ReactNode }, { errorType: string | null }> {
+class MaskedViewBoundary extends Component<{ children: ReactNode; resetKey: unknown }, { errorType: string | null }> {
   state = { errorType: null as string | null };
 
   static getDerivedStateFromError(error: unknown) {
-    return { errorType: error instanceof Error ? error.name : "UnknownError" };
+    return { errorType: errorTypeOf(error) };
+  }
+
+  componentDidCatch(error: unknown) {
+    logMaskingError(error);
+  }
+
+  componentDidUpdate(prev: { resetKey: unknown }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.errorType !== null) this.setState({ errorType: null });
   }
 
   render() {
@@ -92,7 +101,7 @@ type MaskedViewProps = { transactions: Transaction[]; summary: Summary };
 
 export function MaskedView(props: MaskedViewProps) {
   return (
-    <MaskedViewBoundary>
+    <MaskedViewBoundary resetKey={props.transactions}>
       <MaskedViewContent {...props} />
     </MaskedViewBoundary>
   );

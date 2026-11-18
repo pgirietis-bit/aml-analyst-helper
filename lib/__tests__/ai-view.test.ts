@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { buildAiView, describePath, type AiView } from "../ai-view";
+import { describe, expect, it, vi } from "vitest";
+import { buildAiView, describePath, errorTypeOf, logMaskingError, type AiView } from "../ai-view";
 import { computeFlags } from "../flags";
 import { checkLeaks, maskCase } from "../mask";
 import { maskConfig } from "../mask-config";
@@ -135,5 +135,41 @@ describe("lists that control masking", () => {
       (flagsConfig.countryNames as Record<string, string>).RU = "Petras Petraitis";
     }).toThrow(TypeError);
     expect(isCurrencyCode("ZILVINAS")).toBe(false);
+  });
+});
+
+describe("error type and logging", () => {
+  it("shows only built-in error names, never a custom name or the message", () => {
+    const { transactions, summary } = demo();
+    const custom = new Error("cannot read Ivan Petrov");
+    custom.name = "Jonas Jonaitis LT121000011101001000";
+    const view = buildAiView(transactions, summary, {
+      computeFlags,
+      checkLeaks,
+      maskCase: () => {
+        throw custom;
+      },
+    });
+    expect(view).toEqual({ status: "error", errorType: "UnknownError" });
+    expect(errorTypeOf(new TypeError("x"))).toBe("TypeError");
+    expect(errorTypeOf("a string")).toBe("UnknownError");
+  });
+
+  it("logs only the error type and stack frames, and only in development", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = new TypeError("cannot read Ivan Petrov at LT121000011101001000");
+    try {
+      logMaskingError(error);
+      expect(spy).not.toHaveBeenCalled();
+      vi.stubEnv("NODE_ENV", "development");
+      logMaskingError(error);
+      expect(spy).toHaveBeenCalledTimes(1);
+      const logged = String(spy.mock.calls[0][0]);
+      expect(logged).toMatch(/^Masking failed: TypeError\n\s+at /);
+      expect(logged).not.toMatch(/Ivan|Petrov|LT12/);
+    } finally {
+      vi.unstubAllEnvs();
+      spy.mockRestore();
+    }
   });
 });

@@ -26,6 +26,24 @@ export type AiViewSteps = {
 
 const STEPS: AiViewSteps = { maskCase, checkLeaks, computeFlags };
 
+/** Error names shown to the user; any other name (it could be set to data) shows as "UnknownError". */
+const BUILT_IN_ERRORS = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError"]);
+
+/** The error type to show: a built-in error name, never the message. */
+export function errorTypeOf(error: unknown): string {
+  return error instanceof Error && BUILT_IN_ERRORS.has(error.name) ? error.name : "UnknownError";
+}
+
+/**
+ * In development only: logs the error type and the stack frames ("at ..." lines) to the browser
+ * console. Never the message or the first stack line, which repeats it (it could contain data).
+ */
+export function logMaskingError(error: unknown): void {
+  if (process.env.NODE_ENV !== "development") return;
+  const frames = error instanceof Error && error.stack ? error.stack.split("\n").filter((line) => /^\s+at /.test(line)) : [];
+  console.error(`Masking failed: ${errorTypeOf(error)}\n${frames.join("\n")}`);
+}
+
 /** Readable names of payload fields. */
 const FIELD_LABELS: Record<string, string> = {
   paymentDesc: "description",
@@ -94,6 +112,7 @@ export function buildAiView(transactions: Transaction[], summary: Summary, steps
     }
     return { status: "clean", masked: deepFreeze(masked) };
   } catch (error) {
-    return { status: "error", errorType: error instanceof Error ? error.name : "UnknownError" };
+    logMaskingError(error);
+    return { status: "error", errorType: errorTypeOf(error) };
   }
 }

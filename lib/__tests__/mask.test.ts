@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { computeFlags } from "../flags";
 import Papa from "papaparse";
-import { checkLeaks, findLeakTypes, findLeaks, isAllowedWord, maskCase, REDACTED, unmask } from "../mask";
+import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, isAllowedWord, maskCase, REDACTED, unmask } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
 import type { Flag, Summary, Transaction } from "../types";
@@ -177,7 +177,7 @@ describe("messy fixture", () => {
 
   it("keeps dates, amounts, units and AML keywords in descriptions", () => {
     const descs = masked.transactions.map((t) => t.paymentDesc).join(" | ");
-    for (const kept of ["2026-09-02", "4 500,00", "Testosterone", "250mg", "x100", "Cash", "Loan return"]) {
+    for (const kept of ["2026-09-02", "Testosterone", "250mg", "x100", "Cash", "Loan return"]) {
       expect(descs).toContain(kept);
     }
   });
@@ -332,11 +332,11 @@ describe("payment_desc (allow-list)", () => {
     ]);
   });
 
-  it("masks an ATM ID as a whole value, with or without a space", () => {
+  it("masks an ATM ID as a whole value", () => {
     const { out, masked } = maskDescs(["Cash ATM 3703838", "atm3703838", "terminal 3703838"], ["ATM3703838"]);
     const atm = nameTokenAt(masked, 0);
     // The bare digits are not the ATM ID; as a long number they are redacted anyway.
-    expect(out).toEqual([`Cash ${atm}`, atm, `terminal ${REDACTED}`]);
+    expect(out).toEqual([`Cash ATM ${REDACTED}`, atm, `terminal ${REDACTED}`]);
   });
 
   it("does not mask a short ATM ID's digits elsewhere", () => {
@@ -393,7 +393,7 @@ describe("payment_desc (allow-list)", () => {
   });
 
   it("keeps dates written with a month name, although month names alone that are names are redacted", () => {
-    const dates = ["15 Jan 2026", "15-Jan-2026", "3rd March, 2026", "Jan 15, 2026", "January 2026", "1 May 2026", "15 jan. 2026"];
+    const dates = ["15 Jan 2026", "15 January 2026", "Jan 15, 2026", "Jan 15 2026", "January 2026", "1 May 2026"];
     const { out } = maskDescs(dates.map((d) => `Rent for ${d}`));
     expect(out).toEqual(dates.map((d) => `Rent for ${d}`));
     expect(maskDescs(["Gift from Jan", "Gift from May and James"]).out).toEqual([
@@ -408,9 +408,9 @@ describe("payment_desc (allow-list)", () => {
     expect(maskDescs(["flowers for Waters"]).out[0]).toBe(`flowers for ${REDACTED}`);
   });
 
-  it("keeps dates and amounts in the formats we parse", () => {
-    const text =
-      "Paid 4,500.00 EUR on 2026-08-02, then 4500.00, 1 234,56, 1234567.90, 4 500, 02.08.2026 and 2026-08-02 08:30, Invoice 2026-08-02, Invoice 4,500.00 EUR";
+  it("keeps strict dates and numbers of at most 4 digits", () => {
+    // Separate numbers are kept apart by words; numbers joined only by separators count as one.
+    const text = "Paid 45.20 EUR on 2026-08-02, then 4500 or 1.5 or 4 500 on 02.08.2026 or 02/08/2026 and 2026-08-02 08:30, Invoice 500 EUR";
     const t = tx({ paymentDesc: text, amount: 4500, counterpartyName: "Ana Kask" });
     const { masked } = maskTransactions([t]);
     expect(masked.transactions[0].paymentDesc).toBe(text);
@@ -451,8 +451,8 @@ describe("phones", () => {
     expect(out[0]).toBe("PHONE_1 and PHONE_1 and PHONE_2");
   });
 
-  it("leaves amounts and dates untouched", () => {
-    const text = "Paid 4 500,00 and 8 500,00 and 1 234 567,89 on 2026-08-02 and 2026-08-02 08:30, 02.08.2026 08:30, 80 000";
+  it("leaves short amounts and dates untouched", () => {
+    const text = "Paid 4 500 and 8 500 on 2026-08-02 and 2026-08-02 08:30, 02.08.2026 08:30";
     expect(maskDescs([text]).out[0]).toBe(text);
   });
 });
@@ -535,12 +535,16 @@ describe("digit runs split by separators", () => {
   it.each([
     "389,010,112,34", "861,234,567", "612 345-67", "961 234\t567", "389–010–112", "389_010_112",
     "389:010:112", "389;010;112", "389*010*112", "389|010|112", "389/010/112", "389 010, 112 34",
-  ])("redacts %s as one number", (number) => {
+    "390'010'100'01", "390\u2010010\u2010100\u201001", "390\u2011010\u2011100\u201101", "390—010—100—01",
+    "390−010−100−01", "390·010·100·01", "390+010+100+01", "390\\010\\100\\01", "390~010~100~01",
+    "390\u2800010\u2800100\u280001", "390    010    100    01", "390\n\n\n\n010", "390 -- 010 -- 100 -- 01",
+    "A39 001 010",
+  ])("redacts %j as one number", (number) => {
     expect(maskDescs([`code ${number} end`]).out[0]).toBe(`code ${REDACTED} end`);
   });
 
-  it("keeps short groups, times and amounts", () => {
-    const text = "items 12-15 and 2 or 3, paid 45.20, 30.10 at 08:30";
+  it("keeps short groups and times", () => {
+    const text = "items 12-15 and 2 or 3, paid 45.20 at 08:30";
     expect(maskDescs([text]).out[0]).toBe(text);
   });
 
@@ -554,7 +558,8 @@ describe("digit runs split by separators", () => {
     const { tokenMap } = maskTransactions([tx({ counterpartyIban: "61234567" })]);
     expect(checkLeaks({ d: "call 61,234,567" }, tokenMap)).toMatchObject({ values: ["61234567"], kinds: ["ACCOUNT"] });
     expect(checkLeaks({ d: "code 389,010,112,34" }, {})).toMatchObject({ values: ["38901011234"], kinds: ["NUMBER"] });
-    expect(checkLeaks({ d: "on 2026-08-02 08:30, 02.08.2026 10:15, paid 1 234 567,89 and 4,500.00" }, {})).toEqual({
+    expect(checkLeaks({ d: "code 390'010—100\u201101" }, {})).toMatchObject({ kinds: ["NUMBER"] });
+    expect(checkLeaks({ d: "on 2026-08-02 08:30, 02.08.2026 10:15, paid 45.20 and 1 234" }, {})).toEqual({
       values: [],
       kinds: [],
       locations: [],
@@ -597,27 +602,26 @@ describe('"(unknown, row N)"', () => {
   });
 });
 
-describe("amounts", () => {
-  it.each(["Loan 5000 EUR", "EUR 12000", "paid €5000", "paid 5000€", "0.00012345 BTC", "USDT 1500", "1 234 567,89 EUR", "1500 usdt", "$ 250.50"])(
-    "keeps an amount next to a currency: %s",
+describe("numbers in descriptions", () => {
+  it.each(["Loan 5000 EUR", "paid €500", "45.20 EUR", "dose 2.5 mg", "x100", "250mg", "items 12-15", "since 2026"])(
+    "keeps a number with at most 4 digits: %s",
     (text) => {
       expect(maskDescs([text]).out[0]).toBe(text);
     },
   );
 
-  it("redacts amounts with more than 7 digits before the decimal point", () => {
-    expect(maskDescs(["Loan 50000000 EUR", "paid 12345678.90", "paid 12 345 678,90"]).out).toEqual([
-      `Loan ${REDACTED} EUR`,
-      `paid ${REDACTED}`,
-      `paid ${REDACTED}`,
-    ]);
+  it("redacts a number with 5 or more digits, even next to a currency or a unit, and never makes it a phone", () => {
+    expect(
+      maskDescs(["EUR 12000", "0.00012345 BTC", "1 234 567,89 EUR", "paid 4,500.00", "dose 12345 mg", "call 8.612.34567"]).out,
+    ).toEqual([`EUR ${REDACTED}`, `${REDACTED} BTC`, `${REDACTED} EUR`, `paid ${REDACTED}`, `dose ${REDACTED} mg`, `call ${REDACTED}`]);
   });
 
-  it("redacts a decimal with more than 2 decimals unless a currency or unit follows, and never makes it a phone", () => {
-    expect(maskDescs(["rate 0.00012345", "call 8.612.34567", "dose 2.5 mg"]).out).toEqual([
-      `rate ${REDACTED}`,
-      `call ${REDACTED}`,
-      "dose 2.5 mg",
+  it("does not let a currency or unit pull more digits into a kept number", () => {
+    expect(maskDescs(["EUR 39 001 010 100", "39 001 EUR 010 100", "x12 345 678", "2 pcs 390 010"]).out).toEqual([
+      `EUR ${REDACTED}`,
+      `${REDACTED} EUR ${REDACTED}`,
+      REDACTED,
+      `2 pcs ${REDACTED}`,
     ]);
   });
 });
@@ -629,11 +633,19 @@ describe("reference numbers", () => {
     ["contract 12 34 56", /^contract REF_\d+$/],
     ["Order #48", /^Order #REF_\d+$/],
     ["paid #7", /^paid #REF_\d+$/],
+    ["paid #4,500.00", /^paid #REF_\d+$/],
     ["ref 7", /^ref REF_\d+$/],
     ["Invoice no. 5", /^Invoice no\. REF_\d+$/],
     ["Nr. 2026118", /^Nr\. REF_\d+$/],
     ["Invoice 2026", /^Invoice REF_\d+$/],
     ["Invoice 4,500.00", /^Invoice REF_\d+$/],
+    ["INV-20250312-01", /^INV-REF_\d+$/],
+    ["Order 03/2026", /^Order REF_\d+$/],
+    ["Contract no. 2023-11", /^Contract no\. REF_\d+$/],
+    ["Invoice 2026-08-02", /^Invoice REF_\d+$/],
+    ["Ref 2025.03.12", /^Ref REF_\d+$/],
+    ["Order 1234567 USD", /^Order REF_\d+ USD$/],
+    ["Order 12345 pcs", /^Order REF_\d+ pcs$/],
     ["Sąskaita 118", /^Sąskaita REF_\d+$/],
     ["pagal užsakymą 12", /^pagal užsakymą REF_\d+$/],
     ["sutartis 7", /^sutartis REF_\d+$/],
@@ -641,43 +653,58 @@ describe("reference numbers", () => {
     expect(maskDescs([text]).out[0]).toMatch(expected);
   });
 
-  it("keeps a number with a unit or a currency, a date, and a number that does not follow the keyword", () => {
-    const texts = ["Order 2 pcs", "Invoice 500 EUR", "Invoice 2026-08-02", "Invoice for 2026", "Order 1.5 kg"];
+  it("keeps a short amount with a currency or a short quantity with a unit, and a number that does not follow the keyword", () => {
+    const texts = ["Order 2 pcs", "Order 1.5 kg", "Invoice 500 EUR", "Invoice €500", "Sutartis Nr. 4821 EUR", "Invoice for 2026"];
     expect(maskDescs(texts).out).toEqual(texts);
   });
 });
 
 describe("dates and years", () => {
-  it.each(["Rent for 2026", "Rent 03/2026", "rent 08.2026", "salary 2026-08", "paid 01/15/2026", "on 2026.08.02", "on 20260802", "on 14 May 2024", "since May 1990", "since 1990"])(
-    "keeps %s",
-    (text) => {
-      expect(maskDescs([text]).out[0]).toBe(text);
-    },
-  );
+  it.each([
+    "Rent for 2026", "Rent 03/2026", "rent 08.2026", "salary 2026-08", "on 2026-08-02", "on 2026-08-02 08:30",
+    "on 02.08.2026", "on 02/08/2026", "on 15 Jan 2026", "on 15 January 2026", "since January 2026", "on Jan 15, 2026",
+    "since 1990",
+  ])("keeps %s", (text) => {
+    expect(maskDescs([text]).out[0]).toBe(text);
+  });
 
-  it.each(["born 14.05.2024", "DOB: 2024-05-14", "date of birth 14 May 2024", "gim. 2024-05-14", "gimusi 2024.05.14", "Gimęs 14.05.2024"])(
-    "redacts a full date of birth: %s",
+  it("redacts other date formats as long numbers", () => {
+    expect(maskDescs(["paid 01/15/2026", "on 2026.08.02", "on 20260802"]).out).toEqual([
+      `paid ${REDACTED}`,
+      `on ${REDACTED}`,
+      `on ${REDACTED}`,
+    ]);
+  });
+
+  it.each(["born 14.05.2024", "DOB: 2024-05-14", "date of birth 14 May 2024", "gim. 2024-05-14", "gimusi 14/05/2024", "Gimęs 14.05.2024", "born in 2024", "born 05/2024", "dob May 2024"])(
+    "redacts every number within 5 words after a birth keyword: %s",
     (text) => {
       const out = maskDescs([text]).out[0];
       expect(out).toMatch(/\[REDACTED\]$/);
-      expect(out).not.toMatch(/2024/);
+      expect(out).not.toMatch(/\d/);
     },
   );
 
+  it("counts the birth window in words", () => {
+    // born | on(1) the(2) 14(3) of(4) the(5) | year(6) 2020(7) is outside the window and kept.
+    expect(maskDescs(["born on the 14 of the year 2020"]).out[0]).toBe(`${REDACTED} on the ${REDACTED} of the year 2020`);
+  });
+
   it("redacts a full date more than 5 years before the earliest transaction", () => {
     // Transactions are dated 2026-08-02, so the limit is 2021-08-02.
-    expect(maskDescs(["paid 14.05.1990", "paid 1990-05-14", "paid 14.05.2023", "paid 2021-08-02", "paid 2021-08-01"]).out).toEqual([
+    expect(maskDescs(["paid 14.05.1990", "paid 1990-05-14", "paid 14.05.2023", "paid 2021-08-02", "paid 2021-08-01", "paid 14 May 1990"]).out).toEqual([
       `paid ${REDACTED}`,
       `paid ${REDACTED}`,
       "paid 14.05.2023",
       "paid 2021-08-02",
+      `paid ${REDACTED}`,
       `paid ${REDACTED}`,
     ]);
   });
 });
 
 describe("units", () => {
-  it.each(["Anavar 10mg x100", "dose 2.5 mg", "dose 0.5 ml", "dose 1500 mg", "dose 250 μg", "dose 20ug", "x 100", "100x", "2 tabs", "5 caps", "3 amps", "10 cc", "dose 1234kg", "Growth hormone 36iu"])(
+  it.each(["Anavar 10mg x100", "dose 2.5 mg", "dose 0.5 ml", "dose 1500 mg", "dose 250 μg", "dose 20ug", "100x", "2 tabs", "5 caps", "3 amps", "10 cc", "dose 1234kg", "Growth hormone 36iu"])(
     "keeps %s",
     (text) => {
       expect(maskDescs([text]).out[0]).toBe(text);
@@ -688,31 +715,56 @@ describe("units", () => {
     expect(maskDescs(["dose 250 µg"]).out[0]).toBe("dose 250 μg");
   });
 
-  it("redacts numbers that are too long for their unit", () => {
-    expect(maskDescs(["code 9876x", "code x4321", "dose 12345 mg", "dose 2.5555 ml"]).out).toEqual([
+  it("redacts numbers that are too long for their unit, and a lone x", () => {
+    expect(maskDescs(["code 9876x", "code x4321", "dose 12345mg", "dose 2.5555 ml", "x 100"]).out).toEqual([
       `code ${REDACTED}`,
       `code ${REDACTED}`,
-      `dose ${REDACTED} ${REDACTED}`,
-      `dose ${REDACTED} ${REDACTED}`,
+      `dose ${REDACTED}`,
+      `dose ${REDACTED} ml`,
+      `${REDACTED} 100`,
     ]);
   });
 });
 
-describe("counterparty names made only of ordinary words", () => {
-  it("are masked in the counterparty fields but kept in other text, and do not fail the leak check", () => {
-    const { masked, tokenMap, ordinaryNames } = maskTransactions([
+describe("counterparty names", () => {
+  it("made only of generic payment terms are masked in their fields but kept in other text", () => {
+    const transactions = [
       tx({ counterpartyName: "Cash", paymentDesc: "Cash deposit at branch" }),
       tx({ counterpartyName: "Transfer", paymentType: "transfer", counterpartyCountry: "RU" }),
       tx({ counterpartyName: "ATM withdrawal", isAtm: true, counterpartyCountry: "RU" }),
+      tx({ counterpartyName: "Top up", paymentDesc: "top up" }),
       tx({ counterpartyName: "Ivan Petrov", paymentDesc: "Cash from Ivan" }),
-    ]);
-    expect(ordinaryNames).toEqual(["Cash", "Transfer", "ATM withdrawal"]);
-    expect(masked.transactions.map((t) => t.counterpartyName)).toEqual(["PARTY_1", "PARTY_2", "PARTY_3", "PERSON_1"]);
+    ];
+    const { masked, tokenMap } = maskTransactions(transactions);
+    expect(genericCounterpartyNames(transactions)).toEqual(["Cash", "Transfer", "ATM withdrawal", "Top up"]);
+    expect(masked.transactions.map((t) => t.counterpartyName)).toEqual(["PARTY_1", "PARTY_2", "PARTY_3", "PARTY_4", "PERSON_1"]);
     expect(masked.transactions[0].paymentDesc).toBe("Cash deposit at branch");
     expect(masked.transactions[1].paymentType).toBe("transfer");
-    expect(masked.transactions[3].paymentDesc).toBe("Cash from PERSON_1");
+    expect(masked.transactions[3].paymentDesc).toBe("top up");
+    expect(masked.transactions[4].paymentDesc).toBe("Cash from PERSON_1");
     expect(masked.flags.some((f) => f.reason.startsWith("ATM withdrawal"))).toBe(true);
-    expect(checkLeaks(masked, tokenMap)).toMatchObject({ values: [], kinds: [], locations: [] });
+    expect(checkLeaks(masked, tokenMap)).toEqual({ values: [], kinds: [], locations: [] });
+  });
+
+  it.each([
+    ["Sunday Gold", "Loan return to Sunday Gold"],
+    ["Solar Energy UAB", "Invoice payment to Solar Energy UAB for panels"],
+    ["Royal Bear", "Gift for royal bear"],
+    ["Israel Cash", "Rent Israel Cash"],
+  ])("made of other ordinary words (%s) are masked as a full phrase everywhere", (name, desc) => {
+    const { masked, tokenMap } = maskTransactions([tx({ counterpartyName: name, paymentDesc: desc })]);
+    const [t] = masked.transactions;
+    expect(t.paymentDesc).toContain(t.counterpartyName);
+    expect(hasWord(t.paymentDesc, name)).toBe(false);
+    expect(checkLeaks(masked, tokenMap)).toEqual({ values: [], kinds: [], locations: [] });
+    // And the leak check looks for them as a phrase.
+    expect(checkLeaks({ d: desc }, tokenMap).values).toEqual([name]);
+  });
+
+  it("made of ordinary words are matched as whole words by the leak check", () => {
+    const { tokenMap } = maskTransactions([tx({ counterpartyName: "Market" })]);
+    expect(checkLeaks({ d: "supermarket deals" }, tokenMap).values).toEqual([]);
+    expect(checkLeaks({ d: "paid the market" }, tokenMap).values).toEqual(["Market"]);
   });
 });
 
@@ -805,12 +857,11 @@ describe("leak check details", () => {
     ]);
   });
 
-  it("does not count amounts next to a currency or quantities with a unit as long numbers", () => {
-    expect(checkLeaks({ d: "0.00012345 BTC, 1 234 567,89 EUR, dose 2.5 mg x100" }, {})).toEqual({
-      values: [],
-      kinds: [],
-      locations: [],
-    });
+  it("counts digits next to a currency or unit, so nothing hides inside a kept form", () => {
+    expect(checkLeaks({ d: "paid 45.20 EUR, dose 2.5 mg x100" }, {})).toEqual({ values: [], kinds: [], locations: [] });
+    for (const d of ["0.00012345 BTC", "EUR 3900101.0001", "390 g 0101000.1 EUR", "2 pcs 390 010"]) {
+      expect(checkLeaks({ d }, {}).kinds, d).toEqual(["NUMBER"]);
+    }
   });
 });
 
@@ -896,42 +947,46 @@ describe("findLeaks / checkLeaks", () => {
   it("ignores numeric values under 5 digits, which collide with row numbers and amounts", () => {
     const { tokenMap } = base();
     expect(Object.values(tokenMap)).toContain("2231");
-    expect(findLeaks("row 2231, EUR 2,231.00", tokenMap)).toEqual([]);
+    expect(findLeaks("row 2231 and 2 231", tokenMap)).toEqual([]);
   });
 
   it("finds a reference number with or without its keyword, as a whole number", () => {
     const { tokenMap } = base();
     expect(findLeaks("Invoice 22315", tokenMap)).toEqual(["22315"]);
     expect(findLeaks("paid 22315 yesterday", tokenMap)).toEqual(["22315"]);
-    expect(findLeaks("OUT 100.00 EUR (row 22315)", tokenMap)).toEqual(["22315"]);
-    expect(findLeaks("EUR 122315", tokenMap)).toEqual([]);
+    // A different, longer number is not that reference, but still a long number.
+    expect(checkLeaks("EUR 122315", tokenMap)).toMatchObject({ values: ["122315"], kinds: ["NUMBER"] });
   });
 
-  it("ignores only the row references that flag reasons contain", () => {
+  it("ignores only the row references and our own amounts that flag reasons contain", () => {
     const { tokenMap } = base();
     const flag = (reason: string) => ({ id: "F2", severity: "red", reason, rowNumbers: [22314, 22315], counterpartyKey: null });
-    const reason = "OUT 100.00 EUR (row 22315) is 100% of IN 100.00 EUR received in the previous 3 days (rows 22314, 22315 and 2 more).";
+    const reason =
+      "OUT 12,000,000.00 EUR (row 22315) is 100% of IN 12,000,000.00 EUR received in the previous 3 days (rows 22314, 22315 and 2 more).";
     expect(findLeaks({ flags: [flag(reason)] }, tokenMap)).toEqual([]);
     // The same number elsewhere in a reason, or in any other field, is still a leak.
     expect(findLeaks({ flags: [flag("Invoice 22315 (row 2)")] }, tokenMap)).toEqual(["22315"]);
-    // Outside a reason, "22314, 22315" is also one long number (digits split by separators).
-    expect(checkLeaks({ paymentDesc: reason }, tokenMap)).toMatchObject({ values: ["22315", "2231422315"], kinds: ["REF", "NUMBER"] });
+    const elsewhere = checkLeaks({ paymentDesc: reason }, tokenMap);
+    expect(elsewhere.values).toContain("22315");
+    expect(elsewhere.kinds).toEqual(["REF", "NUMBER"]);
   });
 
-  it("reports any plain number with 8 or more digits as a NUMBER leak, also without a token", () => {
+  it("reports any number with 5 or more digits as a NUMBER leak, also without a token", () => {
     expect(checkLeaks({ paymentDesc: "code 39001010001" }, {})).toMatchObject({ values: ["39001010001"], kinds: ["NUMBER"] });
-    expect(checkLeaks({ key: "12345678" }, {}).kinds).toEqual(["NUMBER"]);
+    expect(checkLeaks({ key: "12345" }, {}).kinds).toEqual(["NUMBER"]);
     // A long "row" number in a flag reason is not a row reference (row numbers have at most 6 digits).
     const flag = { id: "F2", severity: "red", reason: "see row 39001010001", rowNumbers: [2], counterpartyKey: null };
     expect(checkLeaks({ flags: [flag] }, {}).values).toEqual(["39001010001"]);
-    // Not leaks: shorter numbers, amounts (at most 7 digits before the decimal point), and dates.
-    expect(checkLeaks({ d: "1234567, 1234567.90, 1,234,567.00, 1 234 567,89, 2026-08-02, 20260802" }, {})).toEqual({
+    // Not leaks: numbers of at most 4 digits and strict dates (its own pattern, not the masker's).
+    const clean = "a 1234 b 45.20 c 2026-08-02 08:30 d 02.08.2026 e 02/08/2026 f 03/2026 g 2026-08 h 15 Jan 2026 i Jan 15, 2026 j January 2026";
+    expect(checkLeaks({ d: clean }, {})).toEqual({
       values: [],
       kinds: [],
       locations: [],
     });
-    // An "amount" with 8 or more digits before the decimal point is a long number.
-    expect(checkLeaks({ d: "12345678.90" }, {}).kinds).toEqual(["NUMBER"]);
+    for (const d of ["12345678.90", "20260802", "2026.08.02", "0.00012345 BTC", "EUR 39 001 010 100", "A39 001 010", "+370 612 34567", "4111 1111 1111 1111"]) {
+      expect(checkLeaks({ d }, {}).kinds, d).toEqual(["NUMBER"]);
+    }
   });
 
   it("reports a long number that has a token once, under its token type", () => {

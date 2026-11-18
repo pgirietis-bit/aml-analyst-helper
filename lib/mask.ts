@@ -239,29 +239,42 @@ function personParts(name: string, config: MaskConfig): string[] {
 const MONTH_INDEX = new Map(MONTHS.map((m) => [m, ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m.slice(0, 3)) + 1]));
 
 /**
- * The day a date string stands for, or null when it is not a full date (day, month and year):
- * "14.05.1990", "1990-05-14", "05/14/1990", "19900514", "14 May 1990" are full; "May 1990",
- * "05/1990" and "1990" are not. Day-first is assumed unless the second number is above 12.
+ * The day a kept date stands for, or null when it is not a full date (day, month and year):
+ * "1990-05-14", "14.05.1990", "14/05/1990", "14 May 1990", "May 14, 1990" are full; "May 1990",
+ * "05/1990", "1990-05" and "1990" are not. Numeric dates are day-first.
  */
 function parseFullDate(text: string): Date | null {
   const t = text.trim();
   const make = (y: number, m: number, d: number) =>
     m >= 1 && m <= 12 && d >= 1 && d <= 31 ? new Date(Date.UTC(y, m - 1, d)) : null;
-  let m = /^(\d{4})[-/.](\d{2})[-/.](\d{2})/.exec(t) ?? /^(\d{4})(\d{2})(\d{2})$/.exec(t);
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
   if (m) return make(+m[1], +m[2], +m[3]);
-  m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(t);
-  if (m) return +m[2] > 12 ? make(+m[3], +m[1], +m[2]) : make(+m[3], +m[2], +m[1]);
-  const year = /(?:19|20)\d{2}/.exec(t);
-  const month = (t.toLowerCase().match(/[a-z]+/g) ?? []).map((w) => MONTH_INDEX.get(w)).find((i) => i !== undefined);
+  m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(t);
+  if (m) return make(+m[3], +m[2], +m[1]);
+  const year = /\d{4}/.exec(t);
+  const month = (t.toLowerCase().match(/\p{L}+/gu) ?? []).map((w) => MONTH_INDEX.get(w)).find((i) => i !== undefined);
   const day = year ? /(?<!\d)(\d{1,2})(?!\d)/.exec(t.replace(year[0], " ")) : null;
   return year && month && day ? make(+year[0], month, +day[1]) : null;
 }
 
-/** Where a reference keyword was just seen, so the next number is a reference (REF_n). */
-type RefState = { ref: boolean };
+/** What the previous words set up for the next ones. */
+type TextState = {
+  /** A reference keyword or "#" came right before: the next number is a reference (REF_n). */
+  ref: boolean;
+  /** Words left in the window after a birth keyword: every number in it is [REDACTED]. */
+  birth: number;
+};
 
 /** Text pieces that are a known name, matched on folded words (not as one regex). */
 type NameNode = { next: Map<string, NameNode>; token?: string; full?: boolean };
+
+const GENERIC_NAME_WORDS = new Set(maskConfig.genericNameWords);
+
+/** True for a counterparty name made only of generic payment terms ("Cash", "ATM withdrawal"). */
+const isGenericName = (name: string) => {
+  const words = foldWords(name);
+  return words.length > 0 && words.every((w) => GENERIC_NAME_WORDS.has(w));
+};
 
 // ---------- masker ----------
 
@@ -271,19 +284,19 @@ class Masker {
   readonly tokenMap: TokenMap = {};
   /** foldKey(full name) -> token. */
   private nameKeys = new Map<string, string>();
-  /** compactAll(IBAN / account / ATM ID, or its digits) -> token. */
+  /** compactAll(IBAN / account / ATM ID) -> token. */
   private ids = new Map<string, string>();
   /** Word trie of known names, name parts and company cores. */
   private names: NameNode = { next: new Map() };
   private textCache = new Map<string, string>();
   private detect: RegExp;
+  private unitWordRe: RegExp;
   private unitRe: RegExp;
+  private currencyRe: RegExp;
   private refKeywords: Set<string>;
   private birthKeywords: Set<string>;
   /** Full dates before this day are [REDACTED] (likely a date of birth); null when unknown. */
   private oldDateLimit: Date | null = null;
-  /** Counterparty names made only of allowed words ("Cash", "ATM withdrawal"). */
-  readonly ordinaryNames: string[] = [];
 
   /** `earliestDate` is the earliest transaction date in the file, for the old-date rule. */
   constructor(private config: MaskConfig = maskConfig, earliestDate: Date | null = null) {
@@ -300,15 +313,14 @@ class Masker {
         `(?<date>${p.date})`,
         `(?<iban>${p.iban})`,
         `(?<card>${p.card})`,
-        `(?<currency>${p.currencyAmount})`,
-        `(?<quantity>${p.quantity})`,
-        `(?<amount>${p.amount})`,
         `(?<phone>${p.phone})`,
-        `(?<digits>${p.digitRun})`,
+        `(?<number>${p.number})`,
       ].join("|"),
       "gu",
     );
+    this.unitWordRe = new RegExp(config.unitWordPattern, "iu");
     this.unitRe = new RegExp(config.unitPattern, "iu");
+    this.currencyRe = new RegExp(config.currencyPattern, "u");
     this.refKeywords = new Set(config.refKeywords.flatMap(foldWords));
     this.birthKeywords = new Set(config.birthKeywords.flatMap(foldWords));
     if (earliestDate) {
@@ -361,25 +373,20 @@ class Masker {
     if (asId) return asId;
 
     const { config } = this;
-    // A name made only of allowed words ("Cash", "Transfer", "Big Corp LLC") is masked in the
-    // counterparty fields, but not searched for in other text, where the same words are ordinary
-    // evidence. Such a name is never a PERSON.
-    const words = key.split(" ");
-    const ordinary = words.every((w) => !isIdentifyingWord(w));
+    // A name made only of generic payment terms ("Cash", "ATM withdrawal") is masked in the
+    // counterparty fields but not searched for in other text, where the same words are evidence.
+    // Every other name, even one made of ordinary words ("Sunday Gold"), is masked everywhere.
+    const generic = isGenericName(name);
     const classified = classifyName(name, config);
-    const kind = ordinary && classified === "PERSON" ? "PARTY" : classified;
+    const kind = generic && classified === "PERSON" ? "PARTY" : classified;
     const token = this.token(kind, name, key);
     this.nameKeys.set(key, token);
-    if (ordinary) {
-      this.ordinaryNames.push(name.trim());
-      return token;
-    }
-    this.addName(words, token, true);
+    if (generic) return token;
+    this.addName(key.split(" "), token, true);
 
     if (kind === "ATM") {
-      // Whole values only: "ATM3703838" or "ATM 3703838", never the bare digits ("Order 12 pcs").
+      // Whole values only: "ATM3703838" (or "ATM 3703838"), never the bare digits ("Order 12 pcs").
       this.ids.set(compactAll(name), token);
-      this.addName(["atm", digitsOnly(name)], token, true);
     } else if (kind === "PERSON") {
       for (const part of personParts(name, config)) this.addName(foldWords(part), token, false);
     } else if (kind === "COMPANY") {
@@ -403,12 +410,13 @@ class Masker {
   }
 
   /**
-   * Masks free text (fail closed). Detected first: emails, IBANs, card and phone numbers (typed
-   * tokens), dates, amounts next to a currency and quantities with a unit (kept), other amounts
-   * (kept, at most 7 digits before the decimal point) and runs of digit groups (one number). The
-   * rest is split into words, and each word is kept only if it is a known name (-> its token), a
-   * short number or a year, a product unit, or an allowed word. A number right after a reference
-   * keyword or "#" becomes REF_n. Every other word becomes [REDACTED]. Punctuation is kept.
+   * Masks free text (fail closed).
+   * 1. Known names (and their words / company cores) become their token, wherever they appear.
+   * 2. Emails, IBANs, card and phone numbers become typed tokens; strict dates are kept.
+   * 3. Every other number (digit groups joined across anything that is not a letter or digit) is
+   *    kept only with at most `maxKeptDigits` digits, else [REDACTED]. A number after a reference
+   *    keyword or "#" is REF_n; a number after a birth keyword is [REDACTED].
+   * 4. Remaining words are kept only if they are allowed words; everything else is [REDACTED].
    */
   maskText(text: string): string {
     if (isEmpty(text)) return text;
@@ -416,61 +424,27 @@ class Masker {
     if (cached !== undefined) return cached;
 
     const clean = cleanText(text);
-    const state: RefState = { ref: false };
+    const state: TextState = { ref: false, birth: 0 };
     let out = "";
     let last = 0;
-    for (const m of clean.matchAll(this.detect)) {
-      const before = clean.slice(last, m.index);
-      out += this.maskWords(before, state);
-      if (/#\s*$/.test(before)) state.ref = true;
-      out += this.maskDetected(m, state, clean.slice(Math.max(0, m.index! - 40), m.index));
-      last = m.index! + m[0].length;
+    for (const hit of this.findNames(clean)) {
+      out += this.maskRest(clean.slice(last, hit.start), state);
+      out += hit.token;
+      this.nextWord(state);
+      last = hit.end;
     }
-    out += this.maskWords(clean.slice(last), state);
+    out += this.maskRest(clean.slice(last), state);
     this.textCache.set(text, out);
     return out;
   }
 
-  /** True for a full date of birth, or a full date long before the transactions in the file. */
-  private isBirthOrOldDate(date: string, textBefore: string): boolean {
-    const day = parseFullDate(date);
-    if (!day) return false;
-    if (foldWords(textBefore).slice(-3).some((w) => this.birthKeywords.has(w))) return true;
-    return this.oldDateLimit !== null && day < this.oldDateLimit;
-  }
-
-  private maskDetected(m: RegExpMatchArray, state: RefState, textBefore: string): string {
-    const g = m.groups!;
-    const s = m[0];
-    const afterRefKeyword = state.ref;
-    state.ref = false;
-    if (g.fake !== undefined) return REDACTED;
-    if (g.email !== undefined) return this.token("EMAIL", s, fold(s));
-    const known = this.ids.get(compactAll(s)) ?? this.ids.get(digitsOnly(s));
-    if (known) return known;
-    if (g.date !== undefined) return this.isBirthOrOldDate(s, textBefore) ? REDACTED : s;
-    // Next to a currency it is an amount, with a unit a quantity, even after a reference keyword.
-    if (g.currency !== undefined || g.quantity !== undefined) return s;
-    if (g.iban !== undefined) return this.token("IBAN", s, compactAll(s));
-    if (g.card !== undefined) return this.token("CARD", s, digitsOnly(s));
-    if (afterRefKeyword) return this.token("REF", s, digitsOnly(s));
-    if (g.amount !== undefined) return s;
-    if (g.phone !== undefined) return this.token("PHONE", s, digitsOnly(s));
-    // Other digit groups (split by any separator) count as one number: long ones identify
-    // something, short ones are handled word by word.
-    return digitsOnly(s).length >= this.config.minRedactedDigitRun ? REDACTED : this.maskWords(s, state);
-  }
-
-  private maskWords(segment: string, state: RefState): string {
-    if (segment === "") return "";
-    const spans = [...segment.matchAll(WORD_RE)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
-    const folded = spans.map((s) => fold(segment.slice(s.start, s.end)));
-    let out = "";
-    let pos = 0;
+  /** Known names in the text: the longest match at each word, left to right. */
+  private findNames(text: string): { start: number; end: number; token: string }[] {
+    const spans = [...text.matchAll(WORD_RE)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+    const folded = spans.map((s) => fold(text.slice(s.start, s.end)));
+    const hits: { start: number; end: number; token: string }[] = [];
     let i = 0;
     while (i < spans.length) {
-      if (segment.slice(pos, spans[i].start).includes("#")) state.ref = true;
-      // Longest known name starting at this word.
       let node = this.names.next.get(folded[i]);
       let j = i;
       let hitEnd = -1;
@@ -484,33 +458,107 @@ class Masker {
         node = j < spans.length ? node.next.get(folded[j]) : undefined;
       }
       if (hitEnd >= 0) {
-        out += segment.slice(pos, spans[i].start) + hitToken;
-        pos = spans[hitEnd].end;
+        hits.push({ start: spans[i].start, end: spans[hitEnd].end, token: hitToken });
         i = hitEnd + 1;
-        state.ref = false;
-        continue;
-      }
-      const word = segment.slice(spans[i].start, spans[i].end);
-      out += segment.slice(pos, spans[i].start) + this.maskWord(word, folded[i], state);
-      pos = spans[i].end;
-      i++;
+      } else i++;
+    }
+    return hits;
+  }
+
+  /** A word (or number, date, name) was processed: the reference and birth windows move on. */
+  private nextWord(state: TextState): void {
+    state.ref = false;
+    if (state.birth > 0) state.birth--;
+  }
+
+  /** Masks text that contains no known names (see maskText). */
+  private maskRest(segment: string, state: TextState): string {
+    if (segment === "") return "";
+    let out = "";
+    let last = 0;
+    for (const m of segment.matchAll(this.detect)) {
+      const before = segment.slice(last, m.index);
+      out += this.maskWords(before, state);
+      if (/#\s*$/.test(before)) state.ref = true;
+      const end = m.index! + m[0].length;
+      out += this.maskDetected(m, state, segment.slice(Math.max(0, m.index! - 12), m.index), segment.slice(end, end + 12));
+      last = end;
+    }
+    return out + this.maskWords(segment.slice(last), state);
+  }
+
+  /** True for a full date long before the transactions in the file (likely a date of birth). */
+  private isOldDate(date: string): boolean {
+    const day = parseFullDate(date);
+    return day !== null && this.oldDateLimit !== null && day < this.oldDateLimit;
+  }
+
+  /** At most `maxKeptDigits` digits, and any letters only as a unit or "x" ("250mg", "x100"). */
+  private isKeptNumber(s: string): boolean {
+    if (digitsOnly(s).length > this.config.maxKeptDigits) return false;
+    return (s.match(WORD_RE) ?? []).every((w) => /^\d+$/.test(w) || this.unitWordRe.test(fold(w)));
+  }
+
+  /** A currency code or symbol right before or after the number ("500 EUR", "€500"). */
+  private nextToCurrency(before: string, after: string): boolean {
+    const prev = /(\S+)\s?$/.exec(before)?.[1] ?? "";
+    const next = /^\s?(\S+)/.exec(after)?.[1] ?? "";
+    const strip = (s: string) => s.replace(/^[^\p{L}€$£]+|[^\p{L}€$£]+$/gu, "");
+    return this.currencyRe.test(strip(prev)) || this.currencyRe.test(strip(next)) || /[€$£]$/.test(before);
+  }
+
+  /** A unit word right after the number ("2 pcs"). */
+  private followedByUnit(after: string): boolean {
+    const next = /^\s?(\p{L}+)/u.exec(after)?.[1] ?? "";
+    return next !== "" && this.unitRe.test(next);
+  }
+
+  private maskDetected(m: RegExpMatchArray, state: TextState, before: string, after: string): string {
+    const g = m.groups!;
+    const s = m[0];
+    const afterRefKeyword = state.ref;
+    const inBirthWindow = state.birth > 0;
+    this.nextWord(state);
+    if (g.fake !== undefined) return REDACTED;
+    if (g.email !== undefined) return this.token("EMAIL", s, fold(s));
+    const known = this.ids.get(compactAll(s)) ?? this.ids.get(digitsOnly(s));
+    if (known) return known;
+    if (g.iban !== undefined) return this.token("IBAN", s, compactAll(s));
+    if (g.card !== undefined) return this.token("CARD", s, digitsOnly(s));
+    if (inBirthWindow) return REDACTED;
+    if (afterRefKeyword) {
+      // Not a reference: a short amount next to a currency ("Invoice 500 EUR"), or a short
+      // quantity with a unit ("Order 2 pcs").
+      const short = g.number !== undefined && this.isKeptNumber(s);
+      if (short && (this.nextToCurrency(before, after) || this.followedByUnit(after))) return s;
+      return this.token("REF", s, digitsOnly(s) || fold(s));
+    }
+    if (g.date !== undefined) return this.isOldDate(s) ? REDACTED : s;
+    if (g.phone !== undefined) return this.token("PHONE", s, digitsOnly(s));
+    return this.isKeptNumber(s) ? s : REDACTED;
+  }
+
+  private maskWords(segment: string, state: TextState): string {
+    if (segment === "") return "";
+    let out = "";
+    let pos = 0;
+    for (const m of segment.matchAll(WORD_RE)) {
+      const sep = segment.slice(pos, m.index);
+      if (sep.includes("#")) state.ref = true;
+      out += sep + this.maskWord(m[0], fold(m[0]), state);
+      pos = m.index! + m[0].length;
     }
     return out + segment.slice(pos);
   }
 
-  private maskWord(word: string, f: string, state: RefState): string {
-    const afterRefKeyword = state.ref;
-    state.ref = false;
-
+  private maskWord(word: string, f: string, state: TextState): string {
+    this.nextWord(state);
     const known = this.ids.get(f);
     if (known) return known;
-    if (/^\d+$/.test(f)) {
-      if (afterRefKeyword) return this.token("REF", word, f);
-      // Short numbers and years (1900-2099) are kept.
-      if (f.length <= this.config.maxKeptIntegerDigits || /^(?:19|20)\d{2}$/.test(f)) return word;
-      return REDACTED;
+    if (this.birthKeywords.has(f)) {
+      state.birth = this.config.birthWindowWords;
+      return isAllowed(f) ? word : REDACTED;
     }
-    if (afterRefKeyword && /\d/.test(f)) return this.token("REF", word, f);
     if (this.unitRe.test(f)) return word;
     if (isAllowed(f)) {
       if (this.refKeywords.has(f)) state.ref = true;
@@ -563,7 +611,7 @@ export function maskCase(
   transactions: Transaction[],
   summary: Summary,
   flags: Flag[],
-): { masked: MaskedCase; tokenMap: TokenMap; ordinaryNames: string[] } {
+): { masked: MaskedCase; tokenMap: TokenMap } {
   const rows = [...transactions, ...summary.excluded];
   const earliest = rows.reduce<Date | null>((min, t) => (min === null || t.date < min ? t.date : min), null);
   const m = new Masker(maskConfig, earliest);
@@ -633,8 +681,23 @@ export function maskCase(
     flags: flags.map(maskFlag),
   };
 
-  // ordinaryNames are raw values for the UI note only; they are not part of the payload.
-  return { masked, tokenMap: m.tokenMap, ordinaryNames: [...m.ordinaryNames] };
+  return { masked, tokenMap: m.tokenMap };
+}
+
+/**
+ * Counterparty names made only of generic payment terms ("Cash", "ATM withdrawal"): masked in the
+ * counterparty fields but kept where the words appear in other text. Raw values for a UI note
+ * only; kept apart from maskCase so they are never in the same object as the payload.
+ */
+export function genericCounterpartyNames(transactions: Transaction[]): string[] {
+  const names = new Map<string, string>();
+  for (const t of transactions) {
+    if (!isEmpty(t.counterpartyName) && isGenericName(t.counterpartyName)) {
+      const key = foldKey(t.counterpartyName);
+      if (!names.has(key)) names.set(key, t.counterpartyName.trim());
+    }
+  }
+  return [...names.values()];
 }
 
 const TOKEN_RE = new RegExp(`(?<![${WORD_CHAR}])(?:${TOKEN_KINDS.join("|")})_\\d+(?![${WORD_CHAR}])`, "gu");
@@ -722,8 +785,27 @@ const wordForm = (folded: string) => ` ${(folded.match(WORD_RE) ?? []).join(" ")
 /** Folded text with letters and digits only, so "61,234,567" and "61234567" compare equal. */
 const compactForm = (folded: string) => folded.replace(/[^\p{L}\p{N}]/gu, "");
 
-/** Characters that may split one number: space, tab, , . - – _ : ; * | / ( ). */
-const DIGIT_SEPARATOR = maskConfig.digitSeparator;
+/**
+ * Dates the leak check accepts. Written separately from the masker's patterns on purpose, so a
+ * mistake in lib/mask-config.ts cannot hide a leak: YYYY-MM-DD [HH:MM[:SS]], DD.MM.YYYY,
+ * DD/MM/YYYY, MM/YYYY, MM.YYYY, YYYY-MM, "15 jan 2026", "jan 15, 2026", "january 2026" (folded text).
+ */
+const LEAK_CHECK_DATE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ t](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?z?)?` +
+    String.raw`|(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./](?:19|20)\d\d` +
+    String.raw`|(?:0?[1-9]|[12]\d|3[01]) (?:${MONTHS.join("|")}) (?:19|20)\d\d` +
+    String.raw`|(?:${MONTHS.join("|")}) (?:0?[1-9]|[12]\d|3[01]),? (?:19|20)\d\d` +
+    String.raw`|(?:${MONTHS.join("|")}) (?:19|20)\d\d` +
+    String.raw`|(?:19|20)\d\d-(?:0[1-9]|1[0-2])` +
+    String.raw`|(?:0[1-9]|1[0-2])[/.](?:19|20)\d\d)(?![\p{L}\p{N}])`,
+  "gu",
+);
+
+/** Digit groups joined across any characters that are not letters or digits ("390'010 100—01"). */
+const LEAK_CHECK_NUMBER = /\d+(?:[^\p{L}\p{N}]+\d+)*/gu;
+
+/** Amounts that lib/flags.ts writes into flag reasons ("4,300.00 EUR"), not identifiers. */
+const REASON_AMOUNT = /\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
 
 const COMPACT_KINDS = new Set<TokenKind>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ATM"]);
 
@@ -733,7 +815,7 @@ const COMPACT_KINDS = new Set<TokenKind>(["IBAN", "ACCOUNT", "CARD", "PHONE", "A
  */
 const ROW_REFERENCE = /\brows? \d{1,6}(?!\d)(?:, \d{1,6}(?!\d))*(?: and \d{1,6} more)?/g;
 
-/** A flag as built by maskCase: only its `reason` gets the row references removed. */
+/** A flag as built by maskCase: only its `reason` gets the row references and our amounts removed. */
 const isFlagLike = (o: object) => "reason" in o && "severity" in o && "rowNumbers" in o;
 
 /** Where a string is in the payload: object keys and array indexes; "(key)" marks an object key itself. */
@@ -778,7 +860,7 @@ function walkStrings(
       path.length -= 2;
       if (flag && k === "reason" && typeof v === "string") {
         path.push(k);
-        visit(v.replace(ROW_REFERENCE, " "), path);
+        visit(v.replace(ROW_REFERENCE, " ").replace(REASON_AMOUNT, " "), path);
         path.pop();
       } else child(k, v);
     }
@@ -808,9 +890,10 @@ export type LeakReport = {
  * numeric values under `minLeakNeedleDigits` digits, names and single name words made only of
  * allowed words, the "row N" references in flag reasons, and tokens this masking run issued.
  *
- * Independently of the token map, any digit run (split by separators or not) with at least
- * `minLeakPlainDigits` digits is a leak of type NUMBER, unless it is a date, an amount or a
- * quantity with a unit: for example a personal code.
+ * Independently of the token map, any number (digit groups joined across anything that is not a
+ * letter or digit) with at least `minLeakPlainDigits` digits is a leak of type NUMBER, unless it is
+ * a strict date (own pattern, see LEAK_CHECK_DATE): for example a personal code. In flag reasons,
+ * the amounts lib/flags.ts writes ("4,300.00") and "row N" references are ignored.
  */
 export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskConfig = maskConfig): LeakReport {
   type Needle = { value: string; kind: TokenKind };
@@ -842,10 +925,12 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
 
   for (const [token, original] of Object.entries(tokenMap)) {
     const kind = token.slice(0, token.lastIndexOf("_")) as TokenKind;
-    // A name made only of allowed words ("Cash") is not searched for: those words are evidence.
-    const nameWords = kind === "PERSON" || kind === "COMPANY" || kind === "PARTY" ? foldWords(original) : [];
-    if (nameWords.length > 0 && nameWords.every((w) => !isIdentifyingWord(w))) continue;
-    add(original, original, kind, kind === "REF", false);
+    // A name made only of generic payment terms ("Cash") is not searched for: those words are
+    // evidence. A name made only of allowed words ("Sunday Gold") is searched for as whole words.
+    const isName = kind === "PERSON" || kind === "COMPANY" || kind === "PARTY";
+    if (isName && isGenericName(original)) continue;
+    const ordinaryWords = isName && foldWords(original).every((w) => !isIdentifyingWord(w));
+    add(original, original, kind, kind === "REF" || ordinaryWords, false);
     if (kind === "PERSON") for (const part of personParts(original, config)) add(part, original, kind, true, true);
     if (kind === "COMPANY") {
       const core = companyCore(original, config);
@@ -857,21 +942,19 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   words.build();
   compact.build();
 
-  // Dates, amounts and quantities are blanked out first (same patterns as the masker); any other
-  // digit run split by separators counts as one number.
-  const p = config.patterns;
-  const kept = new RegExp([p.date, p.currencyAmount, p.quantity, p.amount].join("|"), "gu");
-  const digitRun = new RegExp(`(?<!\\d)\\d+(?:${DIGIT_SEPARATOR}{1,3}\\d+)*`, "gu");
+  // Strict dates are blanked out first (own pattern, not the masker's); any other digit groups,
+  // joined across anything that is not a letter or digit, count as one number.
 
   /** Needle ids and long numbers found in one string. */
   const scan = (s: string) => {
     const ids = new Set<number>();
     const numbers: string[] = [];
-    // Only tokens this masking run issued are removed; other token-shaped text is checked as is.
-    const folded = fold(s.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " " : t)));
+    // Only tokens this masking run issued are removed (a letter in their place keeps the digits
+    // around them apart); other token-shaped text is checked as is.
+    const folded = fold(s.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " x " : t)));
     words.search(wordForm(folded), (id) => ids.add(id));
     compact.search(compactForm(folded), (id) => ids.add(id));
-    for (const run of folded.replace(kept, " # ").match(digitRun) ?? []) {
+    for (const run of folded.replace(LEAK_CHECK_DATE, " x ").match(LEAK_CHECK_NUMBER) ?? []) {
       const digits = digitsOnly(run);
       if (digits.length >= config.minLeakPlainDigits) numbers.push(digits);
     }

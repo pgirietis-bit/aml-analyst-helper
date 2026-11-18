@@ -11,9 +11,9 @@ export type LeakPlace = { rows: number[]; field: string; kinds: LeakKind[] };
 
 export type AiView =
   /** Masked and checked: the only state with a payload. The payload is deep-frozen. */
-  | { status: "clean"; masked: MaskedCase; ordinaryNames: string[] }
+  | { status: "clean"; masked: MaskedCase }
   /** The leak check found original values: no payload, only where and of what type. */
-  | { status: "leaks"; leakCount: number; places: LeakPlace[]; ordinaryNames: string[] }
+  | { status: "leaks"; leakCount: number; places: LeakPlace[] }
   /** Masking or the check threw: only the error type (e.g. "TypeError"), never its message. */
   | { status: "error"; errorType: string };
 
@@ -79,7 +79,7 @@ export function describePath(path: PayloadPath, masked: MaskedCase): { rows: num
  */
 export function buildAiView(transactions: Transaction[], summary: Summary, steps: AiViewSteps = STEPS): AiView {
   try {
-    const { masked, tokenMap, ordinaryNames } = steps.maskCase(transactions, summary, steps.computeFlags(transactions));
+    const { masked, tokenMap } = steps.maskCase(transactions, summary, steps.computeFlags(transactions));
     const report = steps.checkLeaks(masked, tokenMap);
     if (report.values.length > 0 || report.kinds.length > 0) {
       const places = new Map<string, LeakPlace>();
@@ -90,9 +90,9 @@ export function buildAiView(transactions: Transaction[], summary: Summary, steps
         place.kinds = [...new Set([...place.kinds, ...kinds])];
         places.set(key, place);
       }
-      return { status: "leaks", leakCount: Math.max(report.values.length, 1), places: [...places.values()], ordinaryNames };
+      return { status: "leaks", leakCount: Math.max(report.values.length, 1), places: [...places.values()] };
     }
-    return { status: "clean", masked: deepFreeze(masked), ordinaryNames };
+    return { status: "clean", masked: deepFreeze(masked) };
   } catch (error) {
     return { status: "error", errorType: error instanceof Error ? error.name : "UnknownError" };
   }

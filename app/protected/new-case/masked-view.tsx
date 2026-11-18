@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/table";
 import { buildAiView, type LeakPlace } from "@/lib/ai-view";
 import { flagLabel } from "@/lib/flags";
-import { REDACTED, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
+import { genericCounterpartyNames, REDACTED, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
 import type { CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
 
 /** One line per token type; a Record, so a token type added to lib/mask.ts must be described here. */
@@ -102,6 +102,8 @@ function MaskedViewContent({ transactions, summary }: MaskedViewProps) {
   const [showJson, setShowJson] = useState(false);
   // Fail closed: only the "clean" state carries a payload (see lib/ai-view.ts).
   const view = useMemo(() => buildAiView(transactions, summary), [transactions, summary]);
+  // Raw names for the note below; computed separately so they are never next to the payload.
+  const genericNames = useMemo(() => genericCounterpartyNames(transactions), [transactions]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -123,10 +125,10 @@ function MaskedViewContent({ transactions, summary }: MaskedViewProps) {
         </div>
       )}
 
-      {view.status !== "error" && view.ordinaryNames.length > 0 && (
+      {view.status !== "error" && genericNames.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          These counterparty names are ordinary words: they are masked in the counterparty fields but kept where the
-          same words appear in descriptions: {view.ordinaryNames.join(", ")}.
+          These counterparty names are generic payment terms: they are masked in the counterparty fields but kept
+          where the same words appear in descriptions: {genericNames.join(", ")}.
         </p>
       )}
 

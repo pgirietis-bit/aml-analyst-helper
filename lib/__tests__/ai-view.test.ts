@@ -38,7 +38,7 @@ describe("buildAiView", () => {
       (view.masked.transactions[0] as { paymentDesc: string }).paymentDesc = "Ivan Petrov";
     }).toThrow(TypeError);
     // The view holds no token map and no raw value.
-    expect(Object.keys(view)).toEqual(["status", "masked", "ordinaryNames"]);
+    expect(Object.keys(view)).toEqual(["status", "masked"]);
     expect(isRawFree(view)).toBe(true);
   });
 

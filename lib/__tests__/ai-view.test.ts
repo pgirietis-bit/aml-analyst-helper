@@ -120,3 +120,20 @@ describe("mask config", () => {
     expect(() => (maskConfig.refKeywords as string[]).push("x")).toThrow(TypeError);
   });
 });
+
+describe("lists that control masking", () => {
+  it("are frozen", async () => {
+    const { CURRENCY_CODES, isCurrencyCode } = await import("../currency-codes");
+    const { COUNTRY_CODES } = await import("../country-codes");
+    const { flagsConfig } = await import("../flags-config");
+    const { ALLOWLIST_EN, EXCLUDED_AS_NAMES, KEEP_DESPITE_NAME } = await import("../mask-allowlist");
+    const { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } = await import("../mask-allowlist-lt");
+    for (const list of [CURRENCY_CODES, COUNTRY_CODES, ALLOWLIST_EN, EXCLUDED_AS_NAMES, KEEP_DESPITE_NAME, ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT]) {
+      expect(() => (list as string[]).push("jonaitis")).toThrow(TypeError);
+    }
+    expect(() => {
+      (flagsConfig.countryNames as Record<string, string>).RU = "Petras Petraitis";
+    }).toThrow(TypeError);
+    expect(isCurrencyCode("ZILVINAS")).toBe(false);
+  });
+});

@@ -1,6 +1,8 @@
 // Currency codes accepted in the "currency" column. A row with any other value is
 // skipped by the parser, so only these codes can reach totals and flag reasons.
 
+import { deepFreeze } from "./deep-freeze";
+
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
 /** Active ISO 4217 codes (including fund and precious-metal codes, without XTS / XXX). */
@@ -18,7 +20,10 @@ const ISO_4217 = words(`
 /** Common crypto-asset codes seen in e-money exports. */
 const CRYPTO = words(`BTC ETH USDT USDC`);
 
-export const CURRENCY_CODES: ReadonlySet<string> = new Set([...ISO_4217, ...CRYPTO]);
+/** All accepted codes. Frozen; the lookup set below is private, so nothing can add a code. */
+export const CURRENCY_CODES: readonly string[] = deepFreeze([...ISO_4217, ...CRYPTO]);
+
+const CODES = new Set(CURRENCY_CODES);
 
 /** True for an accepted currency code in upper case ("EUR", "BTC"). */
-export const isCurrencyCode = (code: string) => CURRENCY_CODES.has(code);
+export const isCurrencyCode = (code: string) => CODES.has(code);

@@ -6,6 +6,8 @@
 // This is a starter list of the most common payment words and their usual forms.
 // Extend it here; tests in lib/__tests__/mask-allowlist.test.ts check every entry.
 
+import { deepFreeze } from "./deep-freeze";
+
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
 /**
@@ -13,14 +15,14 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean);
  * "vilkas" = wolf). They must never be added to an allow-list; in a description they
  * are [REDACTED].
  */
-export const EXCLUDED_AS_NAMES_LT: readonly string[] = words(`
+export const EXCLUDED_AS_NAMES_LT: readonly string[] = deepFreeze(words(`
   rasa aušra viltis laima saulė gintaras ąžuolas giedrė rūta dalia daina jūra banga vaiva audra
   linas ramunė eglė liepa rimas žibutė rožė lelija vėjas milda gabija austėja
   vilkas kalvis kubilius stalius siuvėjas puodžius dailidė žvirblis varnas vanagas gandras briedis
   kiškis šernas beržas klevas uosis
-`);
+`));
 
-export const ALLOWLIST_LT: readonly string[] = [
+export const ALLOWLIST_LT: readonly string[] = deepFreeze([
   ...new Set(
     words(`
       mokėjimas mokėjimo mokėjimai mokėjimų mokėjimą apmokėjimas apmokėjimo apmokėti
@@ -34,4 +36,4 @@ export const ALLOWLIST_LT: readonly string[] = [
       už iš į ir su pagal nr el paštas data suma
     `),
   ),
-];
+]);

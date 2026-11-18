@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { isCountryCode } from "@/lib/country-codes";
 import { csvCell } from "@/lib/csv-export";
 import { counterpartyKey, flagLabel } from "@/lib/flags";
 import { checkInputLimits, MAX_INPUT_BYTES, parseTransactionsCsv } from "@/lib/parse-csv";
@@ -657,7 +658,7 @@ function CounterpartyTable({
                 <div className="font-medium">{cp.name}</div>
                 <div className="text-xs text-muted-foreground">{cp.paymentTypes.join(", ")}</div>
               </TableCell>
-              <TableCell>{cp.country || "-"}</TableCell>
+              <TableCell>{cp.country && !isCountryCode(cp.country) ? `${cp.country} (invalid)` : cp.country || "-"}</TableCell>
               {cp.inCount + cp.outCount === 0 ? (
                 <TableCell colSpan={3} className="text-sm text-muted-foreground">
                   {excludedCounts.get(cp.key) ?? 0} rejected / in progress

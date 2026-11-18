@@ -452,3 +452,29 @@ describe("currency", () => {
     expect(r.incompleteReasons).toEqual(["3 of 4 rows skipped", "3 rows with invalid currency"]);
   });
 });
+
+describe("amount limit and country codes", () => {
+  it("skips rows with an amount above 999,999,999.99", () => {
+    const r = parseTransactionsCsv(
+      [HEADER, "2026-08-02,IN,999999999.99,EUR,A,-,LT,transfer,x,accepted", "2026-08-03,IN,39001010001,EUR,B,-,LT,transfer,x,accepted"].join("\n"),
+    );
+    expect(r.transactions.map((t) => t.amount)).toEqual([999999999.99]);
+    expect(r.warnings).toEqual(['Row 3: amount "39001010001" is above 999,999,999.99, row skipped']);
+  });
+
+  it("keeps rows with an invalid country code, warns and marks the case incomplete", () => {
+    const r = parseTransactionsCsv(
+      [
+        HEADER,
+        "2026-08-02,IN,10.00,EUR,A,-,lt,transfer,x,accepted",
+        "2026-08-03,IN,10.00,EUR,B,-,jj,transfer,x,accepted",
+        "2026-08-04,IN,10.00,EUR,C,-,Vilnius,transfer,x,accepted",
+        "2026-08-05,IN,10.00,EUR,D,-,,transfer,x,accepted",
+      ].join("\n"),
+    );
+    expect(r.transactions.map((t) => t.counterpartyCountry)).toEqual(["LT", "JJ", "VILNIUS", ""]);
+    expect(r.warnings).toHaveLength(2);
+    expect(r.warnings[0]).toMatch(/^Row 3: invalid country code "jj"/);
+    expect(r.incompleteReasons).toEqual(["2 rows with invalid country code"]);
+  });
+});

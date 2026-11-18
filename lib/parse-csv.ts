@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { isUnknownCounterparty, rowsLabel } from "./flags";
 import type { Direction, PaymentStatus, Transaction } from "./types";
@@ -20,6 +21,9 @@ export type ParseResult = {
 };
 
 const REQUIRED_COLUMNS = ["date", "direction", "amount", "payment_status"];
+
+/** Larger amounts make a row invalid (they are more likely an account number in the wrong column). */
+const MAX_AMOUNT = 999_999_999.99;
 
 // Letters-only boundary, so "ATM_withdrawal" matches but "Treatment" does not.
 const ATM_WORD = /(^|[^a-z])atm([^a-z]|$)/i;
@@ -188,6 +192,7 @@ export function parseTransactionsCsv(text: string): ParseResult {
   let rowsTotal = 0;
   let rowsSkipped = 0;
   let invalidCurrencyRows = 0;
+  let invalidCountryRows = 0;
 
   try {
     const parsed = Papa.parse<string[]>(text, {
@@ -295,6 +300,11 @@ export function parseTransactionsCsv(text: string): ParseResult {
           rowsSkipped++;
           continue;
         }
+        if (amount > MAX_AMOUNT) {
+          warnings.push(`Row ${rowNumber}: amount "${rawAmount}" is above 999,999,999.99, row skipped`);
+          rowsSkipped++;
+          continue;
+        }
 
         const paymentStatus = parseStatus(get("payment_status"));
         if (!paymentStatus) {
@@ -316,6 +326,16 @@ export function parseTransactionsCsv(text: string): ParseResult {
           continue;
         }
 
+        // An invalid country code keeps the row: the country is shown as invalid, sent as
+        // [REDACTED], and not used for country risk flags (see lib/flags.ts).
+        const counterpartyCountry = get("counterparty_country").toUpperCase();
+        if (counterpartyCountry !== "" && !isCountryCode(counterpartyCountry)) {
+          warnings.push(
+            `Row ${rowNumber}: invalid country code "${get("counterparty_country")}" (expected a code such as LT), country ignored`,
+          );
+          invalidCountryRows++;
+        }
+
         const counterpartyName = get("counterparty_name");
         const paymentType = get("payment_type");
         const iban = get("counterparty_iban");
@@ -328,7 +348,7 @@ export function parseTransactionsCsv(text: string): ParseResult {
           currency,
           counterpartyName,
           counterpartyIban: iban === "" || iban === "-" ? null : iban,
-          counterpartyCountry: get("counterparty_country").toUpperCase(),
+          counterpartyCountry,
           paymentType,
           paymentDesc: get("payment_desc"),
           paymentStatus,
@@ -354,6 +374,9 @@ export function parseTransactionsCsv(text: string): ParseResult {
     incompleteReasons.push("file could not be parsed");
   }
 
+  if (invalidCountryRows > 0) {
+    incompleteReasons.push(`${invalidCountryRows} ${invalidCountryRows === 1 ? "row" : "rows"} with invalid country code`);
+  }
   if (invalidCurrencyRows > 0) {
     incompleteReasons.push(`${invalidCurrencyRows} ${invalidCurrencyRows === 1 ? "row" : "rows"} with invalid currency`);
   }

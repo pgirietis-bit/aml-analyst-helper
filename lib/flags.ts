@@ -1,3 +1,4 @@
+import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { flagsConfig, type FlagsConfig } from "./flags-config";
 import type { Flag, Transaction } from "./types";
@@ -56,6 +57,8 @@ export function countryLabel(code: string, config: FlagsConfig): string {
 }
 
 function countryRisk(country: string, config: FlagsConfig): "red" | "yellow" | null {
+  // Invalid codes are never assessed (the parser keeps the row but marks the country invalid).
+  if (!isCountryCode(country)) return null;
   if (config.redCountries.includes(country)) return "red";
   if (config.yellowCountries.includes(country)) return "yellow";
   return null;

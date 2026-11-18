@@ -1,3 +1,4 @@
+import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { counterpartyKey, isUnknownCounterparty } from "./flags";
 import { flagsConfig } from "./flags-config";
@@ -536,9 +537,8 @@ class Masker {
 
 // ---------- public API ----------
 
-const COUNTRY = /^[A-Z]{2}$/;
-/** Country codes are kept only in their expected shape (or empty when the column is missing). */
-const maskCountry = (s: string) => (s === "" || COUNTRY.test(s) ? s : REDACTED);
+/** Country codes are kept only when they are an ISO 3166 code (or empty when unknown). */
+const maskCountry = (s: string) => (s === "" || isCountryCode(s) ? s : REDACTED);
 /** Currencies are kept only when they are a known code (or empty when the column is missing). */
 const maskCurrency = (s: string) => (s === "" || isCurrencyCode(s) ? s : REDACTED);
 /** Totals per currency; amounts of currencies that are redacted are added up, never dropped. */

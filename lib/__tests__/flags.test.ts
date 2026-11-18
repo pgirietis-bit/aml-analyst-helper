@@ -77,9 +77,14 @@ describe("F1 high-risk country", () => {
     expect(f.reason).toBe("OUT transfer of 4,300.00 EUR with United Arab Emirates (AE), a medium-risk country.");
   });
   it("reason falls back to the bare code for an unknown country name", () => {
+    // TV (Tuvalu) is a valid ISO code without a name in the config.
+    const config = { ...flagsConfig, redCountries: [...flagsConfig.redCountries, "TV"] };
+    const [f] = computeFlags([tx({ counterpartyCountry: "TV" })], config).filter((x) => x.id === "F1");
+    expect(f.reason).toBe("IN transfer of 100.00 EUR with TV, a high-risk country.");
+  });
+  it("never flags an invalid country code, even if a list contains it", () => {
     const config = { ...flagsConfig, redCountries: [...flagsConfig.redCountries, "ZZ"] };
-    const [f] = computeFlags([tx({ counterpartyCountry: "ZZ" })], config).filter((x) => x.id === "F1");
-    expect(f.reason).toBe("IN transfer of 100.00 EUR with ZZ, a high-risk country.");
+    expect(computeFlags([tx({ counterpartyCountry: "ZZ" })], config).filter((x) => x.id === "F1")).toEqual([]);
   });
   it("no flag for a normal country", () => {
     expect(ids([tx({ counterpartyCountry: "LT" })], "F1")).toHaveLength(0);

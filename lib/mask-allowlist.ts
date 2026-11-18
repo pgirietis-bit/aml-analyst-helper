@@ -10,6 +10,8 @@
 // EXCLUDED_AS_NAMES ("james" is not allowed although "jam" is). Tests check all of this
 // against the top 1,000 US first names and surnames in lib/__tests__/fixtures.
 
+import { deepFreeze } from "./deep-freeze";
+
 const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
 /**
@@ -17,7 +19,7 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean);
  * names or surnames, including name-like plurals of allowed words ("james", "wells").
  * In a description they are [REDACTED].
  */
-export const EXCLUDED_AS_NAMES: readonly string[] = words(`
+export const EXCLUDED_AS_NAMES: readonly string[] = deepFreeze(words(`
   will mark bill may june april august grace hope faith joy rose lily ivy daisy holly heather iris
   jade amber ruby pearl crystal olive dawn eve sky summer autumn sunny rocky dale glen guy art ray
   dean drew frank jack jim lee miles nick rob sandy victor bob pat sue ben max sam chip bud buck dot
@@ -31,15 +33,15 @@ export const EXCLUDED_AS_NAMES: readonly string[] = words(`
   hunt carpenter sharp farmer wise hood clay frost crane bean church rush jan rice gross bond
   james frances morales wells burns powers parks waters combs bridges gates meadows gaines sellers
   walls
-`);
+`));
 
 /**
  * Words that are also common surnames but are kept on the allow-list: they are useful in
  * payment descriptions, and a lone surname without a first name is weak identification.
  */
-export const KEEP_DESPITE_NAME: readonly string[] = words(`
+export const KEEP_DESPITE_NAME: readonly string[] = deepFreeze(words(`
   person case house good day small little short cross park branch ball glass wall weeks flowers
-`);
+`));
 
 /** Common English words. */
 const GENERAL = words(`
@@ -347,9 +349,9 @@ const MORE = words(`
 `);
 
 /** Common English allow-list (lowercase, unique). */
-export const ALLOWLIST_EN: readonly string[] = [
+export const ALLOWLIST_EN: readonly string[] = deepFreeze([
   ...new Set([
     ...GENERAL, ...VERBS, ...NOUNS, ...ADJECTIVES, ...PAYMENTS, ...PRODUCTS,
     ...TIME, ...NUMBERS, ...CURRENCIES, ...EVERYDAY, ...MORE,
   ]),
-];
+]);

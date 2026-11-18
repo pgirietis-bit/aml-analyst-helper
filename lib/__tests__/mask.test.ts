@@ -1021,3 +1021,11 @@ describe("performance", () => {
     expect(elapsed).toBeLessThan(10_000);
   });
 });
+
+describe("invalid country codes", () => {
+  it("are [REDACTED] in the payload, in transactions and in the summary", () => {
+    const { masked } = maskTransactions([tx({ counterpartyName: "Ivan Petrov", counterpartyCountry: "JJ" })]);
+    expect(masked.transactions[0].counterpartyCountry).toBe(REDACTED);
+    expect(masked.summary.counterparties[0].country).toBe(REDACTED);
+  });
+});

@@ -485,6 +485,98 @@ describe("explicit payload fields", () => {
   });
 });
 
+describe("currency never leaks", () => {
+  it("drops a currency cell that is not a code everywhere in the payload, also in flag reasons", () => {
+    const { masked } = maskTransactions([
+      tx({ currency: "PETRAITIS", paymentStatus: "rejected" }),
+      tx({ currency: "LT12 3456", counterpartyCountry: "RU" }),
+    ]);
+    const json = JSON.stringify(masked);
+    expect(masked.flags.length).toBeGreaterThan(0);
+    expect(hasWord(json, "PETRAITIS")).toBe(false);
+    expect(json).not.toContain("LT12 3456");
+  });
+
+  it("keeps valid currency codes, including crypto codes", () => {
+    const { masked } = maskTransactions([tx({ currency: "USDT" }), tx({ currency: "EUR" })]);
+    expect(masked.transactions.map((t) => t.currency)).toEqual(["USDT", "EUR"]);
+  });
+
+  it("adds up totals of redacted currencies instead of dropping one", () => {
+    const { masked } = maskTransactions([
+      tx({ currency: "XX1", amount: 100, direction: "IN" }),
+      tx({ currency: "YY2", amount: 50, direction: "IN" }),
+      tx({ currency: "EUR", amount: 10, direction: "IN" }),
+    ]);
+    expect(masked.summary.totals.inTotals).toEqual({ [REDACTED]: 150, EUR: 10 });
+  });
+});
+
+describe("digit runs split by separators", () => {
+  it.each([
+    "389,010,112,34", "861,234,567", "612 345-67", "961 234\t567", "389–010–112", "389_010_112",
+    "389:010:112", "389;010;112", "389*010*112", "389|010|112", "389/010/112", "389 010, 112 34",
+  ])("redacts %s as one number", (number) => {
+    expect(maskDescs([`code ${number} end`]).out[0]).toBe(`code ${REDACTED} end`);
+  });
+
+  it("keeps short groups, times and amounts", () => {
+    const text = "items 12-15 and 2 or 3, paid 45.20, 30.10 at 08:30";
+    expect(maskDescs([text]).out[0]).toBe(text);
+  });
+
+  it("gives a known account number the column's token, whatever the separators", () => {
+    const { masked } = maskTransactions([tx({ counterpartyIban: "61234567", paymentDesc: "call 61,234,567 or 612 345-67" })]);
+    const [t] = masked.transactions;
+    expect(t.paymentDesc).toBe(`call ${t.counterpartyIban} or ${t.counterpartyIban}`);
+  });
+
+  it("is found by the leak check as a known value or as a long number", () => {
+    const { tokenMap } = maskTransactions([tx({ counterpartyIban: "61234567" })]);
+    expect(checkLeaks({ d: "call 61,234,567" }, tokenMap)).toEqual({ values: ["61234567"], kinds: ["ACCOUNT"] });
+    expect(checkLeaks({ d: "code 389,010,112,34" }, {})).toEqual({ values: ["38901011234"], kinds: ["NUMBER"] });
+    expect(checkLeaks({ d: "on 2026-08-02 08:30, 02.08.2026 10:15, paid 1 234 567,89 and 4,500.00" }, {})).toEqual({
+      values: [],
+      kinds: [],
+    });
+  });
+});
+
+describe("token-shaped text in the input", () => {
+  it("is redacted by the masker", () => {
+    const { out } = maskDescs(["see PERSON_1 and ID_39001010001", "ref person_2, IBAN_121000011101001000"]);
+    expect(out).toEqual([`see ${REDACTED} and ${REDACTED}`, `ref ${REDACTED}, ${REDACTED}`]);
+  });
+
+  it("is not removed by the leak check unless this run issued it", () => {
+    const { tokenMap } = maskTransactions([tx({ counterpartyIban: "LT607300010012345678" })]);
+    expect(Object.keys(tokenMap)).toEqual(["IBAN_1"]);
+    expect(checkLeaks({ d: "to IBAN_1" }, tokenMap)).toEqual({ values: [], kinds: [] });
+    expect(checkLeaks({ d: "ID_39001010001" }, tokenMap).kinds).toEqual(["NUMBER"]);
+    expect(checkLeaks({ d: "IBAN_121000011101001000" }, tokenMap).kinds).toEqual(["NUMBER"]);
+  });
+});
+
+describe('"(unknown, row N)"', () => {
+  it("is kept only where lib/flags.ts generated it", () => {
+    const { masked } = maskTransactions([
+      tx({ counterpartyName: "" }),
+      tx({ counterpartyName: "(unknown, row 5)" }),
+      tx({ paymentDesc: "(unknown, row 8612345)" }),
+    ]);
+    const [generated, named, desc] = masked.transactions;
+    expect(generated.counterpartyName).toBe("");
+    expect(named.counterpartyName).toMatch(/^PARTY_\d+$/);
+    expect(desc.paymentDesc).not.toContain("8612345");
+    const keys = masked.summary.counterparties.map((cp) => cp.key);
+    // Rows 1 and 3 have no name and no IBAN, so their generated keys stay; row 2's name is masked.
+    expect(keys.filter((k) => k.startsWith("(unknown"))).toEqual([
+      `(unknown, row ${generated.rowNumber})`,
+      `(unknown, row ${desc.rowNumber})`,
+    ]);
+  });
+});
+
 describe("unmask", () => {
   it("restores tokens in the original text", () => {
     const original = tx({
@@ -585,7 +677,8 @@ describe("findLeaks / checkLeaks", () => {
     expect(findLeaks({ flags: [flag(reason)] }, tokenMap)).toEqual([]);
     // The same number elsewhere in a reason, or in any other field, is still a leak.
     expect(findLeaks({ flags: [flag("Invoice 22315 (row 2)")] }, tokenMap)).toEqual(["22315"]);
-    expect(findLeaks({ paymentDesc: reason }, tokenMap)).toEqual(["22315"]);
+    // Outside a reason, "22314, 22315" is also one long number (digits split by separators).
+    expect(checkLeaks({ paymentDesc: reason }, tokenMap)).toEqual({ values: ["22315", "2231422315"], kinds: ["REF", "NUMBER"] });
   });
 
   it("reports any plain number with 8 or more digits as a NUMBER leak, also without a token", () => {

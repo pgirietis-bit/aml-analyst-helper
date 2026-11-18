@@ -1,3 +1,5 @@
+import { isCurrencyCode } from "./currency-codes";
+import { counterpartyKey, isUnknownCounterparty } from "./flags";
 import { flagsConfig } from "./flags-config";
 import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "./mask-allowlist";
 import { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } from "./mask-allowlist-lt";
@@ -112,13 +114,14 @@ const foldKey = (s: string) => foldWords(s).join(" ");
 const compactAll = (s: string) => fold(s).replace(/[^\p{L}\p{N}]/gu, "");
 const digitsOnly = (s: string) => s.replace(/\D/g, "");
 
-/** Placeholder the summary uses for rows without name and IBAN; it identifies nobody. */
-const UNKNOWN_KEY = /^\(unknown, row \d+\)$/;
-
+/** An empty cell: nothing to mask. */
 const isEmpty = (s: string) => {
   const t = s.trim();
-  return t === "" || t === "-" || UNKNOWN_KEY.test(t);
+  return t === "" || t === "-";
 };
+
+/** "jan" -> "[Jj][Aa][Nn]", for case-insensitive parts of the case-sensitive detector regex. */
+const anyCase = (w: string) => [...w].map((c) => (/[a-z]/i.test(c) ? `[${c.toUpperCase()}${c.toLowerCase()}]` : c)).join("");
 
 // ---------- allow-list ----------
 
@@ -255,8 +258,12 @@ class Masker {
   constructor(private config: MaskConfig = maskConfig) {
     const p = config.patterns;
     // Order matters: at the same position the first pattern wins.
+    // Token-shaped text already in the input ("PERSON_1", "ID_39001010001") is not one of our
+    // tokens: it is redacted, so the leak check never has to trust anything token-shaped.
+    const fakeToken = `(?<![\\p{L}\\p{N}_])(?:${[...TOKEN_KINDS, "ID"].map(anyCase).join("|")})_\\d+(?![\\p{L}\\p{N}_])`;
     this.detect = new RegExp(
       [
+        `(?<fake>${fakeToken})`,
         `(?<email>${p.email})`,
         `(?<date>${p.date})`,
         `(?<iban>${p.iban})`,
@@ -375,6 +382,7 @@ class Masker {
   private maskDetected(m: RegExpMatchArray, state: { refWindow: number }): string {
     const g = m.groups!;
     const s = m[0];
+    if (g.fake !== undefined) return REDACTED;
     if (g.email !== undefined) return this.token("EMAIL", s, fold(s));
     if (g.date !== undefined || g.amount !== undefined) return s;
     const known = this.ids.get(compactAll(s)) ?? this.ids.get(digitsOnly(s));
@@ -382,7 +390,8 @@ class Masker {
     if (g.iban !== undefined) return this.token("IBAN", s, compactAll(s));
     if (g.card !== undefined) return this.token("CARD", s, digitsOnly(s));
     if (g.phone !== undefined) return this.token("PHONE", s, digitsOnly(s));
-    // Other digit groups: long ones identify something, short ones are handled word by word.
+    // Other digit groups (split by any separator) count as one number: long ones identify
+    // something, short ones are handled word by word.
     return digitsOnly(s).length >= this.config.minRedactedDigitRun ? REDACTED : this.maskWords(s, state);
   }
 
@@ -450,21 +459,28 @@ class Masker {
     return this.ids.get(compactAll(iban)) ?? this.registerIban(iban) ?? REDACTED;
   }
 
-  /** counterpartyKey is an IBAN, a lower-case name, or "(unknown, row N)". */
+  /** counterpartyKey is an IBAN or a lower-case name ("(unknown, row N)" is handled by maskCase). */
   maskKey(key: string): string {
-    if (UNKNOWN_KEY.test(key)) return key;
     return this.ids.get(compactAll(key)) ?? this.nameKeys.get(foldKey(key)) ?? REDACTED;
   }
 }
 
 // ---------- public API ----------
 
-const CURRENCY = /^[A-Z]{3}$/;
 const COUNTRY = /^[A-Z]{2}$/;
-/** Currency and country codes are kept only in their expected shape (or empty when the column is missing). */
-const maskCode = (s: string, re: RegExp) => (s === "" || re.test(s) ? s : REDACTED);
-const maskTotals = (totals: CurrencyTotals): CurrencyTotals =>
-  Object.fromEntries(Object.entries(totals).map(([c, v]) => [maskCode(c, CURRENCY), v]));
+/** Country codes are kept only in their expected shape (or empty when the column is missing). */
+const maskCountry = (s: string) => (s === "" || COUNTRY.test(s) ? s : REDACTED);
+/** Currencies are kept only when they are a known code (or empty when the column is missing). */
+const maskCurrency = (s: string) => (s === "" || isCurrencyCode(s) ? s : REDACTED);
+/** Totals per currency; amounts of currencies that are redacted are added up, never dropped. */
+function maskTotals(totals: CurrencyTotals): CurrencyTotals {
+  const out: CurrencyTotals = {};
+  for (const [currency, amount] of Object.entries(totals)) {
+    const key = maskCurrency(currency);
+    out[key] = (out[key] ?? 0) + amount;
+  }
+  return out;
+}
 const copyDate = (d: Date | null) => (d ? new Date(d.getTime()) : null);
 
 /**
@@ -482,21 +498,26 @@ export function maskCase(
   const m = new Masker();
 
   // Register all column values first, in row order, so token numbers are stable.
-  for (const t of [...transactions, ...summary.excluded]) {
+  const rows = [...transactions, ...summary.excluded];
+  for (const t of rows) {
     m.registerName(t.counterpartyName);
     m.registerIban(t.counterpartyIban);
   }
-  for (const cp of summary.counterparties) m.registerName(cp.name);
+  // "(unknown, row N)" keys that lib/flags.ts generated for rows without name and IBAN. Only
+  // these exact values, and only as a counterparty key or summary name, are kept as they are.
+  const generatedKeys = new Set(rows.filter(isUnknownCounterparty).map(counterpartyKey));
+  const maskCounterpartyKey = (key: string) => (generatedKeys.has(key) ? key : m.maskKey(key));
+  for (const cp of summary.counterparties) if (!generatedKeys.has(cp.key)) m.registerName(cp.name);
 
   const maskTx = (t: Transaction): MaskedTransaction => ({
     rowNumber: t.rowNumber,
     date: new Date(t.date.getTime()),
     direction: t.direction,
     amount: t.amount,
-    currency: maskCode(t.currency, CURRENCY),
+    currency: maskCurrency(t.currency),
     counterpartyName: m.maskName(t.counterpartyName),
     counterpartyIban: m.maskIban(t.counterpartyIban),
-    counterpartyCountry: maskCode(t.counterpartyCountry, COUNTRY),
+    counterpartyCountry: maskCountry(t.counterpartyCountry),
     paymentType: m.maskText(t.paymentType),
     paymentDesc: m.maskText(t.paymentDesc),
     paymentStatus: t.paymentStatus,
@@ -510,7 +531,7 @@ export function maskCase(
     severity: f.severity,
     reason: f.reason,
     rowNumbers: [...f.rowNumbers],
-    counterpartyKey: f.counterpartyKey === null ? null : m.maskKey(f.counterpartyKey),
+    counterpartyKey: f.counterpartyKey === null ? null : maskCounterpartyKey(f.counterpartyKey),
     ...(f.keywords ? { keywords: f.keywords.filter((k) => AML_KEYWORD_PHRASES.has(k.toLowerCase())) } : {}),
   });
 
@@ -518,9 +539,9 @@ export function maskCase(
     transactions: transactions.map(maskTx),
     summary: {
       counterparties: summary.counterparties.map((cp) => ({
-        key: m.maskKey(cp.key),
-        name: m.maskName(cp.name),
-        country: maskCode(cp.country, COUNTRY),
+        key: maskCounterpartyKey(cp.key),
+        name: generatedKeys.has(cp.key) && cp.name === cp.key ? cp.key : m.maskName(cp.name),
+        country: maskCountry(cp.country),
         paymentTypes: cp.paymentTypes.map((p) => m.maskText(p)),
         inCount: cp.inCount,
         inTotals: maskTotals(cp.inTotals),
@@ -627,8 +648,11 @@ class MultiMatcher {
 
 /** Words of a folded text separated by single spaces, with a space at both ends for whole-word needles. */
 const wordForm = (folded: string) => ` ${(folded.match(WORD_RE) ?? []).join(" ")} `;
-/** Folded text without spaces and the separators used in IBANs, phones and card numbers. */
-const compactForm = (folded: string) => folded.replace(/[\s.\-()/+]/g, "");
+/** Folded text with letters and digits only, so "61,234,567" and "61234567" compare equal. */
+const compactForm = (folded: string) => folded.replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Characters that may split one number: space, tab, , . - – _ : ; * | / ( ). */
+const DIGIT_SEPARATOR = maskConfig.digitSeparator;
 
 const COMPACT_KINDS = new Set<string>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ID", "ATM"]);
 
@@ -730,7 +754,10 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   words.build();
   compact.build();
 
-  const longNumber = new RegExp(`(?<!\\d)(?<!\\d[.,])\\d{${config.minLeakPlainDigits},}(?!\\d|[.,]\\d)`, "g");
+  // Dates and amounts are blanked out first (same patterns as the masker); any other digit run
+  // split by separators counts as one number.
+  const datesAndAmounts = new RegExp(`${config.patterns.date}|${config.patterns.amount}`, "gu");
+  const digitRun = new RegExp(`(?<!\\d)\\d+(?:${DIGIT_SEPARATOR}{1,3}\\d+)*`, "gu");
   const strings: string[] = [];
   collectStrings(payload, strings, new WeakSet());
   const hits = new Set<number>();
@@ -738,10 +765,14 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   // Each distinct string once. Our own tokens are removed first: they identify nobody, and
   // "REF_10000" would otherwise read as the words "ref 10000".
   for (const s of new Set(strings)) {
-    const folded = fold(s.replace(TOKEN_RE, " "));
+    // Only tokens this masking run issued are removed; other token-shaped text is checked as is.
+    const folded = fold(s.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " " : t)));
     words.search(wordForm(folded), (id) => hits.add(id));
     compact.search(compactForm(folded), (id) => hits.add(id));
-    for (const m of folded.match(longNumber) ?? []) numbers.add(m);
+    for (const run of folded.replace(datesAndAmounts, " # ").match(digitRun) ?? []) {
+      const digits = digitsOnly(run);
+      if (digits.length >= config.minLeakPlainDigits) numbers.add(digits);
+    }
   }
 
   const found = [...hits].sort((a, b) => a - b).map((id) => needles[id]);

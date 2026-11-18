@@ -1,0 +1,122 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildAiView, describePath, type AiView } from "../ai-view";
+import { computeFlags } from "../flags";
+import { checkLeaks, maskCase } from "../mask";
+import { maskConfig } from "../mask-config";
+import { parseTransactionsCsv } from "../parse-csv";
+import { buildCounterpartySummary } from "../summary";
+import type { Transaction } from "../types";
+
+// Fail-closed behaviour of the "What AI sees" tab, tested on the pure function behind it.
+
+function demo() {
+  const csv = readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
+  const transactions = parseTransactionsCsv(csv).transactions;
+  return { transactions, summary: buildCounterpartySummary(transactions) };
+}
+
+const RAW_NAMES = ["Ivan Petrov", "Jonas Jonaitis", "Baltijos", "LT121000011101001000"];
+
+/** True when no raw name or IBAN from the demo appears anywhere in the view. */
+const isRawFree = (view: AiView) => {
+  const json = JSON.stringify(view);
+  return RAW_NAMES.every((raw) => !json.toLowerCase().includes(raw.toLowerCase()));
+};
+
+describe("buildAiView", () => {
+  it("returns a clean, deep-frozen payload when the leak check passes", () => {
+    const { transactions, summary } = demo();
+    const view = buildAiView(transactions, summary);
+    expect(view.status).toBe("clean");
+    if (view.status !== "clean") return;
+    expect(Object.isFrozen(view.masked)).toBe(true);
+    expect(Object.isFrozen(view.masked.transactions[0])).toBe(true);
+    expect(Object.isFrozen(view.masked.summary.counterparties[0].flags)).toBe(true);
+    expect(() => {
+      (view.masked.transactions[0] as { paymentDesc: string }).paymentDesc = "Ivan Petrov";
+    }).toThrow(TypeError);
+    // The view holds no token map and no raw value.
+    expect(Object.keys(view)).toEqual(["status", "masked", "ordinaryNames"]);
+    expect(isRawFree(view)).toBe(true);
+  });
+
+  it("returns no payload when the leak check finds an original value, only where and of what type", () => {
+    const { transactions, summary } = demo();
+    const view = buildAiView(transactions, summary, {
+      computeFlags,
+      checkLeaks,
+      // Masks as usual, then puts a raw name back into the third row's description.
+      maskCase: (...args) => {
+        const result = maskCase(...args);
+        result.masked.transactions[2].paymentDesc = "paid to Ivan Petrov";
+        return result;
+      },
+    });
+    expect(view.status).toBe("leaks");
+    if (view.status !== "leaks") return;
+    expect(view).not.toHaveProperty("masked");
+    expect(view.leakCount).toBe(1);
+    expect(view.places).toEqual([{ rows: [transactions[2].rowNumber], field: "description", kinds: ["PERSON"] }]);
+    expect(isRawFree(view)).toBe(true);
+  });
+
+  it("returns only the error type when masking throws, never the message", () => {
+    const { transactions, summary } = demo();
+    const view = buildAiView(transactions, summary, {
+      computeFlags,
+      checkLeaks,
+      maskCase: () => {
+        throw new TypeError("cannot read Ivan Petrov at LT121000011101001000");
+      },
+    });
+    expect(view).toEqual({ status: "error", errorType: "TypeError" });
+    expect(isRawFree(view)).toBe(true);
+  });
+
+  it("returns the error state when the leak check itself throws", () => {
+    const { transactions, summary } = demo();
+    const view = buildAiView(transactions, summary, {
+      computeFlags,
+      maskCase,
+      checkLeaks: () => {
+        throw new RangeError("boom");
+      },
+    });
+    expect(view).toEqual({ status: "error", errorType: "RangeError" });
+  });
+});
+
+describe("describePath", () => {
+  it("turns payload paths into rows and readable fields", () => {
+    const transactions: Transaction[] = [
+      {
+        rowNumber: 7, date: new Date(), direction: "OUT", amount: 1, currency: "EUR", counterpartyName: "A",
+        counterpartyIban: null, counterpartyCountry: "RU", paymentType: "transfer", paymentDesc: "x",
+        paymentStatus: "rejected", isAtm: false,
+      },
+    ];
+    const summary = buildCounterpartySummary(transactions);
+    const { masked } = maskCase(transactions, summary, computeFlags(transactions));
+    expect(describePath(["transactions", 0, "paymentDesc"], masked)).toEqual({ rows: [7], field: "description" });
+    expect(describePath(["summary", "excluded", 0, "counterpartyName"], masked)).toEqual({ rows: [7], field: "counterparty name" });
+    expect(describePath(["flags", 0, "reason"], masked)).toEqual({ rows: [7], field: "flag reason" });
+    expect(describePath(["summary", "counterparties", 0, "name"], masked)).toEqual({ rows: [], field: "summary counterparty name" });
+    expect(describePath(["transactions", 0, "paymentDesc", "(key)"], masked)).toEqual({
+      rows: [7],
+      field: "name of the description field",
+    });
+  });
+});
+
+describe("mask config", () => {
+  it("is frozen, so nothing can weaken masking at runtime", () => {
+    expect(Object.isFrozen(maskConfig)).toBe(true);
+    expect(Object.isFrozen(maskConfig.patterns)).toBe(true);
+    expect(() => {
+      (maskConfig as { minLeakPlainDigits: number }).minLeakPlainDigits = 99;
+    }).toThrow(TypeError);
+    expect(() => (maskConfig.refKeywords as string[]).push("x")).toThrow(TypeError);
+  });
+});

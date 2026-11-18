@@ -1,10 +1,10 @@
 "use client";
 
-// Shows exactly what would be sent to AI later: the masked case. The token map
-// (token -> real value) stays inside the useMemo below. It is never rendered,
-// stored, or sent anywhere. No network calls are made here.
+// Shows exactly what would be sent to AI later: the masked case. Masking and the leak check run
+// in lib/ai-view.ts; the token map (token -> real value) never leaves it. This component makes no
+// network calls and stores nothing.
 
-import { useMemo, useState } from "react";
+import { Component, useMemo, useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,22 +17,24 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { computeFlags, flagLabel } from "@/lib/flags";
-import { checkLeaks, maskCase, REDACTED, type LeakKind, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
+import { buildAiView, type LeakPlace } from "@/lib/ai-view";
+import { flagLabel } from "@/lib/flags";
+import { REDACTED, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
 import type { CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
 
-const LEGEND: { kind: TokenKind; meaning: string }[] = [
-  { kind: "PERSON", meaning: "Person name" },
-  { kind: "COMPANY", meaning: "Company name (with a company form)" },
-  { kind: "PARTY", meaning: "Other name, e.g. a shop" },
-  { kind: "IBAN", meaning: "IBAN" },
-  { kind: "ACCOUNT", meaning: "Account number that is not an IBAN" },
-  { kind: "ATM", meaning: "ATM ID" },
-  { kind: "CARD", meaning: "Card number" },
-  { kind: "EMAIL", meaning: "Email address" },
-  { kind: "PHONE", meaning: "Phone number" },
-  { kind: "REF", meaning: "Invoice, order or contract number" },
-];
+/** One line per token type; a Record, so a token type added to lib/mask.ts must be described here. */
+const LEGEND: Record<TokenKind, string> = {
+  PERSON: "Person name",
+  COMPANY: "Company name (with a company form)",
+  PARTY: "Other name, e.g. a shop",
+  IBAN: "IBAN",
+  ACCOUNT: "Account number that is not an IBAN",
+  ATM: "ATM ID",
+  CARD: "Card number",
+  EMAIL: "Email address",
+  PHONE: "Phone number",
+  REF: "Invoice, order or contract number",
+};
 
 const SEVERITY_BADGE: Record<Severity, string> = {
   red: "border-red-300 bg-red-100 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
@@ -42,6 +44,7 @@ const SEVERITY_BADGE: Record<Severity, string> = {
 
 const TRANSACTION_LIMIT = 200;
 const COUNTERPARTY_LIMIT = 50;
+const LEAK_PLACE_LIMIT = 50;
 
 const formatAmount = (n: number) =>
   n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -56,32 +59,49 @@ const formatDate = (d: Date | null) =>
 
 const mono = "font-mono text-xs";
 
-type Check =
-  | { status: "ok"; masked: MaskedCase; leakCount: number; leakTypes: LeakKind[]; ordinaryNames: string[] }
-  | { status: "error" };
-
 const BANNER = {
   ok: "border-l-green-500 bg-green-50 text-green-900 dark:bg-green-950/30 dark:text-green-200",
   failed: "border-l-red-500 bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200",
 };
 
-export function MaskedView({ transactions, summary }: { transactions: Transaction[]; summary: Summary }) {
+function MaskingFailed({ errorType }: { errorType: string }) {
+  return (
+    <div role="status" className={`rounded-md border-l-4 p-3 text-sm font-medium ${BANNER.failed}`}>
+      Masking failed ({errorType}) – nothing can be sent to AI
+    </div>
+  );
+}
+
+/**
+ * Catches errors while this tab renders, so a failure here never removes the Original tab or the
+ * loaded analysis. Only the error type is kept, never its message (it could contain data).
+ */
+class MaskedViewBoundary extends Component<{ children: ReactNode }, { errorType: string | null }> {
+  state = { errorType: null as string | null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { errorType: error instanceof Error ? error.name : "UnknownError" };
+  }
+
+  render() {
+    return this.state.errorType ? <MaskingFailed errorType={this.state.errorType} /> : this.props.children;
+  }
+}
+
+type MaskedViewProps = { transactions: Transaction[]; summary: Summary };
+
+export function MaskedView(props: MaskedViewProps) {
+  return (
+    <MaskedViewBoundary>
+      <MaskedViewContent {...props} />
+    </MaskedViewBoundary>
+  );
+}
+
+function MaskedViewContent({ transactions, summary }: MaskedViewProps) {
   const [showJson, setShowJson] = useState(false);
-
-  const check = useMemo((): Check => {
-    // Fail closed: if masking or the leak check throws, nothing is shown and nothing can be sent.
-    try {
-      const { masked, tokenMap, ordinaryNames } = maskCase(transactions, summary, computeFlags(transactions));
-      // Last check, on the exact object that would be sent.
-      const { values, kinds } = checkLeaks(masked, tokenMap);
-      // The token map is not returned from here, so nothing below can read the real values.
-      return { status: "ok", masked, leakCount: values.length, leakTypes: kinds, ordinaryNames };
-    } catch {
-      return { status: "error" };
-    }
-  }, [transactions, summary]);
-
-  const failed = check.status === "error" || check.leakCount > 0;
+  // Fail closed: only the "clean" state carries a payload (see lib/ai-view.ts).
+  const view = useMemo(() => buildAiView(transactions, summary), [transactions, summary]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -90,36 +110,29 @@ export function MaskedView({ transactions, summary }: { transactions: Transactio
         with tokens in this browser; the real values never leave it.
       </p>
 
-      <div role="status" className={`rounded-md border-l-4 p-3 text-sm font-medium ${failed ? BANNER.failed : BANNER.ok}`}>
-        {check.status === "error" ? (
-          "Masking failed – nothing can be sent to AI"
-        ) : check.leakCount > 0 ? (
-          <>
-            Leak check failed: {check.leakCount} {check.leakCount === 1 ? "value" : "values"}
-            <span className="block font-normal">
-              Affected token types: {check.leakTypes.join(", ")}. The payload is hidden and must not be sent.
-            </span>
-          </>
-        ) : (
-          <>
-            No known identifiers found in the AI payload
-            <span className="block font-normal">
-              Descriptions are reduced to allowed words; everything else is {REDACTED}.
-            </span>
-          </>
-        )}
-      </div>
+      {view.status === "error" ? (
+        <MaskingFailed errorType={view.errorType} />
+      ) : view.status === "leaks" ? (
+        <LeakReport leakCount={view.leakCount} places={view.places} />
+      ) : (
+        <div role="status" className={`rounded-md border-l-4 p-3 text-sm font-medium ${BANNER.ok}`}>
+          No known identifiers found in the AI payload
+          <span className="block font-normal">
+            Descriptions are reduced to allowed words; everything else is {REDACTED}.
+          </span>
+        </div>
+      )}
 
-      {check.status === "ok" && check.ordinaryNames.length > 0 && (
+      {view.status !== "error" && view.ordinaryNames.length > 0 && (
         <p className="text-sm text-muted-foreground">
           These counterparty names are ordinary words: they are masked in the counterparty fields but kept where the
-          same words appear in descriptions: {check.ordinaryNames.join(", ")}.
+          same words appear in descriptions: {view.ordinaryNames.join(", ")}.
         </p>
       )}
 
       <Legend />
 
-      {check.status === "ok" && !failed && (
+      {view.status === "clean" && (
         <>
           <div>
             <Button variant="outline" size="sm" onClick={() => setShowJson((v) => !v)}>
@@ -128,13 +141,34 @@ export function MaskedView({ transactions, summary }: { transactions: Transactio
           </div>
           {showJson ? (
             <pre className="max-h-[32rem] overflow-auto rounded-md border bg-muted/40 p-3 text-xs">
-              {JSON.stringify(check.masked, null, 2)}
+              {JSON.stringify(view.masked, null, 2)}
             </pre>
           ) : (
-            <MaskedTables masked={check.masked} />
+            <MaskedTables masked={view.masked} />
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Where the leak check found original values: rows, fields and types, never the values. */
+function LeakReport({ leakCount, places }: { leakCount: number; places: LeakPlace[] }) {
+  return (
+    <div role="status" className={`rounded-md border-l-4 p-3 text-sm ${BANNER.failed}`}>
+      <p className="font-medium">
+        Leak check failed: {leakCount} {leakCount === 1 ? "value" : "values"}
+      </p>
+      <p>The payload is hidden and must not be sent. Found in:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {places.slice(0, LEAK_PLACE_LIMIT).map((p, i) => (
+          <li key={i}>
+            {p.rows.length > 0 ? `${p.rows.length === 1 ? "Row" : "Rows"} ${p.rows.join(", ")}` : "Summary"} · {p.field} ·{" "}
+            <span className={mono}>{p.kinds.join(", ")}</span>
+          </li>
+        ))}
+      </ul>
+      {places.length > LEAK_PLACE_LIMIT && <p className="mt-1">+{places.length - LEAK_PLACE_LIMIT} more</p>}
     </div>
   );
 }
@@ -147,7 +181,7 @@ function Legend() {
       </CardHeader>
       <CardContent>
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {LEGEND.map(({ kind, meaning }) => (
+          {(Object.entries(LEGEND) as [TokenKind, string][]).map(([kind, meaning]) => (
             <div key={kind} className="flex items-baseline gap-2">
               <dt className={`${mono} font-semibold`}>{kind}_n</dt>
               <dd className="text-muted-foreground">{meaning}</dd>

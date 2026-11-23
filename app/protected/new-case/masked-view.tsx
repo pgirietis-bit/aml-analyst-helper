@@ -154,7 +154,7 @@ function MaskedViewContent({ transactions, summary, blockedReasons }: MaskedView
 
       {(view.status === "clean" || view.status === "leaks") && genericNames.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          These counterparty names are generic payment terms: they are masked in the counterparty fields but kept
+          <span className="font-medium text-foreground">Not sent to AI:</span> these counterparty names are generic payment terms: they are masked in the counterparty fields but kept
           where the same words appear in descriptions: {genericNames.join(", ")}.
         </p>
       )}

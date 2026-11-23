@@ -25,6 +25,8 @@
       "Bash(git grep*--textconv*)",
       "Bash(git checkout -- *)",
       "Bash(git checkout* -- *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout* .)",
       "Bash(git restore*)",
       "Bash(git reset --hard*)",
       "Bash(git reset* --hard*)",

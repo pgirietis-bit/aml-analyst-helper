@@ -22,6 +22,7 @@ Base: official `with-supabase` Next.js starter.
 - When the feature is done and tests pass, tell me and **wait for my permission to push**. Only after I say so, push the branch and open a pull request to `main` with a clear description of what was done and how to test it.
 - **Never merge without my explicit approval.** Wait until I say the PR can be merged.
 - After merging: switch to `main`, pull, then **delete the branch both locally and on GitHub** (`git branch -d <branch>` and `git push origin --delete <branch>`).
+- Never run commands that discard uncommitted work or rewrite history without asking me first: git checkout -- <file>, git checkout ., git restore, git reset --hard, git clean, git stash drop, git rebase, git push --force. To undo part of a file, edit it back by hand or save a copy first (git stash / git diff > backup.patch).
 
 ## Commit messages
 - Every commit message must clearly describe **what was done**, in English, imperative mood, max ~72 characters in the first line. Add a short body if more context is useful.
@@ -64,5 +65,3 @@ Base: official `with-supabase` Next.js starter.
 ## Planned structure
 lib/mask.ts, lib/summary.ts (+ tests), app/api/narrative/route.ts, app/api/delete-my-data/route.ts,
 app/(app)/new, app/(app)/cases, sample-data/*.csv
-
-Keep reports short: max ~20 lines, findings only, no restating the plan.

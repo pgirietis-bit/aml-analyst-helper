@@ -801,15 +801,18 @@ const compactForm = (folded: string) => folded.replace(/[^\p{L}\p{N}]/gu, "");
  * Dates the leak check accepts. Written separately from the masker's patterns on purpose, so a
  * mistake in lib/mask-config.ts cannot hide a leak: YYYY-MM-DD [HH:MM[:SS]], DD.MM.YYYY,
  * DD/MM/YYYY, MM/YYYY, MM.YYYY, YYYY-MM, "15 jan 2026", "jan 15, 2026", "january 2026" (folded text).
+ * Only a date that stands alone counts: a digit joined to it by punctuation without whitespace
+ * ("2026-03-0042", "0042/03/2026") makes the whole run one number.
  */
 const LEAK_CHECK_DATE = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ t](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?z?)?` +
+  String.raw`(?<![\p{L}\p{N}])(?<!\d[^\s\p{L}\p{N}]*)` +
+    String.raw`(?:(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ t](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?z?)?` +
     String.raw`|(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./](?:19|20)\d\d` +
     String.raw`|(?:0?[1-9]|[12]\d|3[01]) (?:${MONTHS.join("|")}) (?:19|20)\d\d` +
     String.raw`|(?:${MONTHS.join("|")}) (?:0?[1-9]|[12]\d|3[01]),? (?:19|20)\d\d` +
     String.raw`|(?:${MONTHS.join("|")}) (?:19|20)\d\d` +
     String.raw`|(?:19|20)\d\d-(?:0[1-9]|1[0-2])` +
-    String.raw`|(?:0[1-9]|1[0-2])[/.](?:19|20)\d\d)(?![\p{L}\p{N}])`,
+    String.raw`|(?:0[1-9]|1[0-2])[/.](?:19|20)\d\d)(?![\p{L}\p{N}])(?![^\s\p{L}\p{N}]*\d)`,
   "gu",
 );
 

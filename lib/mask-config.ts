@@ -34,13 +34,22 @@ const DAY_2 = R`(?:0[1-9]|[12]\d|3[01])`;
 const YEAR = R`(?:19|20)\d{2}`;
 
 /**
+ * A date stands alone: no digit is joined to it through punctuation without whitespace, before or
+ * after. "2026-03-0042", "15.03.2026.4821" and "0042/03/2026" are one number, not a date; in
+ * "Rent 01/2026, 02/2026" and "02.08.2026 500 EUR" whitespace ends the run and the dates stay.
+ */
+const DATE_START = START + R`(?<!\d[^\p{L}\p{N}\s]*)`;
+const DATE_END = END + R`(?![^\p{L}\p{N}\s]*\d)`;
+
+/**
  * The only dates kept in descriptions (a year 1900-2099 on its own is kept as a short number):
  * YYYY-MM-DD (optionally with a time), DD.MM.YYYY, DD/MM/YYYY, MM/YYYY, MM.YYYY, YYYY-MM, and with
  * a month name and a 4-digit year: "15 Jan 2026", "15 January 2026", "January 2026", "Jan 15, 2026".
- * Full forms come first so that "2026-08-02" is not cut to "2026-08".
+ * Only standalone dates (see DATE_START / DATE_END). Full forms come first so that "2026-08-02" is
+ * not cut to "2026-08".
  */
 const DATE =
-  START +
+  DATE_START +
   `(?:${YEAR}-${MONTH_2}-${DAY_2}(?:[ T](?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?Z?)?` +
   `|${DAY}[./]${MONTH_NUM}[./]${YEAR}` +
   `|${DAY} ${MONTH} ${YEAR}` +
@@ -48,7 +57,7 @@ const DATE =
   `|${MONTH} ${YEAR}` +
   `|${YEAR}-${MONTH_2}` +
   `|${MONTH_2}[/.]${YEAR})` +
-  END;
+  DATE_END;
 
 /** Currency codes and symbols; a reference keyword does not apply to "500 EUR" or "€500". */
 const COMMON_CURRENCIES = ["eur", "usd", "gbp", "chf", "pln", "sek", "nok", "dkk", "czk", "huf", "ron", "btc", "eth", "usdt", "usdc"];
@@ -111,6 +120,7 @@ export const maskConfig = deepFreeze({
    */
   refKeywords: [
     "invoice", "inv", "order", "contract", "agreement", "reference", "ref", "receipt", "booking", "no", "nr",
+    "fv", "sf", "faktura", "faktūra",
     "sąskaita", "sąskaitos", "sąskaitą", "užsakymas", "užsakymo", "užsakymą", "sutartis", "sutarties", "sutartį",
   ],
 

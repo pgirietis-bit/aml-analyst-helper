@@ -689,6 +689,23 @@ describe("dates and years", () => {
     ]);
   });
 
+  it("treats a date joined to more digits by punctuation as one number: REF after a keyword, else [REDACTED]", () => {
+    const { out } = maskDescs([
+      "Payment 2026-03-0042", "Paid 15.03.2026.4821", "0042/03/2026",
+      "Invoice 2026-03-0042", "Invoice 15.03.2026.4821", "FV 0042/03/2026", "SF 2026-03-0042", "faktūra 2026-03-0042", "Faktura 0042/03/2026",
+    ]);
+    expect(out.slice(0, 3)).toEqual([`Payment ${REDACTED}`, `Paid ${REDACTED}`, REDACTED]);
+    expect(out.slice(3)).toEqual([
+      expect.stringMatching(/^Invoice REF_\d+$/), expect.stringMatching(/^Invoice REF_\d+$/), expect.stringMatching(/^FV REF_\d+$/),
+      expect.stringMatching(/^SF REF_\d+$/), expect.stringMatching(/^faktūra REF_\d+$/), expect.stringMatching(/^Faktura REF_\d+$/),
+    ]);
+  });
+
+  it("keeps dates that whitespace separates from other digits", () => {
+    const texts = ["Rent 01/2026, 02/2026", "paid 02.08.2026 500 EUR", "paid 500 EUR on 02.08.2026", "on 2026-08-02 08:30 1234"];
+    expect(maskDescs(texts).out).toEqual(texts);
+  });
+
   it.each(["born 14.05.2024", "DOB: 2024-05-14", "date of birth 14 May 2024", "gim. 2024-05-14", "gimusi 14/05/2024", "Gimęs 14.05.2024", "born in 2024", "born 05/2024", "dob May 2024"])(
     "redacts every number within 5 words after a birth keyword: %s",
     (text) => {
@@ -971,6 +988,15 @@ describe("findLeaks / checkLeaks", () => {
     expect(findLeaks("from Siaures Prekyba", tokenMap)).toEqual(["UAB Šiaurės Prekyba"]);
     expect(findLeaks("from Ｐｅｔｒｏｖ", tokenMap)).toEqual(["Ivan Petrov"]);
     expect(findLeaks("from Iv​an Pet­rov", tokenMap)).toContain("Ivan Petrov");
+  });
+
+  it("counts a date joined to more digits by punctuation as one number, and keeps standalone dates", () => {
+    for (const s of ["Payment 2026-03-0042", "Paid 15.03.2026.4821", "FV 0042/03/2026"]) {
+      expect(findLeakTypes({ d: s }, {}), s).toEqual(["NUMBER"]);
+    }
+    for (const s of ["Rent 01/2026, 02/2026", "paid 02.08.2026 500 EUR", "on 2026-08-02 08:30 1234"]) {
+      expect(findLeakTypes({ d: s }, {}), s).toEqual([]);
+    }
   });
 
   it("removes every format and default-ignorable character before matching", () => {

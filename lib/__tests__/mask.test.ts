@@ -287,6 +287,19 @@ describe("payment_desc (allow-list)", () => {
     expect(out).toEqual([`Loan to ${REDACTED}`, `Loan to ${REDACTED}`]);
   });
 
+  // One of each kind: bidi isolates, Mongolian vowel separator, word joiner, Arabic letter mark,
+  // a tag character, a variation selector, ZWNJ / ZWJ and the Hangul filler (default-ignorable).
+  const INVISIBLE_CHARS = ["⁦", "⁧", "⁨", "⁩", "᠎", "⁠", "؜", "\u{E0041}", "️", "‌", "‍", "ㅤ"];
+
+  it.each(INVISIBLE_CHARS.map((c) => [`U+${c.codePointAt(0)!.toString(16).toUpperCase()}`, c]))(
+    "masks a name of allowed words split by an invisible character (%s)",
+    (_, c) => {
+      const { out, masked, tokenMap } = maskDescs([`Goods from Sun${c}rise`, `Gift to Sun${c}day Trading`], ["Sunrise UAB", "Sunday Trading"]);
+      expect(out).toEqual(["Goods from COMPANY_1", "Gift to PERSON_1"]);
+      expect(findLeaks(masked, tokenMap)).toEqual([]);
+    },
+  );
+
   it("replaces a counterparty name with the same token as the name column (case and diacritics ignored)", () => {
     const { masked } = maskTransactions([
       tx({ counterpartyName: "Žydrūnas Šimkus", paymentDesc: "Loan return to ZYDRUNAS simkus, thanks" }),
@@ -958,6 +971,14 @@ describe("findLeaks / checkLeaks", () => {
     expect(findLeaks("from Siaures Prekyba", tokenMap)).toEqual(["UAB Šiaurės Prekyba"]);
     expect(findLeaks("from Ｐｅｔｒｏｖ", tokenMap)).toEqual(["Ivan Petrov"]);
     expect(findLeaks("from Iv​an Pet­rov", tokenMap)).toContain("Ivan Petrov");
+  });
+
+  it("removes every format and default-ignorable character before matching", () => {
+    const { tokenMap } = maskTransactions([tx({ counterpartyName: "Sunrise UAB" }), tx({ counterpartyName: "Sunday Trading" })]);
+    for (const c of ["⁦", "⁩", "᠎", "؜", "\u{E0041}", "️", "‍", "ㅤ"]) {
+      expect(findLeaks(`from Sun${c}rise`, tokenMap), `U+${c.codePointAt(0)!.toString(16)}`).toEqual(["Sunrise UAB"]);
+      expect(findLeaks(`from Sun${c}day Trading`, tokenMap), `U+${c.codePointAt(0)!.toString(16)}`).toEqual(["Sunday Trading"]);
+    }
   });
 
   it("detects a leaked IBAN or ATM ID, also reformatted", () => {

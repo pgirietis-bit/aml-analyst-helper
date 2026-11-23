@@ -86,12 +86,16 @@ export type MaskedCase = {
 
 // ---------- text normalisation ----------
 
-/** Soft hyphen, zero-width and direction marks: invisible, but they split words. */
-const INVISIBLE = /[­​-‏‪-‮⁠-⁤﻿]/g;
+/**
+ * Every Unicode format character (Cf: soft hyphen, zero-width, direction marks and isolates, tag
+ * characters, ...), every default-ignorable code point (variation selectors, fillers, ...) and the
+ * Mongolian vowel separator: invisible, but they would split words ("Sun⁦rise").
+ */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}᠎]/gu;
 const SPECIAL_LETTERS: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe", ı: "i", þ: "th" };
 
-/** Full-width and compatibility characters folded (NFKC), invisible characters removed. */
-const cleanText = (s: string) => s.normalize("NFKC").replace(INVISIBLE, "");
+/** Invisible characters removed (before and after NFKC), full-width and compatibility characters folded. */
+const cleanText = (s: string) => s.replace(INVISIBLE, "").normalize("NFKC").replace(INVISIBLE, "");
 
 /** Printable ASCII only: nothing to normalise. */
 const PLAIN_ASCII = /^[\x20-\x7e]*$/;
@@ -812,6 +816,12 @@ const LEAK_CHECK_DATE = new RegExp(
 /** Digit groups joined across any characters that are not letters or digits ("390'010 100—01"). */
 const LEAK_CHECK_NUMBER = /\d+(?:[^\p{L}\p{N}]+\d+)*/gu;
 
+/**
+ * Invisible characters the leak check removes before matching. Written separately from the
+ * masker's list on purpose: format characters, default-ignorable code points, U+180E.
+ */
+const LEAK_CHECK_IGNORABLE = new RegExp(String.raw`[\p{Cf}\p{Default_Ignorable_Code_Point}\u{180E}]`, "gu");
+
 /** Amounts that lib/flags.ts writes into flag reasons ("4,300.00 EUR"), not identifiers. */
 const REASON_AMOUNT = /\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
 
@@ -959,7 +969,8 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     const numbers: string[] = [];
     // Only tokens this masking run issued are removed (a letter in their place keeps the digits
     // around them apart); other token-shaped text is checked as is.
-    const folded = fold(s.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " x " : t)));
+    const visible = s.replace(LEAK_CHECK_IGNORABLE, "");
+    const folded = fold(visible.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " x " : t)));
     words.search(wordForm(folded), (id) => ids.add(id));
     compact.search(compactForm(folded), (id) => ids.add(id));
     for (const run of folded.replace(LEAK_CHECK_DATE, " x ").match(LEAK_CHECK_NUMBER) ?? []) {

@@ -150,7 +150,7 @@ describe("messy fixture", () => {
   const json = JSON.stringify(masked);
 
   it("parses every row", () => {
-    expect(transactions).toHaveLength(9);
+    expect(transactions).toHaveLength(10);
   });
 
   it("removes names (with and without diacritics), a non-counterparty name and an address", () => {
@@ -839,8 +839,35 @@ describe("raw input values never reach the payload (checked without findLeaks)",
      see services supplies tel terminal testosterone enanthate anavar clenbuterol tren to transfer uz vitamins
      withdrawal call eur uab sro s r o supply mg mcg iu x`.split(/\s+/),
   );
-  /** Strict dates, as the rules keep them; removed before looking for numbers. */
-  const STRICT_DATE = /\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|\d{1,2}[./]\d{1,2}[./]\d{4}/g;
+  /**
+   * Valid numeric strict dates (month 1-12, day 1-31, year 1900-2099) that stand alone: no digit
+   * joined to them by punctuation without whitespace. Removed before looking for numbers.
+   */
+  const Y = String.raw`(?:19|20)\d\d`;
+  const MM = String.raw`(?:0[1-9]|1[0-2])`;
+  const DD = String.raw`(?:0[1-9]|[12]\d|3[01])`;
+  const M = String.raw`(?:0?[1-9]|1[0-2])`;
+  const D = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
+  const STRICT_DATE = new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?<!\d[^\s\p{L}\p{N}]*)` +
+      `(?:${Y}-${MM}-${DD}(?: (?:[01]\\d|2[0-3]):[0-5]\\d)?|${D}[./]${M}[./]${Y}|${MM}[/.]${Y}|${Y}-${MM})` +
+      String.raw`(?![\p{L}\p{N}])(?![^\s\p{L}\p{N}]*\d)`,
+    "gu",
+  );
+  /** Full numeric dates, for the old-date check: [year, month, day] from YYYY-MM-DD, DD.MM.YYYY or DD/MM/YYYY. */
+  const fullDate = (s: string): Date | null => {
+    const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    const dmy = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(s);
+    if (iso) return new Date(Date.UTC(+iso[1], +iso[2] - 1, +iso[3]));
+    if (dmy) return new Date(Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1]));
+    return null;
+  };
+  /** Dates written with an English month name, for the birth window ("7 Mar 2024", "May 14, 1990"). */
+  const TEXT_DATE = /(?:\d{1,2} )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?: \d{1,2},?)? (?:19|20)\d\d/gi;
+  /** Birth keywords and window, as the product rule states them (not read from lib/mask-config.ts). */
+  const BIRTH_WORDS = new Set(["born", "dob", "birth", "birthday", "gimes", "gimusi", "gim"]);
+  const BIRTH_WINDOW_WORDS = 5;
+  const OLD_DATE_YEARS = 5;
   const UNIT_WORD = /^(?:\d{1,4}(?:mg|mcg|iu)|x\d{1,3})$/;
 
   /** Values from the name, IBAN, description, payment type and country cells that must not appear. */
@@ -867,6 +894,24 @@ describe("raw input values never reach the payload (checked without findLeaks)",
         if (digits.length >= 5) numbers.add(digits);
       }
     };
+    // Dates of birth: any date within the birth window after a birth keyword, and any full date at
+    // least OLD_DATE_YEARS before the earliest transaction in the file.
+    const birthDates = new Set<string>();
+    const days = rows.slice(1).map((r) => new Date(`${cell(r, "date").slice(0, 10)}T00:00:00Z`)).filter((d) => !Number.isNaN(d.getTime()));
+    const earliest = days.length > 0 ? new Date(Math.min(...days.map((d) => d.getTime()))) : null;
+    const oldLimit = earliest && new Date(Date.UTC(earliest.getUTCFullYear() - OLD_DATE_YEARS, earliest.getUTCMonth(), earliest.getUTCDate()));
+    const addBirthDates = (text: string) => {
+      const words = text.split(/\s+/);
+      words.forEach((w, i) => {
+        if (!BIRTH_WORDS.has(fold(w).replace(/[^\p{L}]/gu, ""))) return;
+        const window = words.slice(i + 1, i + 1 + BIRTH_WINDOW_WORDS).join(" ");
+        for (const d of [...(window.match(STRICT_DATE) ?? []), ...(window.match(TEXT_DATE) ?? [])]) birthDates.add(d);
+      });
+      for (const d of text.match(STRICT_DATE) ?? []) {
+        const day = fullDate(d);
+        if (day && oldLimit && day < oldLimit) birthDates.add(d);
+      }
+    };
     const wholeValues = new Set<string>();
     for (const row of rows.slice(1)) {
       for (const value of [cell(row, "counterparty_name"), cell(row, "counterparty_iban")]) {
@@ -882,9 +927,10 @@ describe("raw input values never reach the payload (checked without findLeaks)",
         for (const email of text.match(/\S+@\S+/g) ?? []) wholeValues.add(email.replace(/[,.;]$/, ""));
         addWords(text.replace(/\S+@\S+/g, " "));
         addNumbers(text);
+        addBirthDates(text);
       }
     }
-    return { wholeValues, words, numbers };
+    return { wholeValues, words, numbers, birthDates };
   }
 
   /** True when `digits` appear in `text`, with any separators between digits (also JSON escapes such as \t) ignored. */
@@ -903,6 +949,14 @@ describe("raw input values never reach the payload (checked without findLeaks)",
     expect([...messy.wholeValues]).toEqual(expect.arrayContaining(["Kaunas", "siaures.prekyba@example.com"]));
     expect([...messy.words]).toEqual(expect.arrayContaining(["Petrauskas", "Vilnius", "kodas"]));
     expect([...messy.numbers]).toEqual(expect.arrayContaining(["39001010001", "37061234567", "4111111111111111", "01103"]));
+    expect([...messy.birthDates].sort()).toEqual(["03.02.2015", "14.05.1990", "2024-05-14", "7 Mar 2024"]);
+  });
+
+  it("does not treat invalid or joined date shapes as dates", () => {
+    const desc = "a 3900-10-10 b 99/99/1234 c 1390010-10-01 d 2026-03-0042 e 0042/03/2026 f 2026-08-02 08:30 g 02.08.2026 500 EUR";
+    const csv = `date,direction,amount,counterparty_name,payment_desc,payment_status\n2026-08-02,IN,1,A,${desc},accepted`;
+    const { numbers } = rawIdentifiers(csv);
+    expect([...numbers].sort()).toEqual(["0042032026", "13900101001", "2026030042", "39001010", "99991234"]);
   });
 
   it("finds digits after a word and across any separator", () => {
@@ -915,8 +969,13 @@ describe("raw input values never reach the payload (checked without findLeaks)",
     const csv = readFileSync(join(__dirname, ...path), "utf8");
     const { masked } = maskTransactions(parseTransactionsCsv(csv).transactions);
     const json = JSON.stringify(masked);
-    const { wholeValues, words, numbers } = rawIdentifiers(csv);
+    const { wholeValues, words, numbers, birthDates } = rawIdentifiers(csv);
     expect(words.size + numbers.size).toBeGreaterThan(0);
+    // Dates of birth: never in the payload, neither as digits nor as written.
+    for (const date of birthDates) {
+      expect(fold(json).includes(fold(date)), date).toBe(false);
+      if (/^[\d./ :-]+$/.test(date)) expect(hasDigits(json, date.replace(/\D/g, "")), date).toBe(false);
+    }
     for (const value of wholeValues) {
       const digits = value.replace(/\D/g, "");
       expect(hasWord(json, value) || (digits.length >= 5 && hasDigits(json, digits)), value).toBe(false);

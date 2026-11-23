@@ -63,3 +63,5 @@ Base: official `with-supabase` Next.js starter.
 ## Planned structure
 lib/mask.ts, lib/summary.ts (+ tests), app/api/narrative/route.ts, app/api/delete-my-data/route.ts,
 app/(app)/new, app/(app)/cases, sample-data/*.csv
+
+Keep reports short: max ~20 lines, findings only, no restating the plan.

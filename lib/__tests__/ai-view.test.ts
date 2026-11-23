@@ -123,8 +123,35 @@ describe("describePath", () => {
     expect(describePath(["summary", "counterparties", 0, "name"], masked)).toEqual({ rows: [], field: "summary counterparty name" });
     expect(describePath(["transactions", 0, "paymentDesc", "(key)"], masked)).toEqual({
       rows: [7],
-      field: "name of the description field",
+      field: "name of a field in description",
     });
+  });
+
+  it("uses only fixed field labels, never a step of the path", () => {
+    const { transactions, summary } = demo();
+    const { masked } = maskCase(transactions, summary, computeFlags(transactions));
+    expect(describePath(["summary", "totals", "inTotals", "Ivan Petrov", "(key)"], masked)).toEqual({
+      rows: [],
+      field: "summary name of a field in IN totals",
+    });
+    expect(describePath(["transactions", 0, "Ivan Petrov"], masked).field).toBe("unknown field");
+    expect(describePath(["Ivan Petrov", "(key)"], masked).field).toBe("name of an unknown field");
+    expect(describePath(["flags", 0, "reasonParams", "kind"], masked).field).toBe("flag reason parameters");
+  });
+
+  it("never shows a leaked object key in the leak report", () => {
+    const { transactions, summary } = demo();
+    const view = buildAiView(transactions, summary, [], {
+      maskCase: (...args) => {
+        const result = maskCase(...args);
+        result.masked.summary.totals.inTotals["Ivan Petrov"] = 1;
+        return result;
+      },
+      checkLeaks,
+      computeFlags,
+    });
+    expect(view.status).toBe("leaks");
+    expect(isRawFree(view)).toBe(true);
   });
 });
 

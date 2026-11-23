@@ -46,8 +46,13 @@ export function logMaskingError(error: unknown): void {
   console.error(`Masking failed: ${errorTypeOf(error)}\n${frames.join("\n")}`);
 }
 
-/** Readable names of payload fields. */
-const FIELD_LABELS: Record<string, string> = {
+/**
+ * Readable names of payload fields. The leak report only ever shows these (or "unknown field"),
+ * never a step of the path itself: an object key could be a leaked value.
+ */
+const FIELD_LABELS: Readonly<Record<string, string>> = {
+  reasonTemplate: "reason template",
+  reasonParams: "reason parameters",
   paymentDesc: "description",
   paymentType: "payment type",
   counterpartyName: "counterparty name",
@@ -74,13 +79,14 @@ export function describePath(path: PayloadPath, masked: MaskedCase): { rows: num
   let field = "";
   for (const step of path) {
     if (step === "(key)") {
-      field = `name of the ${field || "field"} field`;
+      field = field ? `name of a field in ${field}` : "name of an unknown field";
       break;
     }
     if (typeof step === "string") {
       if (step === "flags" || step === "accountFlags") inFlag = true;
       if (step === "counterparties" || step === "totals") inSummary = true;
-      field = FIELD_LABELS[step] ?? step;
+      // Only fixed labels are used; any other step (a container or an object key) keeps the last label.
+      if (Object.prototype.hasOwnProperty.call(FIELD_LABELS, step)) field = FIELD_LABELS[step];
     }
     node = node !== null && typeof node === "object" ? (node as Record<string | number, unknown>)[step] : undefined;
     if (node !== null && typeof node === "object" && !Array.isArray(node)) {
@@ -90,7 +96,7 @@ export function describePath(path: PayloadPath, masked: MaskedCase): { rows: num
     }
   }
   const prefix = inFlag ? "flag " : inSummary && rows.length === 0 ? "summary " : "";
-  return { rows, field: `${prefix}${field}` };
+  return { rows, field: `${prefix}${field || "unknown field"}` };
 }
 
 /**

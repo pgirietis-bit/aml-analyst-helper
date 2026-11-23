@@ -1,6 +1,7 @@
 import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { flagsConfig, type FlagsConfig } from "./flags-config";
+import { MAX_INPUT_ROWS } from "./parse-csv";
 import type { CountryRiskKind, Flag, FlagReason, ReasonParamsByTemplate, ReasonTemplate, Severity, Transaction } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -102,10 +103,17 @@ const REASON_PARAM_KEYS: { [T in ReasonTemplate]: (keyof ReasonParamsByTemplate[
 };
 
 const KINDS: readonly string[] = ["ATM withdrawal", "IN transfer", "IN payment", "OUT transfer", "OUT payment"] satisfies CountryRiskKind[];
+/**
+ * Row numbers and counts can never exceed the input limit (lib/parse-csv.ts MAX_INPUT_ROWS; the
+ * header is row 1), so a larger value in a reason cannot be ours: it could be an identifier.
+ * Used only inside functions, so the import cycle with lib/parse-csv.ts is harmless.
+ */
+const maxRowNumber = () => MAX_INPUT_ROWS + 1;
 const isAmount = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
-const isCount = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
-const isRow = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 1;
-const isRows = (v: unknown) => Array.isArray(v) && v.every(isRow);
+const isWhole = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+const isCount = (v: unknown) => isWhole(v) && (v as number) <= MAX_INPUT_ROWS;
+const isRow = (v: unknown) => isWhole(v) && (v as number) >= 1 && (v as number) <= maxRowNumber();
+const isRows = (v: unknown) => Array.isArray(v) && v.length <= MAX_INPUT_ROWS && v.every(isRow);
 const isCurrency = (v: unknown) => v === "" || (typeof v === "string" && isCurrencyCode(v));
 const isCountry = (v: unknown) => typeof v === "string" && isCountryCode(v);
 const isRisk = (v: unknown) => v === "red" || v === "yellow";
@@ -129,7 +137,7 @@ export function isValidReason(r: unknown, config: FlagsConfig = flagsConfig): r 
       return typeof p.kind === "string" && KINDS.includes(p.kind) && isAmount(p.amount) && isCurrency(p.currency) && isCountry(p.country) && isRisk(p.risk);
     case "pass-through":
       return (
-        isAmount(p.outAmount) && isCurrency(p.currency) && isRow(p.outRow) && isCount(p.percent) && isAmount(p.inAmount) &&
+        isAmount(p.outAmount) && isCurrency(p.currency) && isRow(p.outRow) && isWhole(p.percent) && isAmount(p.inAmount) &&
         isAmount(p.windowDays) && isRows(p.inRows) &&
         ((p.country === null && p.risk === null) || (isCountry(p.country) && isRisk(p.risk)))
       );

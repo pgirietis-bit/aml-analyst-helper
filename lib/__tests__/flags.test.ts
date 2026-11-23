@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { computeFlags, flagLabel, isValidReason, renderReason } from "../flags";
 import { flagsConfig } from "../flags-config";
-import { parseTransactionsCsv } from "../parse-csv";
+import { MAX_INPUT_ROWS, parseTransactionsCsv } from "../parse-csv";
 import type { Transaction } from "../types";
 
 let nextRow = 2;
@@ -393,5 +393,21 @@ describe("reason templates", () => {
       { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 3, percent: 1, inAmount: 1, windowDays: 3, inRows: [2], country: "AE", risk: null } },
     ];
     for (const [i, r] of bad.entries()) expect(isValidReason(r), `case ${i}`).toBe(false);
+  });
+
+  it("caps row numbers and counts at the input limits", () => {
+    const pass = (outRow: number, inRows: number[]) => ({
+      reasonTemplate: "pass-through",
+      reasonParams: { outAmount: 1, currency: "EUR", outRow, percent: 12000, inAmount: 1, windowDays: 3, inRows, country: null, risk: null },
+    });
+    const many = (payers: number) => ({ reasonTemplate: "many-small-inbound", reasonParams: { payers, maxAmount: 50, currency: "EUR", windowDays: 3 } });
+    // The last possible row: MAX_INPUT_ROWS data lines after the header.
+    expect(isValidReason(pass(MAX_INPUT_ROWS + 1, [2]))).toBe(true);
+    expect(isValidReason(many(MAX_INPUT_ROWS))).toBe(true);
+    expect(isValidReason(pass(MAX_INPUT_ROWS + 2, [2]))).toBe(false);
+    expect(isValidReason(pass(38001011234, [2]))).toBe(false);
+    expect(isValidReason(pass(3, [39001011235]))).toBe(false);
+    expect(isValidReason(pass(3, Array.from({ length: MAX_INPUT_ROWS + 1 }, () => 2)))).toBe(false);
+    expect(isValidReason(many(MAX_INPUT_ROWS + 1))).toBe(false);
   });
 });

@@ -1202,6 +1202,17 @@ describe("findLeaks / checkLeaks", () => {
       expect(checkLeaks({ flags: [bad[0]] }, tokenMap).values).toContain("22315");
     });
 
+    it("reports a rendered reason whose row numbers exceed the input limit", () => {
+      const f = flag({});
+      const r = {
+        reasonTemplate: "pass-through" as const,
+        reasonParams: { ...params, outRow: 38001011234, inRows: [39001011235] },
+      };
+      const report = checkLeaks({ flags: [{ ...f, ...r, reason: renderReason(r) }] }, {});
+      expect(report.kinds).toEqual(["NUMBER", "REASON"]);
+      expect(report.values).toEqual(expect.arrayContaining(["38001011234", "39001011235"]));
+    });
+
     it("lets a large pass-through flag through: its percentage is not an identifier", () => {
       const transactions = [
         tx({ counterpartyName: "Alpha Trading", direction: "IN", amount: 500, date: new Date(Date.UTC(2026, 7, 1)) }),

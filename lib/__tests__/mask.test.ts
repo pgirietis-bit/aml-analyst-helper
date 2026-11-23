@@ -300,6 +300,21 @@ describe("payment_desc (allow-list)", () => {
     },
   );
 
+  it.each([["U+2066", "⁦"], ["U+E0020", "\u{E0020}"], ["U+061C", "؜"]])(
+    "masks a name whose words an invisible character joins in the name column, written with a space or without (%s)",
+    (_, c) => {
+      const { out, masked, tokenMap } = maskDescs(
+        ["Payment to Home Garden for goods", "Smart Pay top up", "Fast Food invoice", "HomeGarden order"],
+        [`Home${c}Garden UAB`, `Smart${c}Pay UAB`, `Fast${c}Food UAB`],
+      );
+      expect(out).toEqual(["Payment to COMPANY_1 for goods", "COMPANY_2 top up", "COMPANY_3 invoice", "COMPANY_1 order"]);
+      expect(checkLeaks(masked, tokenMap).kinds).toEqual([]);
+      // The leak check finds both spellings on its own.
+      expect(findLeaks("Payment to Home Garden", tokenMap)).toEqual([`Home${c}Garden UAB`]);
+      expect(findLeaks("Payment to HomeGarden", tokenMap)).toEqual([`Home${c}Garden UAB`]);
+    },
+  );
+
   it("replaces a counterparty name with the same token as the name column (case and diacritics ignored)", () => {
     const { masked } = maskTransactions([
       tx({ counterpartyName: "Žydrūnas Šimkus", paymentDesc: "Loan return to ZYDRUNAS simkus, thanks" }),

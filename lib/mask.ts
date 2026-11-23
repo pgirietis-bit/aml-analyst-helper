@@ -99,6 +99,15 @@ const SPECIAL_LETTERS: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß:
 /** Invisible characters removed (before and after NFKC), full-width and compatibility characters folded. */
 const cleanText = (s: string) => s.replace(INVISIBLE, "").normalize("NFKC").replace(INVISIBLE, "");
 
+/**
+ * A name as written, and, when it contains invisible characters, also with each of them read as
+ * a space: "Home⁦Garden UAB" -> also "Home Garden UAB".
+ */
+const nameVariants = (name: string) => {
+  const spaced = name.normalize("NFKC").replace(INVISIBLE, " ");
+  return spaced === name.normalize("NFKC") ? [name] : [name, spaced];
+};
+
 /** Printable ASCII only: nothing to normalise. */
 const PLAIN_ASCII = /^[\x20-\x7e]*$/;
 
@@ -390,17 +399,24 @@ class Masker {
     const token = this.token(kind, name, key);
     this.nameKeys.set(key, token);
     if (generic) return token;
-    this.addName(key.split(" "), token, true);
 
     if (kind === "ATM") {
       // Whole values only: "ATM3703838" (or "ATM 3703838"), never the bare digits ("Order 12 pcs").
+      this.addName(key.split(" "), token, true);
       this.ids.set(compactAll(name), token);
-    } else if (kind === "PERSON") {
-      for (const part of personParts(name, config)) this.addName(foldWords(part), token, false);
-    } else if (kind === "COMPANY") {
-      const core = companyCore(name, config);
-      this.addName(foldWords(core), token, false);
-      for (const w of companyWords(core, config)) this.addName(foldWords(w), token, false);
+      return token;
+    }
+    // An invisible character inside the name may join two words ("Home⁦Garden") or be part of
+    // one ("Sun⁦rise"): the name is registered both ways, so either spelling is masked.
+    for (const variant of nameVariants(name)) {
+      this.addName(foldWords(variant), token, true);
+      if (kind === "PERSON") {
+        for (const part of personParts(variant, config)) this.addName(foldWords(part), token, false);
+      } else if (kind === "COMPANY") {
+        const core = companyCore(variant, config);
+        this.addName(foldWords(core), token, false);
+        for (const w of companyWords(core, config)) this.addName(foldWords(w), token, false);
+      }
     }
     return token;
   }
@@ -969,13 +985,17 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     // evidence. A name made only of allowed words ("Sunday Gold") is searched for as whole words.
     const isName = kind === "PERSON" || kind === "COMPANY" || kind === "PARTY";
     if (isName && isGenericName(original)) continue;
-    const ordinaryWords = isName && foldWords(original).every((w) => !isIdentifyingWord(w));
-    add(original, original, kind, kind === "REF" || ordinaryWords, false);
-    if (kind === "PERSON") for (const part of personParts(original, config)) add(part, original, kind, true, true);
-    if (kind === "COMPANY") {
-      const core = companyCore(original, config);
-      add(core, original, kind, false, true);
-      for (const word of companyWords(core, config)) add(word, original, kind, true, true);
+    // Also with each invisible character read as a space ("Home⁦Garden" -> "Home Garden").
+    const spaced = original.normalize("NFKC").replace(LEAK_CHECK_IGNORABLE, " ");
+    for (const text of new Set([original, spaced])) {
+      const ordinaryWords = isName && foldWords(text).every((w) => !isIdentifyingWord(w));
+      add(text, original, kind, kind === "REF" || ordinaryWords, false);
+      if (kind === "PERSON") for (const part of personParts(text, config)) add(part, original, kind, true, true);
+      if (kind === "COMPANY") {
+        const core = companyCore(text, config);
+        add(core, original, kind, false, true);
+        for (const word of companyWords(core, config)) add(word, original, kind, true, true);
+      }
     }
     if (kind === "ATM") add(digitsOnly(original), original, kind, true, true);
   }

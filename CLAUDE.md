@@ -50,6 +50,7 @@ Base: official `with-supabase` Next.js starter.
 - `payment_desc` is evidence: keep its words (e.g. "Loan return", "Invoice", product names) and mask only the identifiers inside it. Any value from the name/IBAN columns that also appears in `payment_desc` must be replaced with the same token.
 - Kept as-is: amounts, dates, currencies, country codes, direction, payment type, payment status.
 - Tests must prove that no original identifier appears anywhere in the masked output.
+- Before changing masking, read docs/masking-spec.md. Any change to masking must update the spec and tests in the same commit.
 - All LLM calls are server-side only. Keys only in env vars.
 - Never rely on the proxy alone for auth. Every route handler and server action must verify the user server-side (supabase.auth.getUser(), not only getClaims) through one server-only data-access module (`import "server-only"`), and scope every query to that user's ID.
 - Every table has RLS: users see only their own rows. Every schema change is committed as a SQL migration in `supabase/migrations/` (RLS enabled, policies using auth.uid() with USING and WITH CHECK pinned to the owner).

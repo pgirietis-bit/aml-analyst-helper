@@ -15,6 +15,7 @@ Base: official `with-supabase` Next.js starter.
 - Before larger changes, give me a short plan (files to touch, what changes) and wait for my OK.
 - Keep changes small and focused. Explain briefly what you changed and why.
 - **Never run `git push` (to any branch) until I explicitly say so.** Also do not deploy or change Supabase/Vercel settings unless I ask.
+- Reports and review summaries: max ~20 lines, findings only (severity, file, one-line fix). No recap of what went well.
 
 ## Git workflow
 - **Every new feature gets its own branch**, created from an up-to-date `main` (`git checkout main && git pull`, then `git checkout -b feature/<short-name>`, e.g. `feature/csv-upload`). Never work directly on `main`.

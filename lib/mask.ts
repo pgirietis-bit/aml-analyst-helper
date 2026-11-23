@@ -1,3 +1,7 @@
+// Browser only: importing this module from server code fails the build, so raw data is never
+// sent to a server to be masked.
+import "client-only";
+
 import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { copyReason, counterpartyKey, isUnknownCounterparty, isValidReason, renderReason } from "./flags";

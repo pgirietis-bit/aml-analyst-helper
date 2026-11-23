@@ -11,7 +11,7 @@ Any change to masking must update this spec and the tests in the same commit.
 
 | Rule | Reason | Test |
 |---|---|---|
-| Masking, the leak check and the token map run only in the browser (`buildAiView`, called from the "What AI sees" tab). Nothing in `lib/mask.ts` or `lib/ai-view.ts` sends, stores or logs data. | Raw data and the token map must never leave the browser. | Not testable as a unit; enforced by code review. |
+| Masking, the leak check and the token map run only in the browser (`buildAiView`, called from the "What AI sees" tab). Nothing in `lib/mask.ts` or `lib/ai-view.ts` sends, stores or logs data. `lib/mask.ts`, `lib/mask-config.ts` and `lib/ai-view.ts` start with `import "client-only"`, so importing them from server code (a Server Component, Server Action or route handler) fails the build. | Raw data and the token map must never leave the browser; masking on a server would mean uploading the raw CSV first. | Enforced by the build (`npm run build`); not testable as a unit. |
 | The token map (`token -> original value`) is returned by `maskCase` only to `buildAiView`, which never returns it. | The map is the key to unmask, so it must stay in memory. | `ai-view.test.ts › buildAiView › returns a clean, deep-frozen payload when the leak check passes` |
 | The payload is built field by field from explicit `Masked*` types. A field added to `Transaction` or `Summary` is not sent unless it is added to `maskCase`. | New fields must not leak by default. | `mask.test.ts › explicit payload fields › drops fields that are not in the masked types` |
 

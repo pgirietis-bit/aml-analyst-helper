@@ -6,6 +6,9 @@
 // The leak check in lib/mask.ts deliberately does NOT use these patterns: it has its own
 // strict date pattern, so a mistake here cannot hide a leak from it.
 
+// Browser only: importing this module from server code fails the build.
+import "client-only";
+
 import { CURRENCY_CODES } from "./currency-codes";
 import { deepFreeze } from "./deep-freeze";
 

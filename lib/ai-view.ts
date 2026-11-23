@@ -1,3 +1,6 @@
+// Browser only: importing this module from server code fails the build.
+import "client-only";
+
 import { deepFreeze } from "./deep-freeze";
 import { computeFlags } from "./flags";
 import { checkLeaks, maskCase, type LeakKind, type MaskedCase, type PayloadPath } from "./mask";

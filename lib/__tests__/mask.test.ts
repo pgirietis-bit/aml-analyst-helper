@@ -706,6 +706,23 @@ describe("reference numbers", () => {
     expect(Object.keys(tokenMap).filter((t) => t.startsWith("REF_"))).toEqual([]);
   });
 
+  it("masks a number right after a date that follows a reference keyword", () => {
+    // Space, no-break space, ideographic space and line separator all end a run the same way.
+    const SEPARATORS = [" ", String.fromCharCode(0xa0), String.fromCharCode(0x3000), String.fromCharCode(0x2028)];
+    const cases: [string, RegExp][] = [
+      ["Invoice 2026-03 0042", /^Invoice 2026-03 REF_\d+$/],
+      ["INV-2026-03-15 0042", /^INV-2026-03-15 REF_\d+$/],
+      ["Contract 2026-03-15 12:30 0042", /^Contract 2026-03-15 12:30 REF_\d+$/],
+      ["Order 15.03.2026 12 34", /^Order 15\.03\.2026 REF_\d+$/],
+      ...SEPARATORS.map((sep): [string, RegExp] => [`Invoice 2026-03-15${sep}0042`, new RegExp(`^Invoice 2026-03-15${sep.normalize("NFKC")}REF_[0-9]+$`)]),
+    ];
+    const { out, masked, tokenMap } = maskDescs([...cases.map(([text]) => text), "Order 03/2026 2 pcs", "Invoice 2026-03-15 for 0042"]);
+    cases.forEach(([text, expected], i) => expect(out[i], JSON.stringify(text)).toMatch(expected));
+    // A short quantity with a unit stays; a word in between ends the window.
+    expect(out.slice(cases.length)).toEqual(["Order 03/2026 2 pcs", "Invoice 2026-03-15 for 0042"]);
+    expect(checkLeaks(masked, tokenMap).kinds).toEqual([]);
+  });
+
   it("does not turn the same date elsewhere into a leak", () => {
     const { masked, tokenMap } = maskDescs(["Order 2026-03-15", "Paid on 2026-03-15", "Contract 03/2026", "Rent 03/2026"]);
     expect(masked.transactions.map((t) => t.paymentDesc)).toEqual(["Order 2026-03-15", "Paid on 2026-03-15", "Contract 03/2026", "Rent 03/2026"]);

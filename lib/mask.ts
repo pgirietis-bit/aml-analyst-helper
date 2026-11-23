@@ -557,8 +557,12 @@ class Masker {
     if (g.card !== undefined) return this.token("CARD", s, digitsOnly(s));
     if (inBirthWindow) return REDACTED;
     // A standalone strict date is a date, also after a reference keyword ("Order 03/2026"): dates
-    // are not identifiers, so they never become REF values (or leak-check needles).
-    if (g.date !== undefined) return this.isOldDate(s) ? REDACTED : s;
+    // are not identifiers, so they never become REF values (or leak-check needles). It does not end
+    // the keyword window, so a number right after it is still the reference ("Invoice 2026-03 0042").
+    if (g.date !== undefined) {
+      if (afterRefKeyword) state.ref = true;
+      return this.isOldDate(s) ? REDACTED : s;
+    }
     if (afterRefKeyword) {
       // Not a reference: a short amount next to a currency ("Invoice 500 EUR"), or a short
       // quantity with a unit ("Order 2 pcs").

@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
-// No full Content-Security-Policy yet: only frame protection via frame-ancestors.
+// The Content-Security-Policy is set per request (with a nonce) in proxy.ts.
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },

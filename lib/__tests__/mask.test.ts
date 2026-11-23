@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { computeFlags } from "../flags";
+import { computeFlags, renderReason } from "../flags";
 import Papa from "papaparse";
 import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, maskCase, REDACTED, unmask } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
@@ -475,10 +475,13 @@ describe("explicit payload fields", () => {
     const t = { ...tx({ counterpartyName: "Ivan Petrov" }), secretNote: "Ivan Petrov, LT607300010012345678" } as Transaction;
     const summary = buildCounterpartySummary([t]);
     const extraSummary = { ...summary, holderName: "Ivan Petrov" } as Summary;
-    const extraFlag = { id: "F4", severity: "yellow", reason: "x", rowNumbers: [2], counterpartyKey: null, note: "Ivan" } as Flag;
+    const extraFlag = {
+      id: "F4", severity: "yellow", reason: "x", rowNumbers: [2], counterpartyKey: null, note: "Ivan",
+      reasonTemplate: "keyword", reasonParams: { keywords: ["loan"], hidden: "Ivan" },
+    } as unknown as Flag;
     const { masked } = maskCase([t], extraSummary, [extraFlag]);
     const keys = allKeys(masked);
-    for (const extra of ["secretNote", "holderName", "note"]) expect(keys.has(extra), extra).toBe(false);
+    for (const extra of ["secretNote", "holderName", "note", "hidden"]) expect(keys.has(extra), extra).toBe(false);
     expect(hasWord(JSON.stringify(masked), "Ivan")).toBe(false);
   });
 
@@ -493,10 +496,11 @@ describe("explicit payload fields", () => {
       tx({ counterpartyName: "Rasa K.", paymentDesc: "crypto loan" }),
     ];
     const flags = computeFlags(transactions);
-    const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), [
-      ...flags,
-      { id: "F5", severity: "yellow", reason: "r", rowNumbers: [1], counterpartyKey: "nobody", keywords: ["loan", "Ivan"] },
-    ]);
+    const injected: Flag = {
+      id: "F5", severity: "yellow", reason: "r", rowNumbers: [1], counterpartyKey: "nobody", keywords: ["loan", "Ivan"],
+      reasonTemplate: "keyword", reasonParams: { keywords: ["loan"] },
+    };
+    const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), [...flags, injected]);
     expect(masked.flags.slice(0, flags.length).map((f) => f.reason)).toEqual(flags.map((f) => f.reason));
     // Every real flag key is a token (or null for account-level flags); the injected one is redacted.
     const realFlags = masked.flags.slice(0, flags.length);
@@ -1050,17 +1054,56 @@ describe("findLeaks / checkLeaks", () => {
     expect(checkLeaks("EUR 122315", tokenMap)).toMatchObject({ values: ["122315"], kinds: ["NUMBER"] });
   });
 
-  it("ignores only the row references and our own amounts that flag reasons contain", () => {
-    const { tokenMap } = base();
-    const flag = (reason: string) => ({ id: "F2", severity: "red", reason, rowNumbers: [22314, 22315], counterpartyKey: null });
-    const reason =
-      "OUT 12,000,000.00 EUR (row 22315) is 100% of IN 12,000,000.00 EUR received in the previous 3 days (rows 22314, 22315 and 2 more).";
-    expect(findLeaks({ flags: [flag(reason)] }, tokenMap)).toEqual([]);
-    // The same number elsewhere in a reason, or in any other field, is still a leak.
-    expect(findLeaks({ flags: [flag("Invoice 22315 (row 2)")] }, tokenMap)).toEqual(["22315"]);
-    const elsewhere = checkLeaks({ paymentDesc: reason }, tokenMap);
-    expect(elsewhere.values).toContain("22315");
-    expect(elsewhere.kinds).toEqual(["REF", "NUMBER"]);
+  describe("flag reasons", () => {
+    const params = {
+      outAmount: 12_000_000, currency: "EUR", outRow: 22315, percent: 12000, inAmount: 100_000, windowDays: 3,
+      inRows: [22314, 22316, 22317, 22318, 22319, 22320, 22321, 22322, 22323, 22324, 22325, 22326], country: "AE", risk: "red",
+    } as const;
+    const flag = (over: Record<string, unknown> = {}) => {
+      const r = { reasonTemplate: "pass-through" as const, reasonParams: { ...params, inRows: [...params.inRows] } };
+      return { id: "F2", severity: "red", reason: renderReason(r), rowNumbers: [22315], counterpartyKey: null, ...r, ...over };
+    };
+
+    it("skips digit counting for a reason that equals its rendered template", () => {
+      const { tokenMap } = base();
+      expect(flag().reason).toContain("22315");
+      expect(checkLeaks({ flags: [flag()] }, tokenMap).kinds).toEqual([]);
+      // The same text anywhere else is checked as usual.
+      expect(checkLeaks({ paymentDesc: flag().reason }, tokenMap).kinds).toEqual(["REF", "NUMBER"]);
+    });
+
+    it("reports a REASON leak when the text, the template or a parameter does not match", () => {
+      const { tokenMap } = base();
+      const bad = [
+        flag({ reason: `${flag().reason} Invoice 22315` }),
+        flag({ reason: "OUT 1.00 EUR" }),
+        flag({ reasonTemplate: "unknown" }),
+        flag({ reasonParams: { ...params, note: "Ivan Petrov" } }),
+        flag({ reasonParams: { ...params, country: "XX" } }),
+        flag({ reasonParams: { ...params, outRow: 1.5 } }),
+        flag({ reasonParams: { ...params, currency: "Ivan" } }),
+        { id: "F2", severity: "red", reason: "see row 2", rowNumbers: [2], counterpartyKey: null },
+      ];
+      for (const [i, f] of bad.entries()) {
+        const report = checkLeaks({ flags: [f] }, tokenMap);
+        expect(report.kinds, `case ${i}`).toContain("REASON");
+        expect(report.locations, `case ${i}`).toContainEqual({ path: ["flags", 0, "reason"], kinds: expect.arrayContaining(["REASON"]) });
+      }
+      // A name in a tampered parameter is found too, and a mismatched reason still gets its digits counted.
+      expect(checkLeaks({ flags: [bad[3]] }, tokenMap).kinds).toEqual(expect.arrayContaining(["PERSON", "REASON"]));
+      expect(checkLeaks({ flags: [bad[0]] }, tokenMap).values).toContain("22315");
+    });
+
+    it("lets a large pass-through flag through: its percentage is not an identifier", () => {
+      const transactions = [
+        tx({ counterpartyName: "Alpha Trading", direction: "IN", amount: 500, date: new Date(Date.UTC(2026, 7, 1)) }),
+        tx({ counterpartyName: "Beta Trading", direction: "OUT", amount: 60_000, date: new Date(Date.UTC(2026, 7, 2)) }),
+      ];
+      const flags = computeFlags(transactions);
+      expect(flags.find((f) => f.id === "F2")?.reason).toContain("12000%");
+      const { masked, tokenMap } = maskCase(transactions, buildCounterpartySummary(transactions), flags);
+      expect(checkLeaks(masked, tokenMap).kinds).toEqual([]);
+    });
   });
 
   it("reports any number with 5 or more digits as a NUMBER leak, also without a token", () => {
@@ -1133,13 +1176,16 @@ describe("performance", () => {
     // The flag reasons contain 5-digit row numbers, which must not be mistaken for reference numbers.
     const flags: Flag[] = transactions
       .filter((t) => t.direction === "OUT")
-      .map((t) => ({
-        id: "F2",
-        severity: "red",
-        reason: `OUT 100.00 EUR (row ${t.rowNumber}) is 100% of IN 100.00 EUR received in the previous 3 days (row ${t.rowNumber - 1}).`,
-        rowNumbers: [t.rowNumber - 1, t.rowNumber],
-        counterpartyKey: t.counterpartyIban,
-      }));
+      .map((t) => {
+        const r = {
+          reasonTemplate: "pass-through" as const,
+          reasonParams: {
+            outAmount: 100, currency: "EUR", outRow: t.rowNumber, percent: 100, inAmount: 100, windowDays: 3,
+            inRows: [t.rowNumber - 1], country: null, risk: null,
+          },
+        };
+        return { id: "F2", severity: "red", ...r, reason: renderReason(r), rowNumbers: [t.rowNumber - 1, t.rowNumber], counterpartyKey: t.counterpartyIban };
+      });
     const byKey = new Map<string, Summary["counterparties"][number]>();
     for (const t of transactions) {
       const key = t.counterpartyIban!;

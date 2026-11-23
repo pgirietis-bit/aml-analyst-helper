@@ -25,10 +25,47 @@ export type FlagId = "F1" | "F2" | "F3" | "F4" | "F5";
 
 export type Severity = "red" | "yellow";
 
-export type Flag = {
+/** How an F1 transaction is described in its reason. */
+export type CountryRiskKind = "ATM withdrawal" | "IN transfer" | "IN payment" | "OUT transfer" | "OUT payment";
+
+/**
+ * Parameters of each flag reason template: only numbers, row numbers, validated ISO codes, fixed
+ * words and configured keywords. The reason text is rendered from them (lib/flags.ts renderReason).
+ */
+export type ReasonParamsByTemplate = {
+  /** F1 */
+  "country-risk": { kind: CountryRiskKind; amount: number; currency: string; country: string; risk: Severity };
+  /** F2; `country` and `risk` are null when the OUT country is not a risk country. */
+  "pass-through": {
+    outAmount: number;
+    currency: string;
+    outRow: number;
+    percent: number;
+    inAmount: number;
+    windowDays: number;
+    inRows: number[];
+    country: string | null;
+    risk: Severity | null;
+  };
+  /** F3 */
+  "many-small-inbound": { payers: number; maxAmount: number; currency: string; windowDays: number };
+  /** F4 */
+  "not-accepted": { direction: Direction; amount: number; currency: string; status: "rejected" | "in_progress" };
+  /** F5 */
+  keyword: { keywords: string[] };
+};
+
+export type ReasonTemplate = keyof ReasonParamsByTemplate;
+
+/** A reason template id with its parameters. */
+export type FlagReason = {
+  [T in ReasonTemplate]: { reasonTemplate: T; reasonParams: ReasonParamsByTemplate[T] };
+}[ReasonTemplate];
+
+export type Flag = FlagReason & {
   id: FlagId;
   severity: Severity;
-  /** Short human-readable sentence with the numbers behind the flag. */
+  /** Short human-readable sentence with the numbers behind the flag, rendered from the template. */
   reason: string;
   /** Row numbers (see Transaction.rowNumber) of the transactions that triggered the flag. */
   rowNumbers: number[];

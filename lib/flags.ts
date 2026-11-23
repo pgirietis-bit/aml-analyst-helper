@@ -1,7 +1,7 @@
 import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { flagsConfig, type FlagsConfig } from "./flags-config";
-import type { Flag, Transaction } from "./types";
+import type { CountryRiskKind, Flag, FlagReason, ReasonParamsByTemplate, ReasonTemplate, Severity, Transaction } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -36,9 +36,13 @@ export function flagLabel(flag: Pick<Flag, "id" | "severity">): string {
 }
 
 /** "4,300.00 EUR": same format as the amounts shown in the UI. */
+const AMOUNT_FORMAT = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money = (amount: number, currency: string) =>
   // Only a validated code is written into a reason, never other cell text.
-  `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${isCurrencyCode(currency) ? currency : ""}`.trim();
+  `${AMOUNT_FORMAT.format(amount)} ${isCurrencyCode(currency) ? currency : ""}`.trim();
+
+/** A currency as a reason parameter: a validated code, or "" when there is none. */
+const currencyOf = (currency: string) => (isCurrencyCode(currency) ? currency : "");
 
 const MAX_ROWS_IN_REASON = 10;
 
@@ -56,6 +60,107 @@ export function countryLabel(code: string, config: FlagsConfig): string {
   return name ? `${name} (${code})` : code;
 }
 
+const riskWord = (risk: Severity) => (risk === "red" ? "high-risk" : "medium-risk");
+
+/**
+ * The reason text of a flag, rendered only from its template parameters (see FlagReason).
+ * The leak check renders it again and compares, so a reason can never carry other text.
+ */
+export function renderReason(r: FlagReason, config: FlagsConfig = flagsConfig): string {
+  switch (r.reasonTemplate) {
+    case "country-risk": {
+      const p = r.reasonParams;
+      return `${p.kind} of ${money(p.amount, p.currency)} with ${countryLabel(p.country, config)}, a ${riskWord(p.risk)} country.`;
+    }
+    case "pass-through": {
+      const p = r.reasonParams;
+      return (
+        `OUT ${money(p.outAmount, p.currency)} (row ${p.outRow}) is ${p.percent}% of IN ${money(p.inAmount, p.currency)} received in the previous ${p.windowDays} days (${rowsLabel(p.inRows)})` +
+        (p.country !== null && p.risk !== null ? `, sent to ${countryLabel(p.country, config)}, a ${riskWord(p.risk)} country.` : ".")
+      );
+    }
+    case "many-small-inbound": {
+      const p = r.reasonParams;
+      return `${p.payers} different payers sent amounts under ${money(p.maxAmount, p.currency)} within ${p.windowDays} days.`;
+    }
+    case "not-accepted": {
+      const p = r.reasonParams;
+      return `${p.direction} payment of ${money(p.amount, p.currency)} is ${p.status === "in_progress" ? "in progress" : "rejected"} and excluded from totals.`;
+    }
+    case "keyword":
+      return `Payment description contains ${r.reasonParams.keywords.map((k) => `"${k}"`).join(", ")}.`;
+  }
+}
+
+/** The parameter names of each template. */
+const REASON_PARAM_KEYS: { [T in ReasonTemplate]: (keyof ReasonParamsByTemplate[T])[] } = {
+  "country-risk": ["kind", "amount", "currency", "country", "risk"],
+  "pass-through": ["outAmount", "currency", "outRow", "percent", "inAmount", "windowDays", "inRows", "country", "risk"],
+  "many-small-inbound": ["payers", "maxAmount", "currency", "windowDays"],
+  "not-accepted": ["direction", "amount", "currency", "status"],
+  keyword: ["keywords"],
+};
+
+const KINDS: readonly string[] = ["ATM withdrawal", "IN transfer", "IN payment", "OUT transfer", "OUT payment"] satisfies CountryRiskKind[];
+const isAmount = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const isCount = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+const isRow = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 1;
+const isRows = (v: unknown) => Array.isArray(v) && v.every(isRow);
+const isCurrency = (v: unknown) => v === "" || (typeof v === "string" && isCurrencyCode(v));
+const isCountry = (v: unknown) => typeof v === "string" && isCountryCode(v);
+const isRisk = (v: unknown) => v === "red" || v === "yellow";
+const hasOwn = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/**
+ * True when `r` is a known template whose parameters have exactly the template's names and only
+ * allowed values: finite amounts, whole counts, row numbers, ISO currency / country codes, fixed
+ * words and configured keywords.
+ */
+export function isValidReason(r: unknown, config: FlagsConfig = flagsConfig): r is FlagReason {
+  if (r === null || typeof r !== "object") return false;
+  const { reasonTemplate, reasonParams } = r as { reasonTemplate?: unknown; reasonParams?: unknown };
+  if (typeof reasonTemplate !== "string" || !hasOwn(REASON_PARAM_KEYS, reasonTemplate)) return false;
+  if (reasonParams === null || typeof reasonParams !== "object" || Array.isArray(reasonParams)) return false;
+  const keys = REASON_PARAM_KEYS[reasonTemplate as ReasonTemplate] as string[];
+  if (Object.keys(reasonParams).length !== keys.length || !keys.every((k) => hasOwn(reasonParams, k))) return false;
+  const p = reasonParams as Record<string, unknown>;
+  switch (reasonTemplate as ReasonTemplate) {
+    case "country-risk":
+      return typeof p.kind === "string" && KINDS.includes(p.kind) && isAmount(p.amount) && isCurrency(p.currency) && isCountry(p.country) && isRisk(p.risk);
+    case "pass-through":
+      return (
+        isAmount(p.outAmount) && isCurrency(p.currency) && isRow(p.outRow) && isCount(p.percent) && isAmount(p.inAmount) &&
+        isAmount(p.windowDays) && isRows(p.inRows) &&
+        ((p.country === null && p.risk === null) || (isCountry(p.country) && isRisk(p.risk)))
+      );
+    case "many-small-inbound":
+      return isCount(p.payers) && isAmount(p.maxAmount) && isCurrency(p.currency) && isAmount(p.windowDays);
+    case "not-accepted":
+      return (
+        (p.direction === "IN" || p.direction === "OUT") && isAmount(p.amount) && isCurrency(p.currency) &&
+        (p.status === "rejected" || p.status === "in_progress")
+      );
+    case "keyword":
+      return (
+        Array.isArray(p.keywords) && p.keywords.length > 0 &&
+        p.keywords.every((k) => typeof k === "string" && config.keywords.includes(k))
+      );
+  }
+}
+
+/** A copy of a flag's template id and parameters, with only the template's parameter names. */
+export function copyReason(r: FlagReason): FlagReason {
+  const template = r.reasonTemplate as string;
+  const keys = (hasOwn(REASON_PARAM_KEYS, template) ? REASON_PARAM_KEYS[template as ReasonTemplate] : []) as string[];
+  const source = (r.reasonParams ?? {}) as Record<string, unknown>;
+  const params: Record<string, unknown> = {};
+  for (const k of keys) params[k] = Array.isArray(source[k]) ? [...(source[k] as unknown[])] : source[k];
+  return { reasonTemplate: r.reasonTemplate, reasonParams: params } as FlagReason;
+}
+
+/** A flag's template fields and the reason rendered from them. */
+const withReason = <R extends FlagReason>(r: R, config: FlagsConfig) => ({ ...r, reason: renderReason(r, config) });
+
 function countryRisk(country: string, config: FlagsConfig): "red" | "yellow" | null {
   // Invalid codes are never assessed (the parser keeps the row but marks the country invalid).
   if (!isCountryCode(country)) return null;
@@ -70,13 +175,19 @@ function flagHighRiskCountry(accepted: Transaction[], config: FlagsConfig): Flag
   for (const t of accepted) {
     const risk = countryRisk(t.counterpartyCountry, config);
     if (!risk) continue;
-    const kind = t.isAtm
+    const kind: CountryRiskKind = t.isAtm
       ? "ATM withdrawal"
       : `${t.direction} ${t.paymentType.toLowerCase() === "transfer" ? "transfer" : "payment"}`;
     flags.push({
       id: "F1",
       severity: risk,
-      reason: `${kind} of ${money(t.amount, t.currency)} with ${countryLabel(t.counterpartyCountry, config)}, a ${risk === "red" ? "high-risk" : "medium-risk"} country.`,
+      ...withReason(
+        {
+          reasonTemplate: "country-risk",
+          reasonParams: { kind, amount: t.amount, currency: currencyOf(t.currency), country: t.counterpartyCountry, risk },
+        },
+        config,
+      ),
       rowNumbers: [t.rowNumber],
       counterpartyKey: counterpartyKey(t),
     });
@@ -107,11 +218,23 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
     flags.push({
       id: "F2",
       severity: risk ? "red" : "yellow",
-      reason:
-        `OUT ${money(out.amount, out.currency)} (row ${out.rowNumber}) is ${percent}% of IN ${money(sum, out.currency)} received in the previous ${windowDays} days (${rowsLabel(related.map((t) => t.rowNumber))})` +
-        (risk
-          ? `, sent to ${countryLabel(out.counterpartyCountry, config)}, a ${risk === "red" ? "high-risk" : "medium-risk"} country.`
-          : "."),
+      ...withReason(
+        {
+          reasonTemplate: "pass-through",
+          reasonParams: {
+            outAmount: out.amount,
+            currency: currencyOf(out.currency),
+            outRow: out.rowNumber,
+            percent,
+            inAmount: sum,
+            windowDays,
+            inRows: related.map((t) => t.rowNumber),
+            country: risk ? out.counterpartyCountry : null,
+            risk,
+          },
+        },
+        config,
+      ),
       rowNumbers: [out.rowNumber, ...related.map((t) => t.rowNumber)],
       counterpartyKey: counterpartyKey(out),
     });
@@ -146,7 +269,13 @@ function flagManySmallInbound(accepted: Transaction[], config: FlagsConfig): Fla
     {
       id: "F3",
       severity: best.count >= redPayers ? "red" : "yellow",
-      reason: `${best.count} different payers sent amounts under ${money(maxAmount, best.currency)} within ${windowDays} days.`,
+      ...withReason(
+        {
+          reasonTemplate: "many-small-inbound",
+          reasonParams: { payers: best.count, maxAmount, currency: currencyOf(best.currency), windowDays },
+        },
+        config,
+      ),
       rowNumbers: best.rows.map((t) => t.rowNumber),
       counterpartyKey: null,
     },
@@ -154,13 +283,24 @@ function flagManySmallInbound(accepted: Transaction[], config: FlagsConfig): Fla
 }
 
 /** F4: rejected or in-progress transaction. */
-function flagNotAccepted(transactions: Transaction[]): Flag[] {
+function flagNotAccepted(transactions: Transaction[], config: FlagsConfig): Flag[] {
   return transactions
     .filter((t) => t.paymentStatus !== "accepted")
     .map((t) => ({
       id: "F4" as const,
       severity: "yellow" as const,
-      reason: `${t.direction} payment of ${money(t.amount, t.currency)} is ${t.paymentStatus === "in_progress" ? "in progress" : "rejected"} and excluded from totals.`,
+      ...withReason(
+        {
+          reasonTemplate: "not-accepted",
+          reasonParams: {
+            direction: t.direction,
+            amount: t.amount,
+            currency: currencyOf(t.currency),
+            status: t.paymentStatus === "in_progress" ? "in_progress" : "rejected",
+          },
+        },
+        config,
+      ),
       rowNumbers: [t.rowNumber],
       counterpartyKey: counterpartyKey(t),
     }));
@@ -186,7 +326,7 @@ function flagKeywords(transactions: Transaction[], config: FlagsConfig): Flag[] 
     flags.push({
       id: "F5",
       severity: "yellow",
-      reason: `Payment description contains ${matched.map((k) => `"${k}"`).join(", ")}.`,
+      ...withReason({ reasonTemplate: "keyword", reasonParams: { keywords: matched } }, config),
       rowNumbers: [t.rowNumber],
       counterpartyKey: counterpartyKey(t),
       keywords: matched,
@@ -201,7 +341,7 @@ export function computeFlags(transactions: Transaction[], config: FlagsConfig = 
     ...flagHighRiskCountry(accepted, config),
     ...flagPassThrough(accepted, config),
     ...flagManySmallInbound(accepted, config),
-    ...flagNotAccepted(transactions),
+    ...flagNotAccepted(transactions, config),
     ...flagKeywords(transactions, config),
   ];
 }

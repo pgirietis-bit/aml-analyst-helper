@@ -1,6 +1,6 @@
 import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
-import { counterpartyKey, isUnknownCounterparty } from "./flags";
+import { copyReason, counterpartyKey, isUnknownCounterparty, isValidReason, renderReason } from "./flags";
 import { flagsConfig } from "./flags-config";
 import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "./mask-allowlist";
 import { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } from "./mask-allowlist-lt";
@@ -10,6 +10,7 @@ import type {
   Direction,
   Flag,
   FlagId,
+  FlagReason,
   PaymentStatus,
   Severity,
   Summary,
@@ -48,7 +49,8 @@ export type MaskedTransaction = {
   isAtm: boolean;
 };
 
-export type MaskedFlag = {
+/** The reason is sent with its template id and parameters, so the leak check can verify it. */
+export type MaskedFlag = FlagReason & {
   id: FlagId;
   severity: Severity;
   reason: string;
@@ -656,11 +658,12 @@ export function maskCase(
     isAtm: t.isAtm,
   });
 
-  // Flag reasons are written by lib/flags.ts from amounts, row numbers and config words only;
-  // keywords are limited to the configured AML keywords.
+  // Flag reasons are rendered by lib/flags.ts from a template and validated parameters only; the
+  // leak check renders them again and compares. Keywords are limited to the configured AML keywords.
   const maskFlag = (f: Flag): MaskedFlag => ({
     id: f.id,
     severity: f.severity,
+    ...copyReason(f),
     reason: f.reason,
     rowNumbers: [...f.rowNumbers],
     counterpartyKey: f.counterpartyKey === null ? null : maskCounterpartyKey(f.counterpartyKey),
@@ -827,19 +830,25 @@ const LEAK_CHECK_NUMBER = /\d+(?:[^\p{L}\p{N}]+\d+)*/gu;
  */
 const LEAK_CHECK_IGNORABLE = new RegExp(String.raw`[\p{Cf}\p{Default_Ignorable_Code_Point}\u{180E}]`, "gu");
 
-/** Amounts that lib/flags.ts writes into flag reasons ("4,300.00 EUR"), not identifiers. */
-const REASON_AMOUNT = /\b\d{1,3}(?:,\d{3})*\.\d{2}\b/g;
-
 const COMPACT_KINDS = new Set<TokenKind>(["IBAN", "ACCOUNT", "CARD", "PHONE", "ATM"]);
 
-/**
- * Row references that lib/flags.ts writes into flag reasons: "row 12", "rows 2, 5", "rows 1, 2 and 4 more".
- * Row numbers have at most 6 digits (input limit), so a longer number is never removed by this.
- */
-const ROW_REFERENCE = /\brows? \d{1,6}(?!\d)(?:, \d{1,6}(?!\d))*(?: and \d{1,6} more)?/g;
-
-/** A flag as built by maskCase: only its `reason` gets the row references and our amounts removed. */
+/** An object that looks like a flag: its `reason` must be a rendered template (see isRenderedReason). */
 const isFlagLike = (o: object) => "reason" in o && "severity" in o && "rowNumbers" in o;
+
+/**
+ * True when a flag's `reason` is exactly the text rendered from its template id and validated
+ * parameters (lib/flags.ts), so it can only contain numbers, row numbers, codes and fixed words.
+ */
+const isRenderedReason = (o: object) => {
+  const reason = (o as { reason?: unknown }).reason;
+  return typeof reason === "string" && isValidReason(o) && renderReason(o) === reason;
+};
+
+/**
+ * How a string is checked: "text" for everything; "reason" for a verified flag reason (no digit
+ * counting, names are still searched); "bad-reason" marks a flag whose reason is not its rendered template.
+ */
+type StringMode = "text" | "reason" | "bad-reason";
 
 /** Where a string is in the payload: object keys and array indexes; "(key)" marks an object key itself. */
 export type PayloadPath = (string | number)[];
@@ -850,12 +859,12 @@ export type PayloadPath = (string | number)[];
  */
 function walkStrings(
   payload: unknown,
-  visit: (s: string, path: PayloadPath) => void,
+  visit: (s: string, path: PayloadPath, mode: StringMode) => void,
   path: PayloadPath = [],
   seen: WeakSet<object> = new WeakSet(),
 ): void {
   if (typeof payload === "string") {
-    visit(payload, path);
+    visit(payload, path, "text");
     return;
   }
   if (payload === null || typeof payload !== "object" || payload instanceof Date) return;
@@ -877,22 +886,27 @@ function walkStrings(
     for (const item of payload) child(i++, item);
   } else {
     const flag = isFlagLike(payload);
+    const rendered = flag && isRenderedReason(payload);
     for (const [k, v] of Object.entries(payload)) {
       path.push(k, "(key)");
-      visit(k, path);
+      visit(k, path, "text");
       path.length -= 2;
-      if (flag && k === "reason" && typeof v === "string") {
+      if (flag && k === "reason") {
         path.push(k);
-        visit(v.replace(ROW_REFERENCE, " ").replace(REASON_AMOUNT, " "), path);
+        if (rendered) visit(v as string, path, "reason");
+        else {
+          visit("", path, "bad-reason");
+          walkStrings(v, visit, path, seen);
+        }
         path.pop();
       } else child(k, v);
     }
   }
 }
 
-/** Token types, plus NUMBER for a long plain number that has no token. */
-export type LeakKind = TokenKind | "NUMBER";
-const LEAK_KINDS: LeakKind[] = [...TOKEN_KINDS, "NUMBER"];
+/** Token types, NUMBER for a long plain number that has no token, REASON for a flag reason that is not its rendered template. */
+export type LeakKind = TokenKind | "NUMBER" | "REASON";
+const LEAK_KINDS: LeakKind[] = [...TOKEN_KINDS, "NUMBER", "REASON"];
 
 export type LeakReport = {
   /** Original values found in the payload, one per identifier (also when only a word of it was found). */
@@ -911,12 +925,15 @@ export type LeakReport = {
  * all separators removed (from `minLeakCompactLength` characters). Whole-word only: values
  * shorter than `minSubstringLength`, reference numbers and name words. Not checked: purely
  * numeric values under `minLeakNeedleDigits` digits, names and single name words made only of
- * allowed words, the "row N" references in flag reasons, and tokens this masking run issued.
+ * allowed words, and tokens this masking run issued.
  *
  * Independently of the token map, any number (digit groups joined across anything that is not a
  * letter or digit) with at least `minLeakPlainDigits` digits is a leak of type NUMBER, unless it is
- * a strict date (own pattern, see LEAK_CHECK_DATE): for example a personal code. In flag reasons,
- * the amounts lib/flags.ts writes ("4,300.00") and "row N" references are ignored.
+ * a standalone strict date (own pattern, see LEAK_CHECK_DATE): for example a personal code.
+ *
+ * Flag reasons: each must equal the text rendered from its template id and validated parameters
+ * (lib/flags.ts). Then its digits are not counted (names are still searched); otherwise it is a
+ * leak of type REASON.
  */
 export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskConfig = maskConfig): LeakReport {
   type Needle = { value: string; kind: TokenKind };
@@ -968,34 +985,43 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   // Strict dates are blanked out first (own pattern, not the masker's); any other digit groups,
   // joined across anything that is not a letter or digit, count as one number.
 
-  /** Needle ids and long numbers found in one string. */
-  const scan = (s: string) => {
+  /** Needle ids and long numbers found in one string; `badReason` for a flag reason that is not its template. */
+  const scan = (s: string, mode: StringMode) => {
     const ids = new Set<number>();
     const numbers: string[] = [];
     // Only tokens this masking run issued are removed (a letter in their place keeps the digits
     // around them apart); other token-shaped text is checked as is.
     const visible = s.replace(LEAK_CHECK_IGNORABLE, "");
-    const folded = fold(visible.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " x " : t)));
+    let folded = fold(visible.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " x " : t)));
+    // A verified reason holds only template words, codes, amounts and row numbers: its digits are
+    // neither counted nor matched against numeric values (a row number may equal a reference).
+    if (mode === "reason") folded = folded.replace(/\d/g, " ");
     words.search(wordForm(folded), (id) => ids.add(id));
     compact.search(compactForm(folded), (id) => ids.add(id));
-    for (const run of folded.replace(LEAK_CHECK_DATE, " x ").match(LEAK_CHECK_NUMBER) ?? []) {
-      const digits = digitsOnly(run);
-      if (digits.length >= config.minLeakPlainDigits) numbers.push(digits);
+    if (mode === "text") {
+      for (const run of folded.replace(LEAK_CHECK_DATE, " x ").match(LEAK_CHECK_NUMBER) ?? []) {
+        const digits = digitsOnly(run);
+        if (digits.length >= config.minLeakPlainDigits) numbers.push(digits);
+      }
     }
-    return { ids, numbers };
+    return { ids, numbers, badReason: mode === "bad-reason" };
   };
 
-  // Each distinct string is scanned once.
+  // Each distinct string is scanned once per mode.
   const results = new Map<string, ReturnType<typeof scan>>();
-  walkStrings(payload, (s) => {
-    if (!results.has(s)) results.set(s, scan(s));
+  const resultKey = (s: string, mode: StringMode) => `${mode}\u0000${s}`;
+  walkStrings(payload, (s, _path, mode) => {
+    const key = resultKey(s, mode);
+    if (!results.has(key)) results.set(key, scan(s, mode));
   });
 
   const hits = new Set<number>();
   const numbers = new Set<string>();
+  let badReason = false;
   for (const r of results.values()) {
     r.ids.forEach((id) => hits.add(id));
     r.numbers.forEach((n) => numbers.add(n));
+    if (r.badReason) badReason = true;
   }
   const found = [...hits].sort((a, b) => a - b).map((id) => needles[id]);
   const values = [...new Set(found.map((n) => n.value))];
@@ -1005,14 +1031,16 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   const unknownNumbers = [...numbers].filter(isUnknownNumber);
   const kinds = new Set<LeakKind>(found.map((n) => n.kind));
   if (unknownNumbers.length > 0) kinds.add("NUMBER");
+  if (badReason) kinds.add("REASON");
 
   // Only when something leaked: walk again to say where (paths and types, never values).
   const locations: LeakReport["locations"] = [];
   if (kinds.size > 0) {
-    walkStrings(payload, (s, path) => {
-      const r = results.get(s)!;
+    walkStrings(payload, (s, path, mode) => {
+      const r = results.get(resultKey(s, mode))!;
       const here = new Set<LeakKind>([...r.ids].map((id) => needles[id].kind));
       if (r.numbers.some(isUnknownNumber)) here.add("NUMBER");
+      if (r.badReason) here.add("REASON");
       if (here.size > 0) locations.push({ path: [...path], kinds: LEAK_KINDS.filter((k) => here.has(k)) });
     });
   }

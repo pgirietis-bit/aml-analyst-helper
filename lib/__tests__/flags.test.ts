@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { computeFlags, flagLabel } from "../flags";
+import { computeFlags, flagLabel, isValidReason, renderReason } from "../flags";
 import { flagsConfig } from "../flags-config";
 import { parseTransactionsCsv } from "../parse-csv";
 import type { Transaction } from "../types";
@@ -353,5 +353,45 @@ describe("flag reasons", () => {
     ]);
     expect(flags.length).toBeGreaterThan(0);
     for (const f of flags) expect(f.reason).not.toMatch(/PETRAITIS|LT12/);
+  });
+});
+
+describe("reason templates", () => {
+  it("every flag has a valid template whose rendered text is its reason", () => {
+    const flags = [
+      ...computeFlags(sample("demo-case-1-pass-through-uae.csv")),
+      ...computeFlags(sample("demo-case-2-online-pharma-funnel.csv")),
+      ...computeFlags([
+        tx({ counterpartyCountry: "RU", isAtm: true, direction: "OUT" }),
+        tx({ paymentStatus: "in_progress", currency: "" }),
+        tx({ paymentDesc: "crypto loan" }),
+      ]),
+    ];
+    expect(new Set(flags.map((f) => f.reasonTemplate))).toEqual(
+      new Set(["country-risk", "pass-through", "many-small-inbound", "not-accepted", "keyword"]),
+    );
+    for (const f of flags) {
+      expect(isValidReason(f), f.reason).toBe(true);
+      expect(renderReason(f)).toBe(f.reason);
+    }
+  });
+
+  it("rejects unknown templates, missing or extra parameters and values that are not allowed", () => {
+    const ok = { reasonTemplate: "not-accepted", reasonParams: { direction: "IN", amount: 1, currency: "EUR", status: "rejected" } };
+    expect(isValidReason(ok)).toBe(true);
+    const bad = [
+      { ...ok, reasonTemplate: "other" },
+      { ...ok, reasonParams: { ...ok.reasonParams, note: "x" } },
+      { ...ok, reasonParams: { direction: "IN", amount: 1, currency: "EUR" } },
+      { ...ok, reasonParams: { ...ok.reasonParams, currency: "Ivan" } },
+      { ...ok, reasonParams: { ...ok.reasonParams, amount: Number.NaN } },
+      { ...ok, reasonParams: { ...ok.reasonParams, direction: "SIDEWAYS" } },
+      { reasonTemplate: "keyword", reasonParams: { keywords: ["Ivan Petrov"] } },
+      { reasonTemplate: "keyword", reasonParams: { keywords: [] } },
+      { reasonTemplate: "country-risk", reasonParams: { kind: "IN transfer", amount: 1, currency: "EUR", country: "Vilnius", risk: "red" } },
+      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 0, percent: 1, inAmount: 1, windowDays: 3, inRows: [2], country: null, risk: null } },
+      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 3, percent: 1, inAmount: 1, windowDays: 3, inRows: [2], country: "AE", risk: null } },
+    ];
+    for (const [i, r] of bad.entries()) expect(isValidReason(r), `case ${i}`).toBe(false);
   });
 });

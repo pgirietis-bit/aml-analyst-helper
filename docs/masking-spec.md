@@ -1,0 +1,182 @@
+# Masking spec
+
+This document describes the masking rules **exactly as the code implements them** today
+(`lib/mask.ts`, `lib/mask-config.ts`, `lib/ai-view.ts`, `lib/country-codes.ts`, `lib/parse-csv.ts`,
+`app/protected/new-case/masked-view.tsx`). Every rule lists a one-line reason and the test that
+covers it. Test references use `file › describe › it`; all test files are in `lib/__tests__/`.
+
+Any change to masking must update this spec and the tests in the same commit.
+
+## 1. Where masking runs
+
+| Rule | Reason | Test |
+|---|---|---|
+| Masking, the leak check and the token map run only in the browser (`buildAiView`, called from the "What AI sees" tab). Nothing in `lib/mask.ts` or `lib/ai-view.ts` sends, stores or logs data. | Raw data and the token map must never leave the browser. | Not testable as a unit; enforced by code review. |
+| The token map (`token -> original value`) is returned by `maskCase` only to `buildAiView`, which never returns it. | The map is the key to unmask, so it must stay in memory. | `ai-view.test.ts › buildAiView › returns a clean, deep-frozen payload when the leak check passes` |
+| The payload is built field by field from explicit `Masked*` types. A field added to `Transaction` or `Summary` is not sent unless it is added to `maskCase`. | New fields must not leak by default. | `mask.test.ts › explicit payload fields › drops fields that are not in the masked types` |
+
+## 2. Fields
+
+### Kept as they are
+
+| Field | Reason | Test |
+|---|---|---|
+| `rowNumber`, `date`, `direction`, `amount`, `paymentStatus`, `isAtm` | Not identifying and needed for the analysis. | `mask.test.ts › demo files › keeps amounts, dates, countries, directions, statuses, payment types, row numbers and flags` |
+| Counts, totals, first and last dates in the summary | Same reason. | Same test. |
+| Flag `id`, `severity`, `reason`, `rowNumbers` | `lib/flags.ts` writes reasons only from amounts, row numbers and config words. | `mask.test.ts › explicit payload fields › keeps flag reasons, limits keywords to AML keywords and masks flag keys`; guard: `mask.test.ts › flag reasons (guard) › never contain a counterparty name, for every flag type` |
+| Flag `keywords`, but only values from the configured AML keyword list | Keywords come from descriptions; only the configured words are safe. | `mask.test.ts › explicit payload fields › keeps flag reasons, limits keywords to AML keywords and masks flag keys` |
+| `"(unknown, row N)"` counterparty keys, but only the exact values `lib/flags.ts` generated, and only as a counterparty key or summary name | They contain only a row number. Any other value with that shape is masked. | `mask.test.ts › "(unknown, row N)" › is kept only where lib/flags.ts generated it` |
+
+### Validated codes
+
+| Field | Rule | Reason | Test |
+|---|---|---|---|
+| `currency` (transactions and totals keys) | Kept if it is a known currency code or empty, otherwise `[REDACTED]`. Totals of redacted currencies are added together, never dropped. CSV rows with an invalid currency are already skipped by the parser. | A free-text cell could hold a name. | `mask.test.ts › currency never leaks` (all three tests) |
+| `counterpartyCountry` / summary `country` | Kept if it is an ISO 3166-1 alpha-2 code (plus `XK`) or empty, otherwise `[REDACTED]`. | A free-text cell could hold a name or an address. | `mask.test.ts › invalid country codes › are [REDACTED] in the payload, in transactions and in the summary`; `mask.test.ts › explicit payload fields › redacts currency and country values that are not codes` |
+
+### Turned into tokens (column values)
+
+| Field | Rule | Reason | Test |
+|---|---|---|---|
+| `counterpartyName`, summary `name` | Becomes the name's token (see §4). Empty or `-` stays as it is. | Names identify people and companies. | `mask.test.ts › demo files › <file>: no name, IBAN or ATM ID survives masking`; `mask.test.ts › tokens › leaves empty names and the unknown-counterparty placeholder alone` |
+| `counterpartyIban` | `IBAN_n` when it has an IBAN shape, otherwise `ACCOUNT_n`. Empty or `-` becomes `null`. | Account numbers identify accounts. | `mask.test.ts › tokens › uses ATM for ATM IDs, IBAN for IBANs and ACCOUNT for other account numbers` |
+| Counterparty `key` and flag `counterpartyKey` | The IBAN or name token. Unknown values become `[REDACTED]`. | The key is an IBAN or a lower-case name. | `mask.test.ts › demo files › masks counterparty names and keys in the summary` |
+
+### Masked as free text (§3)
+
+`paymentDesc`, `paymentType` and summary `paymentTypes`.
+Test: `mask.test.ts › payment_desc (allow-list) › masks the payment type with the same allow-list`; `mask.test.ts › small coverage gaps › masks payment types and countries in the summary too`.
+
+## 3. Tokens
+
+| Rule | Reason | Test |
+|---|---|---|
+| Token types: `PERSON`, `COMPANY`, `PARTY`, `IBAN`, `ACCOUNT`, `ATM`, `EMAIL`, `PHONE`, `CARD`, `REF`, written `KIND_n`. | The analyst and the LLM can still see what kind of value was there. | `mask.test.ts › tokens` (all tests) |
+| The same value always gets the same token. Comparison ignores case, spacing and diacritics; for IBANs and accounts it also ignores separators. | Repeated counterparties stay recognisable. | `mask.test.ts › tokens › gives the same value the same token, ignoring case, spacing, diacritics and IBAN formatting` |
+| Column values are registered first, in row order, so token numbers are stable. | Same input, same tokens. | `mask.test.ts › tokens › gives different values different tokens` |
+| A counterparty with only an IBAN keeps its IBAN token everywhere, never a `PARTY` token. | The summary uses the IBAN as its name. | `mask.test.ts › tokens › gives an IBAN-only counterparty its IBAN token everywhere, never a PARTY token` |
+| Token-shaped text that is already in the input (`PERSON_1`, `ID_123`, any case) becomes `[REDACTED]`. | The leak check never has to trust anything that looks like a token. | `mask.test.ts › token-shaped text in the input › is redacted by the masker` |
+| `unmask` puts originals back. A single name word that was masked comes back as the full name. `[REDACTED]` cannot be restored. | Tokens map to the first-seen full value. | `mask.test.ts › unmask` (all tests) |
+
+## 4. Names
+
+| Rule | Reason | Test |
+|---|---|---|
+| Classification: `ATM` for `ATM` + digits; `COMPANY` if the name contains a company form (`UAB`, `Ltd`, `GmbH`, …; short forms such as `AS`/`AB`/`SA` only in exact upper case); `PERSON` for 1–3 capitalised letter-only words, optionally followed by an initial; otherwise `PARTY`. | Gives the reader the kind of party without the name. | `mask.test.ts › tokens › uses COMPANY…`, `› uses PERSON…`, `› uses PARTY…`, `› uses ATM…` |
+| Known names are found first, before any other rule, in descriptions and payment types: the full name as a whole phrase of folded words (case, diacritics, full-width and invisible characters ignored), with the longest match winning. | A name must be masked wherever it appears, including in another row's description. | `mask.test.ts › payment_desc (allow-list) › replaces a counterparty name with the same token as the name column…`; `› replaces a name that belongs to another row's counterparty`; `› redacts names hidden with invisible or full-width characters` |
+| PERSON: every capitalised word or hyphen/apostrophe piece of at least 3 letters that is not an allowed word or AML keyword also gets the name's token on its own. | "Loan return to Jonas" must not keep the first name. | `mask.test.ts › payment_desc (allow-list) › masks single words of a person name with the token of the full name` |
+| COMPANY: the core name (the name without its company form) and every capitalised word of the core with at least 4 letters that is not an allowed word also get the company's token. | "Baltijos Prekyba" without "UAB" is still the company. | `mask.test.ts › payment_desc (allow-list) › masks the core name and long words of a company with the company token` |
+| ATM: only the whole value (`ATM3703838`, `ATM 3703838`) gets the ATM token; the bare digits do not. If the digits appear elsewhere they are handled by the number rules (7 digits become `[REDACTED]`). | Short ATM digits would otherwise mask quantities such as "Order 12 pcs". | `mask.test.ts › payment_desc (allow-list) › masks an ATM ID as a whole value`; `› does not mask a short ATM ID's digits elsewhere` |
+| Words inside an email address are not matched as names, so the whole address becomes one `EMAIL` token. | Keeps the email token type and does not split the address. | `mask.test.ts › emails that contain a counterparty name › become one EMAIL token, not split by the name` |
+| **Generic names**: a name made only of the words `cash, transfer, atm, withdrawal, deposit, payment, fee, top, up, card, refund` is masked in the counterparty fields (`PARTY_n`, never `PERSON`) but is **not** searched for in other text and is **not** a leak-check needle. The UI lists these names in a separate note, computed apart from the payload. | These words are evidence in descriptions ("Cash deposit"). | `mask.test.ts › counterparty names › made only of generic payment terms are masked in their fields but kept in other text` |
+| Every other name, also one made only of ordinary words ("Sunday Gold"), is masked as a full phrase everywhere and is a whole-word leak-check needle. Its single words are masked on their own only if they are not allowed words ("Gold" alone stays). | Ordinary-word names still identify a party; their single words do not. | `mask.test.ts › counterparty names › made of ordinary words are matched as whole words by the leak check` |
+
+## 5. Free text: descriptions and payment types
+
+The steps run in this order. At the same position, the first detector that matches wins.
+
+1. **Known names** become their tokens (§4).
+2. **Detectors** run on the rest, in this order: token-shaped text, email, strict date, IBAN, card, phone, number.
+3. **Words** that are left are kept only if they are allowed. Everything else becomes `[REDACTED]`.
+
+Punctuation and spacing between words are kept.
+
+### 5.1 Words
+
+| Rule | Reason | Test |
+|---|---|---|
+| A word is kept only if it is on the allow-list. The list combines English and Lithuanian word lists, AML keywords, reference keywords, company forms (2+ letters) and country names, all folded. Plurals of allowed words (`-s`, `-es`, `-ies`→`-y`) are allowed too. | Fail closed: unknown words might be names or addresses. | `mask.test.ts › payment_desc (allow-list) › keeps allowed words and redacts every other word, keeping punctuation`; `mask-allowlist.test.ts` |
+| Words that are also first names or surnames (exclusion lists) are never allowed, including through the plural rule. | "James" must not pass as the plural of "jam". | `mask.test.ts › payment_desc (allow-list) › does not keep a surname through the plural rule`; `› redacts addresses and words that are also names` |
+| Unit words (`mg`, `pcs`, `kg`, …) are kept. | They are needed for quantities. | `mask.test.ts › units` |
+
+### 5.2 Emails, IBANs, cards, phones, known accounts
+
+| Rule | Reason | Test |
+|---|---|---|
+| Email → `EMAIL_n`. | Identifies a person. | `mask.test.ts › payment_desc (allow-list) › masks emails, phones and reference numbers with typed tokens` |
+| IBAN (known country code + check digits; grouped in upper case, or unbroken in any case) → `IBAN_n`, using the column's token if it is a known IBAN. | Identifies an account. | `mask.test.ts › payment_desc (allow-list) › replaces an IBAN (spaced, dotted or dashed)…`; `mask.test.ts › lowercase IBANs` |
+| A number equal to a known IBAN, account or ATM ID (compared without separators) → that column's token. | Same value, same token. | `mask.test.ts › payment_desc (allow-list) › uses the column's token for a known account number in the text`; `mask.test.ts › digit runs split by separators › gives a known account number the column's token, whatever the separators` |
+| Card number (13–19 digits, plain or grouped) → `CARD_n`. | Identifies a card. | `mask.test.ts › payment_desc (allow-list) › masks card numbers with or without separators` |
+| Phone (`+` and 8–15 digits, or a local number starting with 0 or 8 with at least one separator) → `PHONE_n`. Anything else that is long becomes `[REDACTED]`. | Identifies a person. | `mask.test.ts › phones` (all tests) |
+
+### 5.3 Numbers
+
+| Rule | Reason | Test |
+|---|---|---|
+| A number is a run of digit groups joined across **any** characters that are not letters or digits (spaces, punctuation, dashes, newlines, Unicode separators). It also includes words that mix letters and digits (`A39`). | Personal codes and account numbers split by separators must be caught as one number. | `mask.test.ts › digit runs split by separators › redacts … as one number` |
+| A number is kept only if it has **at most 4 digits** in total (decimals included), and any letters in it are only a unit or `x` (`250mg`, `x100`, `100x`; `x` with at most 3 digits). Otherwise it becomes `[REDACTED]`. | Four digits are too short to identify anyone; amounts and quantities stay readable. | `mask.test.ts › numbers in descriptions › keeps a number with at most 4 digits`; `› redacts a number with 5 or more digits, even next to a currency or a unit…`; `mask.test.ts › units` |
+| A currency or unit next to a number never adds digits to the kept limit, and a kept form never hides more digits. | No identifier can hide inside "EUR 39 001 010". | `mask.test.ts › numbers in descriptions › does not let a currency or unit pull more digits into a kept number`; `mask.test.ts › leak check details › counts digits next to a currency or unit…` |
+| Letters attached to a number that are not a unit (`500EUR`, `ABC123`) make it `[REDACTED]`. | Only known unit shapes are safe. | Covered indirectly by `mask.test.ts › units › redacts numbers that are too long for their unit, and a lone x`; no direct test for `500EUR`. |
+
+### 5.4 Dates
+
+| Rule | Reason | Test |
+|---|---|---|
+| Only these date formats are kept: `YYYY-MM-DD` (optionally ` HH:MM[:SS]`), `DD.MM.YYYY`, `DD/MM/YYYY`, `MM/YYYY`, `MM.YYYY`, `YYYY-MM`, and with an English month name and a full 4-digit year: `15 Jan 2026`, `15 January 2026`, `Jan 15, 2026`, `Jan 15 2026`, `January 2026`. Years are 1900–2099. A year on its own is kept as a short number. | Dates are evidence; strict formats cannot hide an identifier. | `mask.test.ts › dates and years › keeps %s`; `mask.test.ts › payment_desc (allow-list) › keeps dates written with a month name…` |
+| Every other date format (`01/15/2026`, `2026.08.02`, `20260802`) is treated as a number, so it becomes `[REDACTED]` when it has more than 4 digits. | Unknown formats could be codes. | `mask.test.ts › dates and years › redacts other date formats as long numbers` |
+| A full date (day, month and year) that is at least 5 years before the earliest transaction in the file becomes `[REDACTED]`. | It is probably a date of birth. | `mask.test.ts › dates and years › redacts a full date more than 5 years before the earliest transaction` |
+
+### 5.5 Reference numbers
+
+| Rule | Reason | Test |
+|---|---|---|
+| After a reference keyword (`invoice, inv, order, contract, agreement, reference, ref, receipt, booking, no, nr` and the Lithuanian forms of sąskaita, užsakymas, sutartis) or after `#`, the **next** number (of any length or shape, including dates) becomes `REF_n`. | Invoice, contract and order numbers can be linked to a person or company. | `mask.test.ts › reference numbers › masks any number after a reference keyword` |
+| Exception: a number with at most 4 digits stays as it is if a currency is right before or after it (`Invoice 500 EUR`, `Invoice €500`, `Invoice EUR 500`), or if a unit word follows it as a separate word (`Order 2 pcs`, `Order 1.5 kg`). | Amounts and quantities are evidence, not references. | `mask.test.ts › reference numbers › keeps a short amount with a currency or a short quantity with a unit…` |
+| The keyword applies only to the very next word. Any word in between ends it (`Invoice for 2231` keeps 2231 as a short number). | A number further away is not the reference. | Same test (`Invoice for 2026`). |
+
+### 5.6 Birth keywords
+
+| Rule | Reason | Test |
+|---|---|---|
+| After `born, dob, birth, birthday, gimęs, gimusi, gim`, every number or date within the next 5 words becomes `[REDACTED]`. The keyword itself is kept only if it is an allowed word. | A date of birth identifies a person. | `mask.test.ts › dates and years › redacts every number within 5 words after a birth keyword`; `› counts the birth window in words` |
+
+## 6. CSV parsing rules that affect masking
+
+| Rule | Reason | Test |
+|---|---|---|
+| An invalid non-empty country code keeps the row. The country is `[REDACTED]` in the payload, shown as `XX (invalid)` in the counterparty table, a warning is added, the incomplete reasons get "N rows with invalid country code", and the row is never used for country risk flags. Empty cells are allowed. | The row is still evidence, but the cell could hold anything. | `parse-csv.test.ts › keeps rows with an invalid country code, warns and marks the case incomplete`; `flags.test.ts › never flags an invalid country code, even if a list contains it`; `mask.test.ts › invalid country codes` |
+| An invalid or empty currency skips the row (when the currency column exists). | Totals per currency would be wrong. | `parse-csv.test.ts › skips rows with an invalid or empty currency and marks the case incomplete` |
+| An amount above 999,999,999.99 skips the row. | Implausible amounts are input errors. | `parse-csv.test.ts › skips rows with an amount above 999,999,999.99` |
+
+## 7. Leak check (`checkLeaks`)
+
+The last check before anything is shown or could be sent. It walks **every string** in the payload, deep: values, object keys, arrays, Maps and Sets. Numbers, booleans and `Date` objects are not strings and are not checked. Text is compared after folding (case, diacritics, full-width and invisible characters).
+
+| Rule | Reason | Test |
+|---|---|---|
+| Every original value in the token map is a needle. Values shorter than 4 characters, `REF` values and names made only of allowed words are matched as whole words only. | Catches any value the masker missed. | `mask.test.ts › findLeaks / checkLeaks › detects a deliberately leaked name…`; `› matches values shorter than 4 characters as whole words only`; `› finds a reference number…` |
+| Extra needles: PERSON name parts and COMPANY core names and words (the same derivation as the masker, §4), and ATM digits. IBAN, account, card, phone and ATM values are also searched with all separators removed (from 6 characters). | A partly masked name or a reformatted IBAN is still a leak. | `› detects a leaked IBAN or ATM ID, also reformatted`; `mask.test.ts › small coverage gaps › finds a bare ATM ID in the leak check through its digits` |
+| Not searched: purely numeric values under 5 digits, generic names (§4), single name words that are allowed words, and the tokens this masking run issued. Token-shaped text that this run did not issue is checked as it is. | Short numbers collide with row numbers and amounts; generic words are evidence. | `› ignores numeric values under 5 digits…`; `mask.test.ts › token-shaped text in the input › is not removed by the leak check unless this run issued it` |
+| **Independent number rule**: any run of digits joined across non-letter, non-digit characters with **5 or more digits** is a leak of type `NUMBER`, unless it is a strict date. The leak check has **its own** date pattern (`LEAK_CHECK_DATE`), not the masker's. | A mistake in the masker's patterns cannot hide a personal code or account number. | `› reports any number with 5 or more digits as a NUMBER leak, also without a token`; `mask.test.ts › digit runs split by separators › is found by the leak check as a known value or as a long number` |
+| Exception, in flag reasons only (objects with `reason`, `severity` and `rowNumbers`): the row references (`row 12`, `rows 2, 5 and 3 more`) and the amounts `lib/flags.ts` writes (`4,300.00`) are removed before the check. | Our own generated reasons are not identifiers. | `› ignores only the row references and our own amounts that flag reasons contain` |
+| A long number that is also a registered value is reported once, under its token type. | Clear report. | `› reports a long number that has a token once, under its token type` |
+| The report contains values (for tests only), types and payload paths. The UI gets only types, row numbers and field names, never the values. | The leak report itself must not show data. | `mask.test.ts › leak check details › reports where a leak was found, as paths and types only`; `ai-view.test.ts › buildAiView › returns no payload when the leak check finds an original value…` |
+
+## 8. Fail-closed behaviour
+
+| Rule | Reason | Test |
+|---|---|---|
+| `buildAiView` returns exactly one of three states: `clean` (the only state with a payload, deep-frozen), `leaks` (no payload; leak count, rows, fields and types only), `error` (no payload; error type only). | No path returns a payload that failed or was not checked. | `ai-view.test.ts › buildAiView` (all four tests) |
+| Any exception in masking, flags or the leak check gives the `error` state. | Fail closed. | `ai-view.test.ts › buildAiView › returns only the error type when masking throws…`; `› returns the error state when the leak check itself throws` |
+| The error type shown is a built-in error name (`Error`, `TypeError`, …); any other name becomes `UnknownError`. The message is never shown. | Error messages and custom names could contain data. | `ai-view.test.ts › error type and logging › shows only built-in error names, never a custom name or the message` |
+| In development only, the error type and the `at …` stack frames are logged to the browser console. The message and the first stack line are never logged. | Debugging without logging data. | `ai-view.test.ts › error type and logging › logs only the error type and stack frames, and only in development` |
+| The "What AI sees" tab has an error boundary: a render error shows "Masking failed (Type) – nothing can be sent to AI" and does not affect the other tabs. A new upload clears it. | One failure must not remove the analysis, and must not stick after a new file. | Not covered by an automated test (UI component). |
+| The masked tables and raw JSON are rendered only in the `clean` state. | Nothing unchecked is shown as "what AI sees". | Not covered by an automated test (UI component). |
+| The masking config, the allow-lists, the currency and country lists and `flagsConfig` are deep-frozen. | No importer can weaken masking or the leak check at runtime. | `ai-view.test.ts › mask config › is frozen…`; `ai-view.test.ts › lists that control masking › are frozen` |
+
+## 9. End-to-end guarantees
+
+| Rule | Reason | Test |
+|---|---|---|
+| For the demo files and a messy fixture, no raw identifier from the CSV appears anywhere in the serialised payload. This is checked **without** `findLeaks`, with its own word list, its own strict date pattern, and digits joined across any separator. | Proves the product rule independently of the masker and the leak check. | `mask.test.ts › raw input values never reach the payload (checked without findLeaks)` |
+| The demo files and the messy fixture pass the leak check. | Real-shaped data is clean. | `mask.test.ts › messy fixture › passes the leak check`; `mask.test.ts › demo files` |
+| 50,000 rows with 5,000 counterparties are masked and checked in under 10 seconds. | Usable on real exports. | `mask.test.ts › performance` |
+
+## 10. Where the code differs from the stated plan
+
+These are listed, not changed.
+
+1. **Units and currencies attached to a number after a reference keyword.** The plan keeps "a number of at most 4 digits directly followed by a unit" after a reference keyword. The code keeps it only when the unit is a **separate word**: `Order 2 pcs` stays, but `Order 2pcs` becomes `Order REF_1`. The same applies to currencies: `Invoice 500EUR` becomes `Invoice REF_2`. This is stricter than the plan (nothing leaks), but it loses a quantity or an amount. There is no test for the attached forms.
+2. **Old-date rule.** The plan does not mention it, but the code also redacts any full date that is at least 5 years before the earliest transaction (§5.4). This is stricter than the plan.
+3. **Leak check independence is partial.** The date pattern and the 5+-digit number rule are independent of the masker, as planned. The name needles, however, use the same helpers as the masker: name parts, company cores, the generic-name test and the allow-list (`isIdentifyingWord`). If a real name word were wrongly on the allow-list, the masker would keep it as a single word, and the leak check would not search for it either. The full name phrase is always a needle. The raw-CSV end-to-end test (§9) does not depend on these helpers.
+4. **Flag-reason exception in the leak check.** The plan says "any joined run of 5+ digits is a leak unless it is a strict date". In flag reasons only, the code also removes `row N` references and amounts in the `1,234.56` shape before applying that rule (§7). The exception is limited to objects that look like flags.

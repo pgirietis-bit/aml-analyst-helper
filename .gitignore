@@ -39,6 +39,9 @@ AGENTS.md
 # vercel
 .vercel
 
+# Playwright MCP output
+.playwright-mcp/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

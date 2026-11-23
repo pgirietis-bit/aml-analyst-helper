@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { computeFlags, flagLabel } from "../flags";
+import { computeFlags, flagLabel, isValidReason, renderReason } from "../flags";
 import { flagsConfig } from "../flags-config";
-import { parseTransactionsCsv } from "../parse-csv";
+import { MAX_INPUT_ROWS, parseTransactionsCsv } from "../parse-csv";
 import type { Transaction } from "../types";
 
 let nextRow = 2;
@@ -77,9 +77,14 @@ describe("F1 high-risk country", () => {
     expect(f.reason).toBe("OUT transfer of 4,300.00 EUR with United Arab Emirates (AE), a medium-risk country.");
   });
   it("reason falls back to the bare code for an unknown country name", () => {
+    // TV (Tuvalu) is a valid ISO code without a name in the config.
+    const config = { ...flagsConfig, redCountries: [...flagsConfig.redCountries, "TV"] };
+    const [f] = computeFlags([tx({ counterpartyCountry: "TV" })], config).filter((x) => x.id === "F1");
+    expect(f.reason).toBe("IN transfer of 100.00 EUR with TV, a high-risk country.");
+  });
+  it("never flags an invalid country code, even if a list contains it", () => {
     const config = { ...flagsConfig, redCountries: [...flagsConfig.redCountries, "ZZ"] };
-    const [f] = computeFlags([tx({ counterpartyCountry: "ZZ" })], config).filter((x) => x.id === "F1");
-    expect(f.reason).toBe("IN transfer of 100.00 EUR with ZZ, a high-risk country.");
+    expect(computeFlags([tx({ counterpartyCountry: "ZZ" })], config).filter((x) => x.id === "F1")).toEqual([]);
   });
   it("no flag for a normal country", () => {
     expect(ids([tx({ counterpartyCountry: "LT" })], "F1")).toHaveLength(0);
@@ -337,5 +342,72 @@ describe("demo-case-2 (online pharma funnel)", () => {
   });
   it("F5 for drug keywords", () => {
     expect(flags.filter((f) => f.id === "F5").length).toBeGreaterThan(0);
+  });
+});
+
+describe("flag reasons", () => {
+  it("never contain a currency cell that is not a currency code", () => {
+    const flags = computeFlags([
+      tx({ currency: "PETRAITIS", paymentStatus: "rejected" }),
+      tx({ currency: "LT12 3456", counterpartyCountry: "RU" }),
+    ]);
+    expect(flags.length).toBeGreaterThan(0);
+    for (const f of flags) expect(f.reason).not.toMatch(/PETRAITIS|LT12/);
+  });
+});
+
+describe("reason templates", () => {
+  it("every flag has a valid template whose rendered text is its reason", () => {
+    const flags = [
+      ...computeFlags(sample("demo-case-1-pass-through-uae.csv")),
+      ...computeFlags(sample("demo-case-2-online-pharma-funnel.csv")),
+      ...computeFlags([
+        tx({ counterpartyCountry: "RU", isAtm: true, direction: "OUT" }),
+        tx({ paymentStatus: "in_progress", currency: "" }),
+        tx({ paymentDesc: "crypto loan" }),
+      ]),
+    ];
+    expect(new Set(flags.map((f) => f.reasonTemplate))).toEqual(
+      new Set(["country-risk", "pass-through", "many-small-inbound", "not-accepted", "keyword"]),
+    );
+    for (const f of flags) {
+      expect(isValidReason(f), f.reason).toBe(true);
+      expect(renderReason(f)).toBe(f.reason);
+    }
+  });
+
+  it("rejects unknown templates, missing or extra parameters and values that are not allowed", () => {
+    const ok = { reasonTemplate: "not-accepted", reasonParams: { direction: "IN", amount: 1, currency: "EUR", status: "rejected" } };
+    expect(isValidReason(ok)).toBe(true);
+    const bad = [
+      { ...ok, reasonTemplate: "other" },
+      { ...ok, reasonParams: { ...ok.reasonParams, note: "x" } },
+      { ...ok, reasonParams: { direction: "IN", amount: 1, currency: "EUR" } },
+      { ...ok, reasonParams: { ...ok.reasonParams, currency: "Ivan" } },
+      { ...ok, reasonParams: { ...ok.reasonParams, amount: Number.NaN } },
+      { ...ok, reasonParams: { ...ok.reasonParams, direction: "SIDEWAYS" } },
+      { reasonTemplate: "keyword", reasonParams: { keywords: ["Ivan Petrov"] } },
+      { reasonTemplate: "keyword", reasonParams: { keywords: [] } },
+      { reasonTemplate: "country-risk", reasonParams: { kind: "IN transfer", amount: 1, currency: "EUR", country: "Vilnius", risk: "red" } },
+      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 0, percent: 1, inAmount: 1, windowDays: 3, inRows: [2], country: null, risk: null } },
+      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 3, percent: 1, inAmount: 1, windowDays: 3, inRows: [2], country: "AE", risk: null } },
+    ];
+    for (const [i, r] of bad.entries()) expect(isValidReason(r), `case ${i}`).toBe(false);
+  });
+
+  it("caps row numbers and counts at the input limits", () => {
+    const pass = (outRow: number, inRows: number[]) => ({
+      reasonTemplate: "pass-through",
+      reasonParams: { outAmount: 1, currency: "EUR", outRow, percent: 12000, inAmount: 1, windowDays: 3, inRows, country: null, risk: null },
+    });
+    const many = (payers: number) => ({ reasonTemplate: "many-small-inbound", reasonParams: { payers, maxAmount: 50, currency: "EUR", windowDays: 3 } });
+    // The last possible row: MAX_INPUT_ROWS data lines after the header.
+    expect(isValidReason(pass(MAX_INPUT_ROWS + 1, [2]))).toBe(true);
+    expect(isValidReason(many(MAX_INPUT_ROWS))).toBe(true);
+    expect(isValidReason(pass(MAX_INPUT_ROWS + 2, [2]))).toBe(false);
+    expect(isValidReason(pass(38001011234, [2]))).toBe(false);
+    expect(isValidReason(pass(3, [39001011235]))).toBe(false);
+    expect(isValidReason(pass(3, Array.from({ length: MAX_INPUT_ROWS + 1 }, () => 2)))).toBe(false);
+    expect(isValidReason(many(MAX_INPUT_ROWS + 1))).toBe(false);
   });
 });

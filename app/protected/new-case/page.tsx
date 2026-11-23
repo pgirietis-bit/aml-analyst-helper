@@ -26,7 +26,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { isCountryCode } from "@/lib/country-codes";
 import { csvCell } from "@/lib/csv-export";
 import { counterpartyKey, flagLabel } from "@/lib/flags";
 import { checkInputLimits, MAX_INPUT_BYTES, parseTransactionsCsv } from "@/lib/parse-csv";
@@ -50,6 +52,8 @@ import type {
   Transaction,
 } from "@/lib/types";
 
+import { MaskedView } from "./masked-view";
+
 // Radix Select items cannot have an empty value, so "not set" uses a sentinel.
 const NOT_SET = "not-set";
 
@@ -67,6 +71,8 @@ type AnalysisResult = {
   rowsSkipped: number;
   /** Why the analysis may be incomplete; empty when nothing is missing. */
   incompleteReasons: string[];
+  /** Why "What AI sees" is blocked for this file; empty when it is not. */
+  aiBlockedReasons: string[];
   summary: Summary;
 };
 
@@ -379,20 +385,29 @@ function Results({ result }: { result: AnalysisResult }) {
       {transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">No valid transactions were found.</p>
       ) : (
-        <>
-          <TopSummary
-            summary={summary}
-            risk={risk}
-            incompleteReasons={incompleteReasons}
-            redCount={redCount}
-            yellowCount={yellowCount}
-            accountRed={accountRed}
-            accountYellow={accountYellow}
-          />
-          <FlagsList sections={sections} accountFlags={summary.accountFlags} />
-          <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
-          <ExcludedTable transactions={summary.excluded} />
-        </>
+        <Tabs defaultValue="original">
+          <TabsList>
+            <TabsTrigger value="original">Original</TabsTrigger>
+            <TabsTrigger value="masked">What AI sees</TabsTrigger>
+          </TabsList>
+          <TabsContent value="original" className="flex flex-col gap-8">
+            <TopSummary
+              summary={summary}
+              risk={risk}
+              incompleteReasons={incompleteReasons}
+              redCount={redCount}
+              yellowCount={yellowCount}
+              accountRed={accountRed}
+              accountYellow={accountYellow}
+            />
+            <FlagsList sections={sections} accountFlags={summary.accountFlags} />
+            <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
+            <ExcludedTable transactions={summary.excluded} />
+          </TabsContent>
+          <TabsContent value="masked">
+            <MaskedView transactions={transactions} summary={summary} blockedReasons={result.aiBlockedReasons} />
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   );
@@ -645,7 +660,7 @@ function CounterpartyTable({
                 <div className="font-medium">{cp.name}</div>
                 <div className="text-xs text-muted-foreground">{cp.paymentTypes.join(", ")}</div>
               </TableCell>
-              <TableCell>{cp.country || "-"}</TableCell>
+              <TableCell>{cp.country && !isCountryCode(cp.country) ? `${cp.country} (invalid)` : cp.country || "-"}</TableCell>
               {cp.inCount + cp.outCount === 0 ? (
                 <TableCell colSpan={3} className="text-sm text-muted-foreground">
                   {excludedCounts.get(cp.key) ?? 0} rejected / in progress

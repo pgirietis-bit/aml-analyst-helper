@@ -1,7 +1,10 @@
 // All thresholds, keyword lists and country lists live here so they can be
 // changed without touching the flag logic in lib/flags.ts.
 
-export const flagsConfig = {
+import { deepFreeze } from "./deep-freeze";
+
+/** Frozen: country names and keywords end up in flag reasons, so nothing may change them at runtime. */
+export const flagsConfig = deepFreeze({
   /** ISO country codes treated as high risk. */
   redCountries: ["KP", "IR", "MM", "RU", "BY"],
   yellowCountries: [
@@ -53,6 +56,6 @@ export const flagsConfig = {
     "growth hormone", "thc", "cannabis", "weed", "crypto", "bitcoin", "usdt",
     "gift card", "casino", "betting", "loan", "cash",
   ],
-};
+});
 
 export type FlagsConfig = typeof flagsConfig;

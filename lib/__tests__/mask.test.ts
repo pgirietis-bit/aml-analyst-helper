@@ -309,6 +309,23 @@ describe("payment_desc (allow-list)", () => {
     expect(t.paymentDesc).toBe(`Loan return to ${t.counterpartyName}, thanks`);
   });
 
+  it("registers every name first: an earlier row's description gets a later row's token, numbered in row order", () => {
+    const run = () =>
+      maskTransactions([
+        tx({ counterpartyName: "Ivan Petrov", paymentDesc: "Loan to Sunday Gold" }),
+        tx({ counterpartyName: "Sunday Gold", paymentDesc: "Loan return" }),
+        tx({ counterpartyName: "Jonas Jonaitis", paymentDesc: "Gift from Ivan" }),
+      ]).masked;
+    const first = run();
+    expect(first.transactions.map((t) => t.counterpartyName)).toEqual(["PERSON_1", "PERSON_2", "PERSON_3"]);
+    expect(first.transactions.map((t) => t.paymentDesc)).toEqual(["Loan to PERSON_2", "Loan return", "Gift from PERSON_1"]);
+    // Same input, same tokens.
+    const second = run();
+    expect(second.transactions.map((t) => [t.counterpartyName, t.paymentDesc])).toEqual(
+      first.transactions.map((t) => [t.counterpartyName, t.paymentDesc]),
+    );
+  });
+
   it("replaces a name that belongs to another row's counterparty", () => {
     const { masked } = maskTransactions([
       tx({ counterpartyName: "Ivan Petrov" }),

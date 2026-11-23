@@ -653,9 +653,6 @@ describe("reference numbers", () => {
     ["Invoice 2026", /^Invoice REF_\d+$/],
     ["Invoice 4,500.00", /^Invoice REF_\d+$/],
     ["INV-20250312-01", /^INV-REF_\d+$/],
-    ["Order 03/2026", /^Order REF_\d+$/],
-    ["Contract no. 2023-11", /^Contract no\. REF_\d+$/],
-    ["Invoice 2026-08-02", /^Invoice REF_\d+$/],
     ["Ref 2025.03.12", /^Ref REF_\d+$/],
     ["Order 1234567 USD", /^Order REF_\d+ USD$/],
     ["Order 12345 pcs", /^Order REF_\d+ pcs$/],
@@ -664,6 +661,19 @@ describe("reference numbers", () => {
     ["sutartis 7", /^sutartis REF_\d+$/],
   ])("masks any number after a reference keyword: %s", (text, expected) => {
     expect(maskDescs([text]).out[0]).toMatch(expected);
+  });
+
+  it("keeps a standalone strict date after a reference keyword as a date", () => {
+    const texts = ["Order 03/2026", "Contract no. 2023-11", "Invoice 2026-08-02", "Invoice 15 Jan 2026", "Ref 02.08.2026 paid"];
+    const { out, tokenMap } = maskDescs(texts);
+    expect(out).toEqual(texts);
+    expect(Object.keys(tokenMap).filter((t) => t.startsWith("REF_"))).toEqual([]);
+  });
+
+  it("does not turn the same date elsewhere into a leak", () => {
+    const { masked, tokenMap } = maskDescs(["Order 2026-03-15", "Paid on 2026-03-15", "Contract 03/2026", "Rent 03/2026"]);
+    expect(masked.transactions.map((t) => t.paymentDesc)).toEqual(["Order 2026-03-15", "Paid on 2026-03-15", "Contract 03/2026", "Rent 03/2026"]);
+    expect(checkLeaks(masked, tokenMap).kinds).toEqual([]);
   });
 
   it("keeps a short amount with a currency or a short quantity with a unit, and a number that does not follow the keyword", () => {

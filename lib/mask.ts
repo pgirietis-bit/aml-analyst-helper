@@ -538,6 +538,9 @@ class Masker {
     if (g.iban !== undefined) return this.token("IBAN", s, compactAll(s));
     if (g.card !== undefined) return this.token("CARD", s, digitsOnly(s));
     if (inBirthWindow) return REDACTED;
+    // A standalone strict date is a date, also after a reference keyword ("Order 03/2026"): dates
+    // are not identifiers, so they never become REF values (or leak-check needles).
+    if (g.date !== undefined) return this.isOldDate(s) ? REDACTED : s;
     if (afterRefKeyword) {
       // Not a reference: a short amount next to a currency ("Invoice 500 EUR"), or a short
       // quantity with a unit ("Order 2 pcs").
@@ -545,7 +548,6 @@ class Masker {
       if (short && (this.nextToCurrency(before, after) || this.followedByUnit(after))) return s;
       return this.token("REF", s, digitsOnly(s) || fold(s));
     }
-    if (g.date !== undefined) return this.isOldDate(s) ? REDACTED : s;
     if (g.phone !== undefined) return this.token("PHONE", s, digitsOnly(s));
     return this.isKeptNumber(s) ? s : REDACTED;
   }

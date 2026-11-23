@@ -114,9 +114,9 @@ export const maskConfig = deepFreeze({
 
   /**
    * Words after which the next number is a reference number (REF_n), whatever its length or shape
-   * ("Invoice 2231", "Order #4821", "INV-20250312-01", "Order 03/2026"). "#" counts as well. Not a
-   * reference: at most 4 digits with a currency right next to it ("Invoice 500 EUR") or directly
-   * followed by a unit ("Order 2 pcs").
+   * ("Invoice 2231", "Order #4821", "INV-20250312-01", "Invoice 2026-03-0042"). "#" counts as well.
+   * Not a reference: a standalone strict date ("Order 03/2026"), at most 4 digits with a currency
+   * right next to it ("Invoice 500 EUR") or directly followed by a unit ("Order 2 pcs").
    */
   refKeywords: [
     "invoice", "inv", "order", "contract", "agreement", "reference", "ref", "receipt", "booking", "no", "nr",

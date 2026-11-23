@@ -97,7 +97,12 @@ class MaskedViewBoundary extends Component<{ children: ReactNode; resetKey: unkn
   }
 }
 
-type MaskedViewProps = { transactions: Transaction[]; summary: Summary };
+type MaskedViewProps = {
+  transactions: Transaction[];
+  summary: Summary;
+  /** Fixed messages from the parser (ParseResult.aiBlockedReasons): when any, nothing is masked or shown. */
+  blockedReasons: string[];
+};
 
 export function MaskedView(props: MaskedViewProps) {
   return (
@@ -107,10 +112,13 @@ export function MaskedView(props: MaskedViewProps) {
   );
 }
 
-function MaskedViewContent({ transactions, summary }: MaskedViewProps) {
+function MaskedViewContent({ transactions, summary, blockedReasons }: MaskedViewProps) {
   const [showJson, setShowJson] = useState(false);
   // Fail closed: only the "clean" state carries a payload (see lib/ai-view.ts).
-  const view = useMemo(() => buildAiView(transactions, summary), [transactions, summary]);
+  const view = useMemo(
+    () => buildAiView(transactions, summary, blockedReasons),
+    [transactions, summary, blockedReasons],
+  );
   // Raw names for the note below; computed separately so they are never next to the payload.
   const genericNames = useMemo(() => genericCounterpartyNames(transactions), [transactions]);
 
@@ -121,7 +129,17 @@ function MaskedViewContent({ transactions, summary }: MaskedViewProps) {
         with tokens in this browser; the real values never leave it.
       </p>
 
-      {view.status === "error" ? (
+      {view.status === "blocked" ? (
+        <div role="status" className={`rounded-md border-l-4 p-3 text-sm ${BANNER.failed}`}>
+          <p className="font-medium">What AI sees is blocked – nothing can be sent to AI</p>
+          <ul className="mt-1 list-disc pl-5">
+            {view.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+          <p className="mt-1">Fix the column header in the file and load it again.</p>
+        </div>
+      ) : view.status === "error" ? (
         <MaskingFailed errorType={view.errorType} />
       ) : view.status === "leaks" ? (
         <LeakReport leakCount={view.leakCount} places={view.places} />
@@ -134,7 +152,7 @@ function MaskedViewContent({ transactions, summary }: MaskedViewProps) {
         </div>
       )}
 
-      {view.status !== "error" && genericNames.length > 0 && (
+      {(view.status === "clean" || view.status === "leaks") && genericNames.length > 0 && (
         <p className="text-sm text-muted-foreground">
           These counterparty names are generic payment terms: they are masked in the counterparty fields but kept
           where the same words appear in descriptions: {genericNames.join(", ")}.

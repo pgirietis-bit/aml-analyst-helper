@@ -269,19 +269,45 @@ describe("missing optional columns", () => {
     expect(r.incompleteReasons).toEqual(["payment description column missing"]);
   });
 
-  it("warns only when both counterparty columns are missing", () => {
+  it("blocks the AI view and marks the case incomplete without a counterparty_name column", () => {
     // The sample row has IBAN "-", so with the name column gone it has no counterparty at all.
-    expect(without("counterparty_name").incompleteReasons).toEqual(["1 row without counterparty"]);
-    expect(without("counterparty_iban").incompleteReasons).toEqual([]);
+    const noName = without("counterparty_name");
+    expect(noName.incompleteReasons).toEqual(["counterparty name column missing", "1 row without counterparty"]);
+    expect(noName.warnings[0]).toMatch(/"counterparty_name" is missing.*"What AI sees" is blocked/);
+    expect(noName.aiBlockedReasons).toEqual([expect.stringMatching(/"counterparty_name" is missing/)]);
     const r = without("counterparty_name", "counterparty_iban");
     expect(r.transactions).toHaveLength(1);
     expect(r.warnings).toHaveLength(1);
     expect(r.warnings[0]).toMatch(/cannot be grouped by counterparty.*Pass-through, Many small inbound/);
     expect(r.incompleteReasons).toEqual(["counterparty columns missing"]);
+    expect(r.aiBlockedReasons).toHaveLength(1);
   });
 
-  it("does not need payment_type", () => {
-    expect(without("payment_type").incompleteReasons).toEqual([]);
+  it("blocks the AI view when counterparty_name appears more than once", () => {
+    const r = parseTransactionsCsv(
+      `${HEADER},counterparty_name\n2026-08-02,IN,10.00,EUR,,-,LT,transfer,x,accepted,Ivan Petrov`,
+    );
+    expect(r.transactions).toHaveLength(1);
+    expect(r.warnings).toContainEqual(expect.stringMatching(/"counterparty_name" appears 2 times/));
+    expect(r.incompleteReasons).toContain("counterparty name column duplicated");
+    expect(r.aiBlockedReasons).toEqual([expect.stringMatching(/appears more than once/)]);
+    // The block message never contains a cell value.
+    expect(r.aiBlockedReasons.join(" ")).not.toMatch(/Ivan/);
+  });
+
+  it("warns and marks the case incomplete without counterparty_iban or payment_type, without blocking", () => {
+    const noIban = without("counterparty_iban");
+    expect(noIban.warnings).toEqual([expect.stringMatching(/"counterparty_iban" is missing.*grouped by name only/)]);
+    expect(noIban.incompleteReasons).toEqual(["counterparty IBAN column missing"]);
+    const noType = without("payment_type");
+    expect(noType.warnings).toEqual([expect.stringMatching(/"payment_type" is missing.*ATM withdrawals/)]);
+    expect(noType.incompleteReasons).toEqual(["payment type column missing"]);
+    expect(noIban.aiBlockedReasons).toEqual([]);
+    expect(noType.aiBlockedReasons).toEqual([]);
+  });
+
+  it("does not block the AI view when all counterparty columns are present", () => {
+    expect(without().aiBlockedReasons).toEqual([]);
   });
 
   it("collects every missing group", () => {

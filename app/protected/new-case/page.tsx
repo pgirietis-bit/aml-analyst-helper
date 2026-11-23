@@ -71,6 +71,8 @@ type AnalysisResult = {
   rowsSkipped: number;
   /** Why the analysis may be incomplete; empty when nothing is missing. */
   incompleteReasons: string[];
+  /** Why "What AI sees" is blocked for this file; empty when it is not. */
+  aiBlockedReasons: string[];
   summary: Summary;
 };
 
@@ -403,7 +405,7 @@ function Results({ result }: { result: AnalysisResult }) {
             <ExcludedTable transactions={summary.excluded} />
           </TabsContent>
           <TabsContent value="masked">
-            <MaskedView transactions={transactions} summary={summary} />
+            <MaskedView transactions={transactions} summary={summary} blockedReasons={result.aiBlockedReasons} />
           </TabsContent>
         </Tabs>
       )}

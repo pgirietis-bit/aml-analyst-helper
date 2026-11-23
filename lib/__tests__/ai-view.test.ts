@@ -42,9 +42,27 @@ describe("buildAiView", () => {
     expect(isRawFree(view)).toBe(true);
   });
 
+  it("returns the blocked state without masking when the parser blocks the file", () => {
+    const csv = readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
+    const [header, ...rows] = csv.split(/\r?\n/);
+    for (const changed of [header.replace("counterparty_name", "Counterparty Name"), `${header},counterparty_name`]) {
+      const parsed = parseTransactionsCsv([changed, ...rows.map((r) => (r && changed.endsWith(",counterparty_name") ? `${r},` : r))].join("\n"));
+      expect(parsed.aiBlockedReasons).toHaveLength(1);
+      const maskSpy = vi.fn(maskCase);
+      const view = buildAiView(parsed.transactions, buildCounterpartySummary(parsed.transactions), parsed.aiBlockedReasons, {
+        maskCase: maskSpy,
+        checkLeaks,
+        computeFlags,
+      });
+      expect(view).toEqual({ status: "blocked", reasons: parsed.aiBlockedReasons });
+      expect(maskSpy).not.toHaveBeenCalled();
+      expect(isRawFree(view)).toBe(true);
+    }
+  });
+
   it("returns no payload when the leak check finds an original value, only where and of what type", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary, {
+    const view = buildAiView(transactions, summary, [], {
       computeFlags,
       checkLeaks,
       // Masks as usual, then puts a raw name back into the third row's description.
@@ -64,7 +82,7 @@ describe("buildAiView", () => {
 
   it("returns only the error type when masking throws, never the message", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary, {
+    const view = buildAiView(transactions, summary, [], {
       computeFlags,
       checkLeaks,
       maskCase: () => {
@@ -77,7 +95,7 @@ describe("buildAiView", () => {
 
   it("returns the error state when the leak check itself throws", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary, {
+    const view = buildAiView(transactions, summary, [], {
       computeFlags,
       maskCase,
       checkLeaks: () => {
@@ -143,7 +161,7 @@ describe("error type and logging", () => {
     const { transactions, summary } = demo();
     const custom = new Error("cannot read Ivan Petrov");
     custom.name = "Jonas Jonaitis LT121000011101001000";
-    const view = buildAiView(transactions, summary, {
+    const view = buildAiView(transactions, summary, [], {
       computeFlags,
       checkLeaks,
       maskCase: () => {

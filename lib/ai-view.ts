@@ -15,7 +15,9 @@ export type AiView =
   /** The leak check found original values: no payload, only where and of what type. */
   | { status: "leaks"; leakCount: number; places: LeakPlace[] }
   /** Masking or the check threw: only the error type (e.g. "TypeError"), never its message. */
-  | { status: "error"; errorType: string };
+  | { status: "error"; errorType: string }
+  /** The file cannot be masked reliably (see ParseResult.aiBlockedReasons): no masking, no payload. */
+  | { status: "blocked"; reasons: string[] };
 
 /** The steps buildAiView uses; tests replace them to reach the leak and error states. */
 export type AiViewSteps = {
@@ -92,10 +94,17 @@ export function describePath(path: PayloadPath, masked: MaskedCase): { rows: num
 }
 
 /**
- * Masks the case, runs the leak check on the exact payload, and returns one of three states.
- * Fails closed: any error or leak means no payload.
+ * Masks the case, runs the leak check on the exact payload, and returns one of four states.
+ * Fails closed: a blocked file, any error or any leak means no payload. `blockedReasons` are the
+ * parser's fixed messages (ParseResult.aiBlockedReasons); when there are any, nothing is masked.
  */
-export function buildAiView(transactions: Transaction[], summary: Summary, steps: AiViewSteps = STEPS): AiView {
+export function buildAiView(
+  transactions: Transaction[],
+  summary: Summary,
+  blockedReasons: readonly string[] = [],
+  steps: AiViewSteps = STEPS,
+): AiView {
+  if (blockedReasons.length > 0) return { status: "blocked", reasons: [...blockedReasons] };
   try {
     const { masked, tokenMap } = steps.maskCase(transactions, summary, steps.computeFlags(transactions));
     const report = steps.checkLeaks(masked, tokenMap);

@@ -18,6 +18,11 @@ export type ParseResult = {
    * columns, rows without a counterparty). Empty when nothing is missing.
    */
   incompleteReasons: string[];
+  /**
+   * Why the masked "What AI sees" view must not be built for this file (fixed messages, no cell
+   * values). Empty when it may be built.
+   */
+  aiBlockedReasons: string[];
 };
 
 const REQUIRED_COLUMNS = ["date", "direction", "amount", "payment_status"];
@@ -181,7 +186,18 @@ const COLUMN_EFFECTS = [
     warning: 'Column "payment_desc" is missing – keyword checks were not performed (affected: Keyword).',
     reason: "payment description column missing",
   },
+  {
+    columns: ["payment_type"],
+    warning: 'Column "payment_type" is missing – ATM withdrawals are recognised only by an ATM counterparty name, and transfers are described as payments (affected: High-risk country, Medium-risk country).',
+    reason: "payment type column missing",
+  },
 ];
+
+/** Shown in the "What AI sees" tab when the counterparty name column cannot be used. */
+const NAME_COLUMN_MISSING_BLOCK =
+  'Column "counterparty_name" is missing, so counterparty names in descriptions cannot be recognised and masked.';
+const NAME_COLUMN_DUPLICATE_BLOCK =
+  'Column "counterparty_name" appears more than once, so it is unclear which one holds the names, and they cannot be masked reliably.';
 
 const nonBlankLines = (text: string) => text.split(/\r?\n/).filter((l) => l.trim() !== "").length;
 
@@ -189,6 +205,7 @@ export function parseTransactionsCsv(text: string): ParseResult {
   const transactions: Transaction[] = [];
   const warnings: string[] = [];
   const incompleteReasons: string[] = [];
+  const aiBlockedReasons: string[] = [];
   let rowsTotal = 0;
   let rowsSkipped = 0;
   let invalidCurrencyRows = 0;
@@ -210,7 +227,7 @@ export function parseTransactionsCsv(text: string): ParseResult {
       rowsTotal = rows.slice(1).filter((cells) => !isBlank(cells)).length;
       warnings.push(`Missing required column(s): ${missing.join(", ")}. No rows were parsed.`);
       incompleteReasons.push("required column missing");
-      return { transactions, warnings, rowsTotal, rowsSkipped: rowsTotal, incompleteReasons };
+      return { transactions, warnings, rowsTotal, rowsSkipped: rowsTotal, incompleteReasons, aiBlockedReasons };
     }
 
     for (const { columns, warning, reason } of COLUMN_EFFECTS) {
@@ -219,13 +236,33 @@ export function parseTransactionsCsv(text: string): ParseResult {
         incompleteReasons.push(reason);
       }
     }
-    const noCounterpartyColumns = !headers.includes("counterparty_name") && !headers.includes("counterparty_iban");
+    const nameColumns = headers.filter((h) => h === "counterparty_name").length;
+    const hasIbanColumn = headers.includes("counterparty_iban");
+    const noCounterpartyColumns = nameColumns === 0 && !hasIbanColumn;
     if (noCounterpartyColumns) {
       warnings.push(
         'Columns "counterparty_name" and "counterparty_iban" are both missing – transactions cannot be grouped by counterparty (affected: Pass-through, Many small inbound, counterparty table).',
       );
       incompleteReasons.push("counterparty columns missing");
+    } else if (nameColumns === 0) {
+      warnings.push(
+        'Column "counterparty_name" is missing – counterparties are grouped by IBAN only, and "What AI sees" is blocked because names in descriptions cannot be masked.',
+      );
+      incompleteReasons.push("counterparty name column missing");
+    } else if (!hasIbanColumn) {
+      warnings.push(
+        'Column "counterparty_iban" is missing – counterparties are grouped by name only (affected: counterparty table, Pass-through, Many small inbound).',
+      );
+      incompleteReasons.push("counterparty IBAN column missing");
     }
+    if (nameColumns > 1) {
+      warnings.push(
+        `Column "counterparty_name" appears ${nameColumns} times – only the first is used, and "What AI sees" is blocked because names cannot be masked reliably.`,
+      );
+      incompleteReasons.push("counterparty name column duplicated");
+    }
+    if (nameColumns === 0) aiBlockedReasons.push(NAME_COLUMN_MISSING_BLOCK);
+    if (nameColumns > 1) aiBlockedReasons.push(NAME_COLUMN_DUPLICATE_BLOCK);
 
     const col = (name: string) => headers.indexOf(name);
     // Without the column, currency is empty (see COLUMN_EFFECTS); with it, every row needs a valid code.
@@ -381,7 +418,7 @@ export function parseTransactionsCsv(text: string): ParseResult {
     incompleteReasons.push(`${invalidCurrencyRows} ${invalidCurrencyRows === 1 ? "row" : "rows"} with invalid currency`);
   }
   if (rowsSkipped > 0) incompleteReasons.unshift(`${rowsSkipped} of ${rowsTotal} rows skipped`);
-  return { transactions, warnings, rowsTotal, rowsSkipped, incompleteReasons };
+  return { transactions, warnings, rowsTotal, rowsSkipped, incompleteReasons, aiBlockedReasons };
 }
 
 // ---------- input limits ----------

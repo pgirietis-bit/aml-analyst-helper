@@ -1,4 +1,8 @@
 {
+  "model": "opusplan",
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  },
   "enabledPlugins": {
     "context7@anthropic-plugin-directory": true,
     "security-guidance@anthropic-plugin-directory": true,
@@ -18,7 +22,19 @@
       "Bash(git log*--textconv*)",
       "Bash(git grep*--open-files-in-pager*)",
       "Bash(git grep* -O*)",
-      "Bash(git grep*--textconv*)"
+      "Bash(git grep*--textconv*)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout* -- *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout* .)",
+      "Bash(git restore*)",
+      "Bash(git reset --hard*)",
+      "Bash(git reset* --hard*)",
+      "Bash(git clean*)",
+      "Bash(git stash drop*)",
+      "Bash(git rebase*)",
+      "Bash(git push*--force*)",
+      "Bash(git push* -f*)"
     ]
   }
 }

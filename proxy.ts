@@ -1,8 +1,47 @@
-import { updateSession } from "@/lib/supabase/proxy";
-import { type NextRequest } from "next/server";
+import { updateSession } from "./lib/supabase/proxy";
+import { NextRequest } from "next/server";
+
+// Origin of the Supabase project; the only external host the browser may call.
+function supabaseOrigin(): string | null {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").origin;
+  } catch {
+    return null;
+  }
+}
+
+export function buildCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV === "development";
+  const supabase = supabaseOrigin();
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    // Dev only: Next injects <style> tags for HMR, which cannot carry the nonce.
+    `style-src 'self' ${isDev ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    `connect-src 'self'${supabase ? ` ${supabase}` : ""}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "upgrade-insecure-requests",
+  ].join("; ");
+}
 
 export async function proxy(request: NextRequest) {
-  return await updateSession(request);
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = buildCsp(nonce);
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+
+  const response = await updateSession(
+    new NextRequest(request, { headers: requestHeaders }),
+  );
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
 }
 
 export const config = {

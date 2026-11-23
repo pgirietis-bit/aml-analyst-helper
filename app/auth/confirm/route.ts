@@ -1,9 +1,10 @@
 import { parseOtpType, safeNextPath } from "@/lib/auth-redirect";
+import { type AuthErrorCode } from "@/lib/auth-error";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { type NextRequest } from "next/server";
 
-const errorUrl = (message: string) => `/auth/error?error=${encodeURIComponent(message)}`;
+const errorUrl = (code: AuthErrorCode | "unknown") => `/auth/error?error=${code}`;
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -23,10 +24,10 @@ export async function GET(request: NextRequest) {
       redirect(next);
     } else {
       // redirect the user to an error page with some instructions
-      redirect(errorUrl(error.message));
+      redirect(errorUrl(error.code === "otp_expired" ? "otp_expired" : "unknown"));
     }
   }
 
   // redirect the user to an error page with some instructions
-  redirect(errorUrl("Missing or invalid token hash or type"));
+  redirect(errorUrl("invalid_link"));
 }

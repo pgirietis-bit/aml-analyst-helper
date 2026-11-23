@@ -15,12 +15,14 @@ Base: official `with-supabase` Next.js starter.
 - Before larger changes, give me a short plan (files to touch, what changes) and wait for my OK.
 - Keep changes small and focused. Explain briefly what you changed and why.
 - **Never run `git push` (to any branch) until I explicitly say so.** Also do not deploy or change Supabase/Vercel settings unless I ask.
+- Reports and review summaries: max ~20 lines, findings only (severity, file, one-line fix). No recap of what went well.
 
 ## Git workflow
 - **Every new feature gets its own branch**, created from an up-to-date `main` (`git checkout main && git pull`, then `git checkout -b feature/<short-name>`, e.g. `feature/csv-upload`). Never work directly on `main`.
 - When the feature is done and tests pass, tell me and **wait for my permission to push**. Only after I say so, push the branch and open a pull request to `main` with a clear description of what was done and how to test it.
 - **Never merge without my explicit approval.** Wait until I say the PR can be merged.
 - After merging: switch to `main`, pull, then **delete the branch both locally and on GitHub** (`git branch -d <branch>` and `git push origin --delete <branch>`).
+- Never run commands that discard uncommitted work or rewrite history without asking me first: git checkout -- <file>, git checkout ., git restore, git reset --hard, git clean, git stash drop, git rebase, git push --force. To undo part of a file, edit it back by hand or save a copy first (git stash / git diff > backup.patch).
 
 ## Commit messages
 - Every commit message must clearly describe **what was done**, in English, imperative mood, max ~72 characters in the first line. Add a short body if more context is useful.
@@ -63,5 +65,3 @@ Base: official `with-supabase` Next.js starter.
 ## Planned structure
 lib/mask.ts, lib/summary.ts (+ tests), app/api/narrative/route.ts, app/api/delete-my-data/route.ts,
 app/(app)/new, app/(app)/cases, sample-data/*.csv
-
-Keep reports short: max ~20 lines, findings only, no restating the plan.

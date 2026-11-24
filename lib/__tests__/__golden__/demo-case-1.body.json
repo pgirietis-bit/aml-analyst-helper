@@ -1,0 +1,650 @@
+{
+  "transactions": [
+    {
+      "rowNumber": 2,
+      "date": "2026-08-02",
+      "direction": "IN",
+      "amount": 4500,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_1",
+      "counterpartyCountry": "LT",
+      "paymentType": "transfer",
+      "paymentDesc": "Invoice REF_1",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 3,
+      "date": "2026-08-03",
+      "direction": "OUT",
+      "amount": 4300,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_1",
+      "counterpartyIban": "IBAN_2",
+      "counterpartyCountry": "AE",
+      "paymentType": "transfer",
+      "paymentDesc": "Payment",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 4,
+      "date": "2026-08-05",
+      "direction": "OUT",
+      "amount": 45.2,
+      "currency": "EUR",
+      "counterpartyName": "PARTY_1",
+      "counterpartyIban": null,
+      "counterpartyCountry": "LT",
+      "paymentType": "card_payment",
+      "paymentDesc": "Groceries",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 5,
+      "date": "2026-08-10",
+      "direction": "OUT",
+      "amount": 950,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_2",
+      "counterpartyIban": "IBAN_3",
+      "counterpartyCountry": "LT",
+      "paymentType": "transfer",
+      "paymentDesc": "Loan return to PERSON_2",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 6,
+      "date": "2026-08-17",
+      "direction": "OUT",
+      "amount": 500,
+      "currency": "EUR",
+      "counterpartyName": "ATM_1",
+      "counterpartyIban": null,
+      "counterpartyCountry": "RU",
+      "paymentType": "ATM_withdrawal",
+      "paymentDesc": "-",
+      "paymentStatus": "accepted",
+      "isAtm": true
+    },
+    {
+      "rowNumber": 7,
+      "date": "2026-08-18",
+      "direction": "OUT",
+      "amount": 500,
+      "currency": "EUR",
+      "counterpartyName": "ATM_2",
+      "counterpartyIban": null,
+      "counterpartyCountry": "RU",
+      "paymentType": "ATM_withdrawal",
+      "paymentDesc": "-",
+      "paymentStatus": "accepted",
+      "isAtm": true
+    },
+    {
+      "rowNumber": 8,
+      "date": "2026-08-24",
+      "direction": "IN",
+      "amount": 5000,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_1",
+      "counterpartyCountry": "LT",
+      "paymentType": "transfer",
+      "paymentDesc": "Invoice REF_2",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 9,
+      "date": "2026-08-25",
+      "direction": "OUT",
+      "amount": 4850,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_1",
+      "counterpartyIban": "IBAN_2",
+      "counterpartyCountry": "AE",
+      "paymentType": "transfer",
+      "paymentDesc": "Consulting services",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 10,
+      "date": "2026-08-31",
+      "direction": "OUT",
+      "amount": 5000,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_3",
+      "counterpartyIban": "IBAN_4",
+      "counterpartyCountry": "LT",
+      "paymentType": "withdrawal_to_card",
+      "paymentDesc": "withdrawal to card",
+      "paymentStatus": "rejected",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 11,
+      "date": "2026-09-07",
+      "direction": "OUT",
+      "amount": 500,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_3",
+      "counterpartyIban": "IBAN_4",
+      "counterpartyCountry": "LT",
+      "paymentType": "withdrawal_to_card",
+      "paymentDesc": "withdrawal to card",
+      "paymentStatus": "in_progress",
+      "isAtm": false
+    }
+  ],
+  "summary": {
+    "counterparties": [
+      {
+        "key": "IBAN_1",
+        "name": "COMPANY_1",
+        "country": "LT",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 2,
+        "inTotals": {
+          "EUR": 9500
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-08-02",
+        "lastDate": "2026-08-24",
+        "flags": []
+      },
+      {
+        "key": "IBAN_2",
+        "name": "PERSON_1",
+        "country": "AE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 2,
+        "outTotals": {
+          "EUR": 9150
+        },
+        "firstDate": "2026-08-03",
+        "lastDate": "2026-08-25",
+        "flags": [
+          {
+            "id": "F1",
+            "severity": "yellow",
+            "reasonTemplate": "country-risk",
+            "reasonParams": {
+              "kind": "OUT transfer",
+              "amount": 4300,
+              "currency": "EUR",
+              "country": "AE",
+              "risk": "yellow"
+            },
+            "reason": "OUT transfer of 4,300.00 EUR with United Arab Emirates (AE), a medium-risk country.",
+            "rowNumbers": [
+              3
+            ],
+            "counterpartyKey": "IBAN_2"
+          },
+          {
+            "id": "F1",
+            "severity": "yellow",
+            "reasonTemplate": "country-risk",
+            "reasonParams": {
+              "kind": "OUT transfer",
+              "amount": 4850,
+              "currency": "EUR",
+              "country": "AE",
+              "risk": "yellow"
+            },
+            "reason": "OUT transfer of 4,850.00 EUR with United Arab Emirates (AE), a medium-risk country.",
+            "rowNumbers": [
+              9
+            ],
+            "counterpartyKey": "IBAN_2"
+          },
+          {
+            "id": "F2",
+            "severity": "red",
+            "reasonTemplate": "pass-through",
+            "reasonParams": {
+              "outAmount": 4300,
+              "currency": "EUR",
+              "outRow": 3,
+              "percent": 96,
+              "inAmount": 4500,
+              "windowDays": 3,
+              "inRows": [
+                2
+              ],
+              "country": "AE",
+              "risk": "yellow"
+            },
+            "reason": "OUT 4,300.00 EUR (row 3) is 96% of IN 4,500.00 EUR received in the previous 3 days (row 2), sent to United Arab Emirates (AE), a medium-risk country.",
+            "rowNumbers": [
+              3,
+              2
+            ],
+            "counterpartyKey": "IBAN_2"
+          },
+          {
+            "id": "F2",
+            "severity": "red",
+            "reasonTemplate": "pass-through",
+            "reasonParams": {
+              "outAmount": 4850,
+              "currency": "EUR",
+              "outRow": 9,
+              "percent": 97,
+              "inAmount": 5000,
+              "windowDays": 3,
+              "inRows": [
+                8
+              ],
+              "country": "AE",
+              "risk": "yellow"
+            },
+            "reason": "OUT 4,850.00 EUR (row 9) is 97% of IN 5,000.00 EUR received in the previous 3 days (row 8), sent to United Arab Emirates (AE), a medium-risk country.",
+            "rowNumbers": [
+              9,
+              8
+            ],
+            "counterpartyKey": "IBAN_2"
+          }
+        ]
+      },
+      {
+        "key": "PARTY_1",
+        "name": "PARTY_1",
+        "country": "LT",
+        "paymentTypes": [
+          "card_payment"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 1,
+        "outTotals": {
+          "EUR": 45.2
+        },
+        "firstDate": "2026-08-05",
+        "lastDate": "2026-08-05",
+        "flags": []
+      },
+      {
+        "key": "IBAN_3",
+        "name": "PERSON_2",
+        "country": "LT",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 1,
+        "outTotals": {
+          "EUR": 950
+        },
+        "firstDate": "2026-08-10",
+        "lastDate": "2026-08-10",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "loan"
+              ]
+            },
+            "reason": "Payment description contains \"loan\".",
+            "rowNumbers": [
+              5
+            ],
+            "counterpartyKey": "IBAN_3",
+            "keywords": [
+              "loan"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "ATM_1",
+        "name": "ATM_1",
+        "country": "RU",
+        "paymentTypes": [
+          "ATM_withdrawal"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 1,
+        "outTotals": {
+          "EUR": 500
+        },
+        "firstDate": "2026-08-17",
+        "lastDate": "2026-08-17",
+        "flags": [
+          {
+            "id": "F1",
+            "severity": "red",
+            "reasonTemplate": "country-risk",
+            "reasonParams": {
+              "kind": "ATM withdrawal",
+              "amount": 500,
+              "currency": "EUR",
+              "country": "RU",
+              "risk": "red"
+            },
+            "reason": "ATM withdrawal of 500.00 EUR with Russia (RU), a high-risk country.",
+            "rowNumbers": [
+              6
+            ],
+            "counterpartyKey": "ATM_1"
+          }
+        ]
+      },
+      {
+        "key": "ATM_2",
+        "name": "ATM_2",
+        "country": "RU",
+        "paymentTypes": [
+          "ATM_withdrawal"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 1,
+        "outTotals": {
+          "EUR": 500
+        },
+        "firstDate": "2026-08-18",
+        "lastDate": "2026-08-18",
+        "flags": [
+          {
+            "id": "F1",
+            "severity": "red",
+            "reasonTemplate": "country-risk",
+            "reasonParams": {
+              "kind": "ATM withdrawal",
+              "amount": 500,
+              "currency": "EUR",
+              "country": "RU",
+              "risk": "red"
+            },
+            "reason": "ATM withdrawal of 500.00 EUR with Russia (RU), a high-risk country.",
+            "rowNumbers": [
+              7
+            ],
+            "counterpartyKey": "ATM_2"
+          }
+        ]
+      },
+      {
+        "key": "IBAN_4",
+        "name": "PERSON_3",
+        "country": "LT",
+        "paymentTypes": [
+          "withdrawal_to_card"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": null,
+        "lastDate": null,
+        "flags": [
+          {
+            "id": "F4",
+            "severity": "yellow",
+            "reasonTemplate": "not-accepted",
+            "reasonParams": {
+              "direction": "OUT",
+              "amount": 5000,
+              "currency": "EUR",
+              "status": "rejected"
+            },
+            "reason": "OUT payment of 5,000.00 EUR is rejected and excluded from totals.",
+            "rowNumbers": [
+              10
+            ],
+            "counterpartyKey": "IBAN_4"
+          },
+          {
+            "id": "F4",
+            "severity": "yellow",
+            "reasonTemplate": "not-accepted",
+            "reasonParams": {
+              "direction": "OUT",
+              "amount": 500,
+              "currency": "EUR",
+              "status": "in_progress"
+            },
+            "reason": "OUT payment of 500.00 EUR is in progress and excluded from totals.",
+            "rowNumbers": [
+              11
+            ],
+            "counterpartyKey": "IBAN_4"
+          }
+        ]
+      }
+    ],
+    "totals": {
+      "inCount": 2,
+      "inTotals": {
+        "EUR": 9500
+      },
+      "outCount": 6,
+      "outTotals": {
+        "EUR": 11145.2
+      }
+    },
+    "excluded": [
+      {
+        "rowNumber": 10,
+        "date": "2026-08-31",
+        "direction": "OUT",
+        "amount": 5000,
+        "currency": "EUR",
+        "counterpartyName": "PERSON_3",
+        "counterpartyIban": "IBAN_4",
+        "counterpartyCountry": "LT",
+        "paymentType": "withdrawal_to_card",
+        "paymentDesc": "withdrawal to card",
+        "paymentStatus": "rejected",
+        "isAtm": false
+      },
+      {
+        "rowNumber": 11,
+        "date": "2026-09-07",
+        "direction": "OUT",
+        "amount": 500,
+        "currency": "EUR",
+        "counterpartyName": "PERSON_3",
+        "counterpartyIban": "IBAN_4",
+        "counterpartyCountry": "LT",
+        "paymentType": "withdrawal_to_card",
+        "paymentDesc": "withdrawal to card",
+        "paymentStatus": "in_progress",
+        "isAtm": false
+      }
+    ],
+    "accountFlags": []
+  },
+  "flags": [
+    {
+      "id": "F1",
+      "severity": "yellow",
+      "reasonTemplate": "country-risk",
+      "reasonParams": {
+        "kind": "OUT transfer",
+        "amount": 4300,
+        "currency": "EUR",
+        "country": "AE",
+        "risk": "yellow"
+      },
+      "reason": "OUT transfer of 4,300.00 EUR with United Arab Emirates (AE), a medium-risk country.",
+      "rowNumbers": [
+        3
+      ],
+      "counterpartyKey": "IBAN_2"
+    },
+    {
+      "id": "F1",
+      "severity": "red",
+      "reasonTemplate": "country-risk",
+      "reasonParams": {
+        "kind": "ATM withdrawal",
+        "amount": 500,
+        "currency": "EUR",
+        "country": "RU",
+        "risk": "red"
+      },
+      "reason": "ATM withdrawal of 500.00 EUR with Russia (RU), a high-risk country.",
+      "rowNumbers": [
+        6
+      ],
+      "counterpartyKey": "ATM_1"
+    },
+    {
+      "id": "F1",
+      "severity": "red",
+      "reasonTemplate": "country-risk",
+      "reasonParams": {
+        "kind": "ATM withdrawal",
+        "amount": 500,
+        "currency": "EUR",
+        "country": "RU",
+        "risk": "red"
+      },
+      "reason": "ATM withdrawal of 500.00 EUR with Russia (RU), a high-risk country.",
+      "rowNumbers": [
+        7
+      ],
+      "counterpartyKey": "ATM_2"
+    },
+    {
+      "id": "F1",
+      "severity": "yellow",
+      "reasonTemplate": "country-risk",
+      "reasonParams": {
+        "kind": "OUT transfer",
+        "amount": 4850,
+        "currency": "EUR",
+        "country": "AE",
+        "risk": "yellow"
+      },
+      "reason": "OUT transfer of 4,850.00 EUR with United Arab Emirates (AE), a medium-risk country.",
+      "rowNumbers": [
+        9
+      ],
+      "counterpartyKey": "IBAN_2"
+    },
+    {
+      "id": "F2",
+      "severity": "red",
+      "reasonTemplate": "pass-through",
+      "reasonParams": {
+        "outAmount": 4300,
+        "currency": "EUR",
+        "outRow": 3,
+        "percent": 96,
+        "inAmount": 4500,
+        "windowDays": 3,
+        "inRows": [
+          2
+        ],
+        "country": "AE",
+        "risk": "yellow"
+      },
+      "reason": "OUT 4,300.00 EUR (row 3) is 96% of IN 4,500.00 EUR received in the previous 3 days (row 2), sent to United Arab Emirates (AE), a medium-risk country.",
+      "rowNumbers": [
+        3,
+        2
+      ],
+      "counterpartyKey": "IBAN_2"
+    },
+    {
+      "id": "F2",
+      "severity": "red",
+      "reasonTemplate": "pass-through",
+      "reasonParams": {
+        "outAmount": 4850,
+        "currency": "EUR",
+        "outRow": 9,
+        "percent": 97,
+        "inAmount": 5000,
+        "windowDays": 3,
+        "inRows": [
+          8
+        ],
+        "country": "AE",
+        "risk": "yellow"
+      },
+      "reason": "OUT 4,850.00 EUR (row 9) is 97% of IN 5,000.00 EUR received in the previous 3 days (row 8), sent to United Arab Emirates (AE), a medium-risk country.",
+      "rowNumbers": [
+        9,
+        8
+      ],
+      "counterpartyKey": "IBAN_2"
+    },
+    {
+      "id": "F4",
+      "severity": "yellow",
+      "reasonTemplate": "not-accepted",
+      "reasonParams": {
+        "direction": "OUT",
+        "amount": 5000,
+        "currency": "EUR",
+        "status": "rejected"
+      },
+      "reason": "OUT payment of 5,000.00 EUR is rejected and excluded from totals.",
+      "rowNumbers": [
+        10
+      ],
+      "counterpartyKey": "IBAN_4"
+    },
+    {
+      "id": "F4",
+      "severity": "yellow",
+      "reasonTemplate": "not-accepted",
+      "reasonParams": {
+        "direction": "OUT",
+        "amount": 500,
+        "currency": "EUR",
+        "status": "in_progress"
+      },
+      "reason": "OUT payment of 500.00 EUR is in progress and excluded from totals.",
+      "rowNumbers": [
+        11
+      ],
+      "counterpartyKey": "IBAN_4"
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "loan"
+        ]
+      },
+      "reason": "Payment description contains \"loan\".",
+      "rowNumbers": [
+        5
+      ],
+      "counterpartyKey": "IBAN_3",
+      "keywords": [
+        "loan"
+      ]
+    }
+  ],
+  "profile": {
+    "riskLevel": "medium",
+    "country": "LT",
+    "businessActivity": "Online shop"
+  }
+}

@@ -1,0 +1,3167 @@
+{
+  "transactions": [
+    {
+      "rowNumber": 2,
+      "date": "2026-09-01T21:55",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_1",
+      "counterpartyIban": "IBAN_1",
+      "counterpartyCountry": "LV",
+      "paymentType": "transfer",
+      "paymentDesc": "Anavar 10mg x100",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 3,
+      "date": "2026-09-02T16:28",
+      "direction": "IN",
+      "amount": 45,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_2",
+      "counterpartyIban": "IBAN_2",
+      "counterpartyCountry": "DE",
+      "paymentType": "transfer",
+      "paymentDesc": "Clenbuterol 40mcg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 4,
+      "date": "2026-09-03T01:29",
+      "direction": "IN",
+      "amount": 45,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_3",
+      "counterpartyIban": "ACCOUNT_1",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_1",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 5,
+      "date": "2026-09-03T07:30",
+      "direction": "IN",
+      "amount": 360,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_4",
+      "counterpartyIban": "IBAN_3",
+      "counterpartyCountry": "DE",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_2",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 6,
+      "date": "2026-09-03T15:13",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_5",
+      "counterpartyIban": "IBAN_4",
+      "counterpartyCountry": "PL",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_3",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 7,
+      "date": "2026-09-03T21:17",
+      "direction": "IN",
+      "amount": 45,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_6",
+      "counterpartyIban": "IBAN_5",
+      "counterpartyCountry": "PL",
+      "paymentType": "transfer",
+      "paymentDesc": "for vitamins",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 8,
+      "date": "2026-09-04T03:23",
+      "direction": "IN",
+      "amount": 35,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_7",
+      "counterpartyIban": "ACCOUNT_2",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "for vitamins",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 9,
+      "date": "2026-09-04T15:15",
+      "direction": "IN",
+      "amount": 290,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_8",
+      "counterpartyIban": "ACCOUNT_3",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "Clenbuterol 40mcg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 10,
+      "date": "2026-09-05T07:09",
+      "direction": "IN",
+      "amount": 290,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_9",
+      "counterpartyIban": "IBAN_6",
+      "counterpartyCountry": "GB",
+      "paymentType": "transfer",
+      "paymentDesc": "HGH pen",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 11,
+      "date": "2026-09-05T14:15",
+      "direction": "OUT",
+      "amount": 1300,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_7",
+      "counterpartyCountry": "SK",
+      "paymentType": "transfer",
+      "paymentDesc": "for supplies",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 12,
+      "date": "2026-09-05T21:11",
+      "direction": "IN",
+      "amount": 35,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_10",
+      "counterpartyIban": "ACCOUNT_4",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "gift",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 13,
+      "date": "2026-09-06T09:15",
+      "direction": "IN",
+      "amount": 480,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_11",
+      "counterpartyIban": "IBAN_8",
+      "counterpartyCountry": "PL",
+      "paymentType": "transfer",
+      "paymentDesc": "Growth hormone 36iu",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 14,
+      "date": "2026-09-06T21:01",
+      "direction": "IN",
+      "amount": 120,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_12",
+      "counterpartyIban": "IBAN_9",
+      "counterpartyCountry": "FR",
+      "paymentType": "transfer",
+      "paymentDesc": "HGH pen",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 15,
+      "date": "2026-09-07T14:58",
+      "direction": "IN",
+      "amount": 120,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_1",
+      "counterpartyIban": "IBAN_10",
+      "counterpartyCountry": "GB",
+      "paymentType": "transfer",
+      "paymentDesc": "Growth hormone 36iu",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 16,
+      "date": "2026-09-08T03:15",
+      "direction": "IN",
+      "amount": 75,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_13",
+      "counterpartyIban": "IBAN_11",
+      "counterpartyCountry": "NL",
+      "paymentType": "transfer",
+      "paymentDesc": "Anavar 10mg x100",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 17,
+      "date": "2026-09-08T15:27",
+      "direction": "IN",
+      "amount": 35,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_14",
+      "counterpartyIban": "IBAN_12",
+      "counterpartyCountry": "LV",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_4",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 18,
+      "date": "2026-09-09T05:11",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_15",
+      "counterpartyIban": "ACCOUNT_5",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "Clenbuterol 40mcg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 19,
+      "date": "2026-09-09T21:35",
+      "direction": "IN",
+      "amount": 60,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_16",
+      "counterpartyIban": "IBAN_13",
+      "counterpartyCountry": "NL",
+      "paymentType": "transfer",
+      "paymentDesc": "Tren 100mg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 20,
+      "date": "2026-09-10T00:11",
+      "direction": "OUT",
+      "amount": 1395,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_7",
+      "counterpartyCountry": "SK",
+      "paymentType": "transfer",
+      "paymentDesc": "for supplies",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 21,
+      "date": "2026-09-10T14:29",
+      "direction": "IN",
+      "amount": 35,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_17",
+      "counterpartyIban": "IBAN_14",
+      "counterpartyCountry": "FR",
+      "paymentType": "transfer",
+      "paymentDesc": "HGH pen",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 22,
+      "date": "2026-09-11T09:15",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_18",
+      "counterpartyIban": "IBAN_15",
+      "counterpartyCountry": "GB",
+      "paymentType": "transfer",
+      "paymentDesc": "for vitamins",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 23,
+      "date": "2026-09-11T22:17",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_19",
+      "counterpartyIban": "IBAN_16",
+      "counterpartyCountry": "FR",
+      "paymentType": "transfer",
+      "paymentDesc": "Testosterone Enanthate 250mg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 24,
+      "date": "2026-09-12T06:26",
+      "direction": "IN",
+      "amount": 75,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_20",
+      "counterpartyIban": "IBAN_17",
+      "counterpartyCountry": "DE",
+      "paymentType": "transfer",
+      "paymentDesc": "HGH pen",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 25,
+      "date": "2026-09-13T01:06",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_21",
+      "counterpartyIban": "IBAN_18",
+      "counterpartyCountry": "GB",
+      "paymentType": "transfer",
+      "paymentDesc": "Growth hormone 36iu",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 26,
+      "date": "2026-09-13T19:32",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_22",
+      "counterpartyIban": "IBAN_19",
+      "counterpartyCountry": "HU",
+      "paymentType": "transfer",
+      "paymentDesc": "Anavar 10mg x100",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 27,
+      "date": "2026-09-14T05:31",
+      "direction": "IN",
+      "amount": 360,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_23",
+      "counterpartyIban": "IBAN_20",
+      "counterpartyCountry": "DE",
+      "paymentType": "transfer",
+      "paymentDesc": "Tren 100mg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 28,
+      "date": "2026-09-14T17:31",
+      "direction": "OUT",
+      "amount": 1490,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_7",
+      "counterpartyCountry": "SK",
+      "paymentType": "transfer",
+      "paymentDesc": "for supplies",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 29,
+      "date": "2026-09-14T19:41",
+      "direction": "IN",
+      "amount": 45,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_24",
+      "counterpartyIban": "ACCOUNT_6",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "for vitamins",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 30,
+      "date": "2026-09-15T09:18",
+      "direction": "IN",
+      "amount": 120,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_25",
+      "counterpartyIban": "IBAN_21",
+      "counterpartyCountry": "LV",
+      "paymentType": "transfer",
+      "paymentDesc": "gift",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 31,
+      "date": "2026-09-15T17:35",
+      "direction": "IN",
+      "amount": 360,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_26",
+      "counterpartyIban": "IBAN_22",
+      "counterpartyCountry": "PL",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_5",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 32,
+      "date": "2026-09-16T04:10",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_27",
+      "counterpartyIban": "ACCOUNT_7",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_6",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 33,
+      "date": "2026-09-16T17:48",
+      "direction": "IN",
+      "amount": 360,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_28",
+      "counterpartyIban": "IBAN_23",
+      "counterpartyCountry": "LV",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_7",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 34,
+      "date": "2026-09-17T07:47",
+      "direction": "IN",
+      "amount": 90,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_29",
+      "counterpartyIban": "IBAN_24",
+      "counterpartyCountry": "GB",
+      "paymentType": "transfer",
+      "paymentDesc": "Testosterone Enanthate 250mg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 35,
+      "date": "2026-09-17T16:47",
+      "direction": "OUT",
+      "amount": 1215,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_7",
+      "counterpartyCountry": "SK",
+      "paymentType": "transfer",
+      "paymentDesc": "for supplies",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 36,
+      "date": "2026-09-18T01:33",
+      "direction": "IN",
+      "amount": 180,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_30",
+      "counterpartyIban": "IBAN_25",
+      "counterpartyCountry": "DE",
+      "paymentType": "transfer",
+      "paymentDesc": "gift",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 37,
+      "date": "2026-09-18T12:22",
+      "direction": "IN",
+      "amount": 480,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_31",
+      "counterpartyIban": "ACCOUNT_8",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "Anavar 10mg x100",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 38,
+      "date": "2026-09-19T00:29",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_32",
+      "counterpartyIban": "IBAN_26",
+      "counterpartyCountry": "PL",
+      "paymentType": "transfer",
+      "paymentDesc": "Growth hormone 36iu",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 39,
+      "date": "2026-09-19T15:39",
+      "direction": "IN",
+      "amount": 240,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_33",
+      "counterpartyIban": "IBAN_27",
+      "counterpartyCountry": "PL",
+      "paymentType": "transfer",
+      "paymentDesc": "Tren 100mg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 40,
+      "date": "2026-09-20T04:35",
+      "direction": "IN",
+      "amount": 120,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_34",
+      "counterpartyIban": "IBAN_28",
+      "counterpartyCountry": "DE",
+      "paymentType": "transfer",
+      "paymentDesc": "Growth hormone 36iu",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 41,
+      "date": "2026-09-20T17:11",
+      "direction": "IN",
+      "amount": 290,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_35",
+      "counterpartyIban": "IBAN_29",
+      "counterpartyCountry": "GB",
+      "paymentType": "transfer",
+      "paymentDesc": "Anavar 10mg x100",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 42,
+      "date": "2026-09-21T00:16",
+      "direction": "IN",
+      "amount": 180,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_24",
+      "counterpartyIban": "IBAN_30",
+      "counterpartyCountry": "PL",
+      "paymentType": "transfer",
+      "paymentDesc": "Order #REF_8",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 43,
+      "date": "2026-09-21T08:35",
+      "direction": "OUT",
+      "amount": 1260,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_7",
+      "counterpartyCountry": "SK",
+      "paymentType": "transfer",
+      "paymentDesc": "for supplies",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 44,
+      "date": "2026-09-21T11:04",
+      "direction": "IN",
+      "amount": 180,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_36",
+      "counterpartyIban": "IBAN_31",
+      "counterpartyCountry": "FR",
+      "paymentType": "transfer",
+      "paymentDesc": "for vitamins",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 45,
+      "date": "2026-09-21T21:17",
+      "direction": "IN",
+      "amount": 150,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_37",
+      "counterpartyIban": "IBAN_32",
+      "counterpartyCountry": "NL",
+      "paymentType": "transfer",
+      "paymentDesc": "Anavar 10mg x100",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 46,
+      "date": "2026-09-22T05:54",
+      "direction": "IN",
+      "amount": 75,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_38",
+      "counterpartyIban": "IBAN_33",
+      "counterpartyCountry": "GB",
+      "paymentType": "transfer",
+      "paymentDesc": "Testosterone Enanthate 250mg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 47,
+      "date": "2026-09-22T13:45",
+      "direction": "IN",
+      "amount": 150,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_32",
+      "counterpartyIban": "ACCOUNT_9",
+      "counterpartyCountry": "US",
+      "paymentType": "transfer",
+      "paymentDesc": "Testosterone Enanthate 250mg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 48,
+      "date": "2026-09-22T19:40",
+      "direction": "IN",
+      "amount": 180,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_16",
+      "counterpartyIban": "IBAN_34",
+      "counterpartyCountry": "FR",
+      "paymentType": "transfer",
+      "paymentDesc": "HGH pen",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 49,
+      "date": "2026-09-23T12:09",
+      "direction": "IN",
+      "amount": 45,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_39",
+      "counterpartyIban": "IBAN_35",
+      "counterpartyCountry": "CZ",
+      "paymentType": "transfer",
+      "paymentDesc": "Growth hormone 36iu",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 50,
+      "date": "2026-09-23T16:40",
+      "direction": "OUT",
+      "amount": 1205,
+      "currency": "EUR",
+      "counterpartyName": "COMPANY_1",
+      "counterpartyIban": "IBAN_7",
+      "counterpartyCountry": "SK",
+      "paymentType": "transfer",
+      "paymentDesc": "for supplies",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 51,
+      "date": "2026-09-23T18:52",
+      "direction": "IN",
+      "amount": 60,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_40",
+      "counterpartyIban": "IBAN_36",
+      "counterpartyCountry": "DE",
+      "paymentType": "transfer",
+      "paymentDesc": "HGH pen",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 52,
+      "date": "2026-09-24T04:04",
+      "direction": "IN",
+      "amount": 75,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_41",
+      "counterpartyIban": "IBAN_37",
+      "counterpartyCountry": "FR",
+      "paymentType": "transfer",
+      "paymentDesc": "Growth hormone 36iu",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 53,
+      "date": "2026-09-24T15:53",
+      "direction": "IN",
+      "amount": 45,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_42",
+      "counterpartyIban": "IBAN_38",
+      "counterpartyCountry": "FR",
+      "paymentType": "transfer",
+      "paymentDesc": "Clenbuterol 40mcg",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    },
+    {
+      "rowNumber": 54,
+      "date": "2026-09-25T15:53",
+      "direction": "OUT",
+      "amount": 225,
+      "currency": "EUR",
+      "counterpartyName": "PERSON_43",
+      "counterpartyIban": "IBAN_39",
+      "counterpartyCountry": "LT",
+      "paymentType": "withdrawal_to_card",
+      "paymentDesc": "withdrawal to card",
+      "paymentStatus": "accepted",
+      "isAtm": false
+    }
+  ],
+  "summary": {
+    "counterparties": [
+      {
+        "key": "IBAN_1",
+        "name": "PERSON_1",
+        "country": "LV",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-01T21:55",
+        "lastDate": "2026-09-01T21:55",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "anavar"
+              ]
+            },
+            "reason": "Payment description contains \"anavar\".",
+            "rowNumbers": [
+              2
+            ],
+            "counterpartyKey": "IBAN_1",
+            "keywords": [
+              "anavar"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_2",
+        "name": "PERSON_2",
+        "country": "DE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 45
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-02T16:28",
+        "lastDate": "2026-09-02T16:28",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "clenbuterol"
+              ]
+            },
+            "reason": "Payment description contains \"clenbuterol\".",
+            "rowNumbers": [
+              3
+            ],
+            "counterpartyKey": "IBAN_2",
+            "keywords": [
+              "clenbuterol"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "ACCOUNT_1",
+        "name": "PERSON_3",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 45
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-03T01:29",
+        "lastDate": "2026-09-03T01:29",
+        "flags": []
+      },
+      {
+        "key": "IBAN_3",
+        "name": "PERSON_4",
+        "country": "DE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 360
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-03T07:30",
+        "lastDate": "2026-09-03T07:30",
+        "flags": []
+      },
+      {
+        "key": "IBAN_4",
+        "name": "PERSON_5",
+        "country": "PL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-03T15:13",
+        "lastDate": "2026-09-03T15:13",
+        "flags": []
+      },
+      {
+        "key": "IBAN_5",
+        "name": "PERSON_6",
+        "country": "PL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 45
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-03T21:17",
+        "lastDate": "2026-09-03T21:17",
+        "flags": []
+      },
+      {
+        "key": "ACCOUNT_2",
+        "name": "PERSON_7",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 35
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-04T03:23",
+        "lastDate": "2026-09-04T03:23",
+        "flags": []
+      },
+      {
+        "key": "ACCOUNT_3",
+        "name": "PERSON_8",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 290
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-04T15:15",
+        "lastDate": "2026-09-04T15:15",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "clenbuterol"
+              ]
+            },
+            "reason": "Payment description contains \"clenbuterol\".",
+            "rowNumbers": [
+              9
+            ],
+            "counterpartyKey": "ACCOUNT_3",
+            "keywords": [
+              "clenbuterol"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_6",
+        "name": "PERSON_9",
+        "country": "GB",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 290
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-05T07:09",
+        "lastDate": "2026-09-05T07:09",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "hgh"
+              ]
+            },
+            "reason": "Payment description contains \"hgh\".",
+            "rowNumbers": [
+              10
+            ],
+            "counterpartyKey": "IBAN_6",
+            "keywords": [
+              "hgh"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_7",
+        "name": "COMPANY_1",
+        "country": "SK",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 6,
+        "outTotals": {
+          "EUR": 7865
+        },
+        "firstDate": "2026-09-05T14:15",
+        "lastDate": "2026-09-23T16:40",
+        "flags": [
+          {
+            "id": "F2",
+            "severity": "yellow",
+            "reasonTemplate": "pass-through",
+            "reasonParams": {
+              "outAmount": 1300,
+              "currency": "EUR",
+              "outRow": 11,
+              "percent": 96,
+              "inAmount": 1350,
+              "windowDays": 3,
+              "inRows": [
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10
+              ],
+              "country": null,
+              "risk": null
+            },
+            "reason": "OUT 1,300.00 EUR (row 11) is 96% of IN 1,350.00 EUR received in the previous 3 days (rows 3, 4, 5, 6, 7, 8, 9, 10).",
+            "rowNumbers": [
+              11,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "counterpartyKey": "IBAN_7"
+          },
+          {
+            "id": "F2",
+            "severity": "yellow",
+            "reasonTemplate": "pass-through",
+            "reasonParams": {
+              "outAmount": 1395,
+              "currency": "EUR",
+              "outRow": 20,
+              "percent": 263,
+              "inAmount": 530,
+              "windowDays": 3,
+              "inRows": [
+                15,
+                16,
+                17,
+                18,
+                19
+              ],
+              "country": null,
+              "risk": null
+            },
+            "reason": "OUT 1,395.00 EUR (row 20) is 263% of IN 530.00 EUR received in the previous 3 days (rows 15, 16, 17, 18, 19).",
+            "rowNumbers": [
+              20,
+              15,
+              16,
+              17,
+              18,
+              19
+            ],
+            "counterpartyKey": "IBAN_7"
+          },
+          {
+            "id": "F2",
+            "severity": "yellow",
+            "reasonTemplate": "pass-through",
+            "reasonParams": {
+              "outAmount": 1490,
+              "currency": "EUR",
+              "outRow": 28,
+              "percent": 129,
+              "inAmount": 1155,
+              "windowDays": 3,
+              "inRows": [
+                23,
+                24,
+                25,
+                26,
+                27
+              ],
+              "country": null,
+              "risk": null
+            },
+            "reason": "OUT 1,490.00 EUR (row 28) is 129% of IN 1,155.00 EUR received in the previous 3 days (rows 23, 24, 25, 26, 27).",
+            "rowNumbers": [
+              28,
+              23,
+              24,
+              25,
+              26,
+              27
+            ],
+            "counterpartyKey": "IBAN_7"
+          },
+          {
+            "id": "F2",
+            "severity": "yellow",
+            "reasonTemplate": "pass-through",
+            "reasonParams": {
+              "outAmount": 1215,
+              "currency": "EUR",
+              "outRow": 35,
+              "percent": 100,
+              "inAmount": 1215,
+              "windowDays": 3,
+              "inRows": [
+                29,
+                30,
+                31,
+                32,
+                33,
+                34
+              ],
+              "country": null,
+              "risk": null
+            },
+            "reason": "OUT 1,215.00 EUR (row 35) is 100% of IN 1,215.00 EUR received in the previous 3 days (rows 29, 30, 31, 32, 33, 34).",
+            "rowNumbers": [
+              35,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34
+            ],
+            "counterpartyKey": "IBAN_7"
+          },
+          {
+            "id": "F2",
+            "severity": "yellow",
+            "reasonTemplate": "pass-through",
+            "reasonParams": {
+              "outAmount": 1205,
+              "currency": "EUR",
+              "outRow": 50,
+              "percent": 96,
+              "inAmount": 1250,
+              "windowDays": 3,
+              "inRows": [
+                41,
+                42,
+                44,
+                45,
+                46,
+                47,
+                48,
+                49
+              ],
+              "country": null,
+              "risk": null
+            },
+            "reason": "OUT 1,205.00 EUR (row 50) is 96% of IN 1,250.00 EUR received in the previous 3 days (rows 41, 42, 44, 45, 46, 47, 48, 49).",
+            "rowNumbers": [
+              50,
+              41,
+              42,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49
+            ],
+            "counterpartyKey": "IBAN_7"
+          }
+        ]
+      },
+      {
+        "key": "ACCOUNT_4",
+        "name": "PERSON_10",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 35
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-05T21:11",
+        "lastDate": "2026-09-05T21:11",
+        "flags": []
+      },
+      {
+        "key": "IBAN_8",
+        "name": "PERSON_11",
+        "country": "PL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 480
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-06T09:15",
+        "lastDate": "2026-09-06T09:15",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "growth hormone"
+              ]
+            },
+            "reason": "Payment description contains \"growth hormone\".",
+            "rowNumbers": [
+              13
+            ],
+            "counterpartyKey": "IBAN_8",
+            "keywords": [
+              "growth hormone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_9",
+        "name": "PERSON_12",
+        "country": "FR",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 120
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-06T21:01",
+        "lastDate": "2026-09-06T21:01",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "hgh"
+              ]
+            },
+            "reason": "Payment description contains \"hgh\".",
+            "rowNumbers": [
+              14
+            ],
+            "counterpartyKey": "IBAN_9",
+            "keywords": [
+              "hgh"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_10",
+        "name": "PERSON_1",
+        "country": "GB",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 120
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-07T14:58",
+        "lastDate": "2026-09-07T14:58",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "growth hormone"
+              ]
+            },
+            "reason": "Payment description contains \"growth hormone\".",
+            "rowNumbers": [
+              15
+            ],
+            "counterpartyKey": "IBAN_10",
+            "keywords": [
+              "growth hormone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_11",
+        "name": "PERSON_13",
+        "country": "NL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 75
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-08T03:15",
+        "lastDate": "2026-09-08T03:15",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "anavar"
+              ]
+            },
+            "reason": "Payment description contains \"anavar\".",
+            "rowNumbers": [
+              16
+            ],
+            "counterpartyKey": "IBAN_11",
+            "keywords": [
+              "anavar"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_12",
+        "name": "PERSON_14",
+        "country": "LV",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 35
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-08T15:27",
+        "lastDate": "2026-09-08T15:27",
+        "flags": []
+      },
+      {
+        "key": "ACCOUNT_5",
+        "name": "PERSON_15",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-09T05:11",
+        "lastDate": "2026-09-09T05:11",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "clenbuterol"
+              ]
+            },
+            "reason": "Payment description contains \"clenbuterol\".",
+            "rowNumbers": [
+              18
+            ],
+            "counterpartyKey": "ACCOUNT_5",
+            "keywords": [
+              "clenbuterol"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_13",
+        "name": "PERSON_16",
+        "country": "NL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 60
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-09T21:35",
+        "lastDate": "2026-09-09T21:35",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "tren"
+              ]
+            },
+            "reason": "Payment description contains \"tren\".",
+            "rowNumbers": [
+              19
+            ],
+            "counterpartyKey": "IBAN_13",
+            "keywords": [
+              "tren"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_14",
+        "name": "PERSON_17",
+        "country": "FR",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 35
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-10T14:29",
+        "lastDate": "2026-09-10T14:29",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "hgh"
+              ]
+            },
+            "reason": "Payment description contains \"hgh\".",
+            "rowNumbers": [
+              21
+            ],
+            "counterpartyKey": "IBAN_14",
+            "keywords": [
+              "hgh"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_15",
+        "name": "PERSON_18",
+        "country": "GB",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-11T09:15",
+        "lastDate": "2026-09-11T09:15",
+        "flags": []
+      },
+      {
+        "key": "IBAN_16",
+        "name": "PERSON_19",
+        "country": "FR",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-11T22:17",
+        "lastDate": "2026-09-11T22:17",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "testosterone"
+              ]
+            },
+            "reason": "Payment description contains \"testosterone\".",
+            "rowNumbers": [
+              23
+            ],
+            "counterpartyKey": "IBAN_16",
+            "keywords": [
+              "testosterone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_17",
+        "name": "PERSON_20",
+        "country": "DE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 75
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-12T06:26",
+        "lastDate": "2026-09-12T06:26",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "hgh"
+              ]
+            },
+            "reason": "Payment description contains \"hgh\".",
+            "rowNumbers": [
+              24
+            ],
+            "counterpartyKey": "IBAN_17",
+            "keywords": [
+              "hgh"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_18",
+        "name": "PERSON_21",
+        "country": "GB",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-13T01:06",
+        "lastDate": "2026-09-13T01:06",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "growth hormone"
+              ]
+            },
+            "reason": "Payment description contains \"growth hormone\".",
+            "rowNumbers": [
+              25
+            ],
+            "counterpartyKey": "IBAN_18",
+            "keywords": [
+              "growth hormone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_19",
+        "name": "PERSON_22",
+        "country": "HU",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-13T19:32",
+        "lastDate": "2026-09-13T19:32",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "anavar"
+              ]
+            },
+            "reason": "Payment description contains \"anavar\".",
+            "rowNumbers": [
+              26
+            ],
+            "counterpartyKey": "IBAN_19",
+            "keywords": [
+              "anavar"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_20",
+        "name": "PERSON_23",
+        "country": "DE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 360
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-14T05:31",
+        "lastDate": "2026-09-14T05:31",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "tren"
+              ]
+            },
+            "reason": "Payment description contains \"tren\".",
+            "rowNumbers": [
+              27
+            ],
+            "counterpartyKey": "IBAN_20",
+            "keywords": [
+              "tren"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "ACCOUNT_6",
+        "name": "PERSON_24",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 45
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-14T19:41",
+        "lastDate": "2026-09-14T19:41",
+        "flags": []
+      },
+      {
+        "key": "IBAN_21",
+        "name": "PERSON_25",
+        "country": "LV",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 120
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-15T09:18",
+        "lastDate": "2026-09-15T09:18",
+        "flags": []
+      },
+      {
+        "key": "IBAN_22",
+        "name": "PERSON_26",
+        "country": "PL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 360
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-15T17:35",
+        "lastDate": "2026-09-15T17:35",
+        "flags": []
+      },
+      {
+        "key": "ACCOUNT_7",
+        "name": "PERSON_27",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-16T04:10",
+        "lastDate": "2026-09-16T04:10",
+        "flags": []
+      },
+      {
+        "key": "IBAN_23",
+        "name": "PERSON_28",
+        "country": "LV",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 360
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-16T17:48",
+        "lastDate": "2026-09-16T17:48",
+        "flags": []
+      },
+      {
+        "key": "IBAN_24",
+        "name": "PERSON_29",
+        "country": "GB",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 90
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-17T07:47",
+        "lastDate": "2026-09-17T07:47",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "testosterone"
+              ]
+            },
+            "reason": "Payment description contains \"testosterone\".",
+            "rowNumbers": [
+              34
+            ],
+            "counterpartyKey": "IBAN_24",
+            "keywords": [
+              "testosterone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_25",
+        "name": "PERSON_30",
+        "country": "DE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 180
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-18T01:33",
+        "lastDate": "2026-09-18T01:33",
+        "flags": []
+      },
+      {
+        "key": "ACCOUNT_8",
+        "name": "PERSON_31",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 480
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-18T12:22",
+        "lastDate": "2026-09-18T12:22",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "anavar"
+              ]
+            },
+            "reason": "Payment description contains \"anavar\".",
+            "rowNumbers": [
+              37
+            ],
+            "counterpartyKey": "ACCOUNT_8",
+            "keywords": [
+              "anavar"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_26",
+        "name": "PERSON_32",
+        "country": "PL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-19T00:29",
+        "lastDate": "2026-09-19T00:29",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "growth hormone"
+              ]
+            },
+            "reason": "Payment description contains \"growth hormone\".",
+            "rowNumbers": [
+              38
+            ],
+            "counterpartyKey": "IBAN_26",
+            "keywords": [
+              "growth hormone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_27",
+        "name": "PERSON_33",
+        "country": "PL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 240
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-19T15:39",
+        "lastDate": "2026-09-19T15:39",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "tren"
+              ]
+            },
+            "reason": "Payment description contains \"tren\".",
+            "rowNumbers": [
+              39
+            ],
+            "counterpartyKey": "IBAN_27",
+            "keywords": [
+              "tren"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_28",
+        "name": "PERSON_34",
+        "country": "DE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 120
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-20T04:35",
+        "lastDate": "2026-09-20T04:35",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "growth hormone"
+              ]
+            },
+            "reason": "Payment description contains \"growth hormone\".",
+            "rowNumbers": [
+              40
+            ],
+            "counterpartyKey": "IBAN_28",
+            "keywords": [
+              "growth hormone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_29",
+        "name": "PERSON_35",
+        "country": "GB",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 290
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-20T17:11",
+        "lastDate": "2026-09-20T17:11",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "anavar"
+              ]
+            },
+            "reason": "Payment description contains \"anavar\".",
+            "rowNumbers": [
+              41
+            ],
+            "counterpartyKey": "IBAN_29",
+            "keywords": [
+              "anavar"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_30",
+        "name": "PERSON_24",
+        "country": "PL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 180
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-21T00:16",
+        "lastDate": "2026-09-21T00:16",
+        "flags": []
+      },
+      {
+        "key": "IBAN_31",
+        "name": "PERSON_36",
+        "country": "FR",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 180
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-21T11:04",
+        "lastDate": "2026-09-21T11:04",
+        "flags": []
+      },
+      {
+        "key": "IBAN_32",
+        "name": "PERSON_37",
+        "country": "NL",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 150
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-21T21:17",
+        "lastDate": "2026-09-21T21:17",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "anavar"
+              ]
+            },
+            "reason": "Payment description contains \"anavar\".",
+            "rowNumbers": [
+              45
+            ],
+            "counterpartyKey": "IBAN_32",
+            "keywords": [
+              "anavar"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_33",
+        "name": "PERSON_38",
+        "country": "GB",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 75
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-22T05:54",
+        "lastDate": "2026-09-22T05:54",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "testosterone"
+              ]
+            },
+            "reason": "Payment description contains \"testosterone\".",
+            "rowNumbers": [
+              46
+            ],
+            "counterpartyKey": "IBAN_33",
+            "keywords": [
+              "testosterone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "ACCOUNT_9",
+        "name": "PERSON_32",
+        "country": "US",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 150
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-22T13:45",
+        "lastDate": "2026-09-22T13:45",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "testosterone"
+              ]
+            },
+            "reason": "Payment description contains \"testosterone\".",
+            "rowNumbers": [
+              47
+            ],
+            "counterpartyKey": "ACCOUNT_9",
+            "keywords": [
+              "testosterone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_34",
+        "name": "PERSON_16",
+        "country": "FR",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 180
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-22T19:40",
+        "lastDate": "2026-09-22T19:40",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "hgh"
+              ]
+            },
+            "reason": "Payment description contains \"hgh\".",
+            "rowNumbers": [
+              48
+            ],
+            "counterpartyKey": "IBAN_34",
+            "keywords": [
+              "hgh"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_35",
+        "name": "PERSON_39",
+        "country": "CZ",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 45
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-23T12:09",
+        "lastDate": "2026-09-23T12:09",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "growth hormone"
+              ]
+            },
+            "reason": "Payment description contains \"growth hormone\".",
+            "rowNumbers": [
+              49
+            ],
+            "counterpartyKey": "IBAN_35",
+            "keywords": [
+              "growth hormone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_36",
+        "name": "PERSON_40",
+        "country": "DE",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 60
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-23T18:52",
+        "lastDate": "2026-09-23T18:52",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "hgh"
+              ]
+            },
+            "reason": "Payment description contains \"hgh\".",
+            "rowNumbers": [
+              51
+            ],
+            "counterpartyKey": "IBAN_36",
+            "keywords": [
+              "hgh"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_37",
+        "name": "PERSON_41",
+        "country": "FR",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 75
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-24T04:04",
+        "lastDate": "2026-09-24T04:04",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "growth hormone"
+              ]
+            },
+            "reason": "Payment description contains \"growth hormone\".",
+            "rowNumbers": [
+              52
+            ],
+            "counterpartyKey": "IBAN_37",
+            "keywords": [
+              "growth hormone"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_38",
+        "name": "PERSON_42",
+        "country": "FR",
+        "paymentTypes": [
+          "transfer"
+        ],
+        "inCount": 1,
+        "inTotals": {
+          "EUR": 45
+        },
+        "outCount": 0,
+        "outTotals": {},
+        "firstDate": "2026-09-24T15:53",
+        "lastDate": "2026-09-24T15:53",
+        "flags": [
+          {
+            "id": "F5",
+            "severity": "yellow",
+            "reasonTemplate": "keyword",
+            "reasonParams": {
+              "keywords": [
+                "clenbuterol"
+              ]
+            },
+            "reason": "Payment description contains \"clenbuterol\".",
+            "rowNumbers": [
+              53
+            ],
+            "counterpartyKey": "IBAN_38",
+            "keywords": [
+              "clenbuterol"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "IBAN_39",
+        "name": "PERSON_43",
+        "country": "LT",
+        "paymentTypes": [
+          "withdrawal_to_card"
+        ],
+        "inCount": 0,
+        "inTotals": {},
+        "outCount": 1,
+        "outTotals": {
+          "EUR": 225
+        },
+        "firstDate": "2026-09-25T15:53",
+        "lastDate": "2026-09-25T15:53",
+        "flags": []
+      }
+    ],
+    "totals": {
+      "inCount": 46,
+      "inTotals": {
+        "EUR": 8090
+      },
+      "outCount": 7,
+      "outTotals": {
+        "EUR": 8090
+      }
+    },
+    "excluded": [],
+    "accountFlags": [
+      {
+        "id": "F3",
+        "severity": "red",
+        "reasonTemplate": "many-small-inbound",
+        "reasonParams": {
+          "payers": 46,
+          "maxAmount": 500,
+          "currency": "EUR",
+          "windowDays": 30
+        },
+        "reason": "46 different payers sent amounts under 500.00 EUR within 30 days.",
+        "rowNumbers": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          51,
+          52,
+          53
+        ],
+        "counterpartyKey": null
+      }
+    ]
+  },
+  "flags": [
+    {
+      "id": "F2",
+      "severity": "yellow",
+      "reasonTemplate": "pass-through",
+      "reasonParams": {
+        "outAmount": 1300,
+        "currency": "EUR",
+        "outRow": 11,
+        "percent": 96,
+        "inAmount": 1350,
+        "windowDays": 3,
+        "inRows": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "country": null,
+        "risk": null
+      },
+      "reason": "OUT 1,300.00 EUR (row 11) is 96% of IN 1,350.00 EUR received in the previous 3 days (rows 3, 4, 5, 6, 7, 8, 9, 10).",
+      "rowNumbers": [
+        11,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "counterpartyKey": "IBAN_7"
+    },
+    {
+      "id": "F2",
+      "severity": "yellow",
+      "reasonTemplate": "pass-through",
+      "reasonParams": {
+        "outAmount": 1395,
+        "currency": "EUR",
+        "outRow": 20,
+        "percent": 263,
+        "inAmount": 530,
+        "windowDays": 3,
+        "inRows": [
+          15,
+          16,
+          17,
+          18,
+          19
+        ],
+        "country": null,
+        "risk": null
+      },
+      "reason": "OUT 1,395.00 EUR (row 20) is 263% of IN 530.00 EUR received in the previous 3 days (rows 15, 16, 17, 18, 19).",
+      "rowNumbers": [
+        20,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "counterpartyKey": "IBAN_7"
+    },
+    {
+      "id": "F2",
+      "severity": "yellow",
+      "reasonTemplate": "pass-through",
+      "reasonParams": {
+        "outAmount": 1490,
+        "currency": "EUR",
+        "outRow": 28,
+        "percent": 129,
+        "inAmount": 1155,
+        "windowDays": 3,
+        "inRows": [
+          23,
+          24,
+          25,
+          26,
+          27
+        ],
+        "country": null,
+        "risk": null
+      },
+      "reason": "OUT 1,490.00 EUR (row 28) is 129% of IN 1,155.00 EUR received in the previous 3 days (rows 23, 24, 25, 26, 27).",
+      "rowNumbers": [
+        28,
+        23,
+        24,
+        25,
+        26,
+        27
+      ],
+      "counterpartyKey": "IBAN_7"
+    },
+    {
+      "id": "F2",
+      "severity": "yellow",
+      "reasonTemplate": "pass-through",
+      "reasonParams": {
+        "outAmount": 1215,
+        "currency": "EUR",
+        "outRow": 35,
+        "percent": 100,
+        "inAmount": 1215,
+        "windowDays": 3,
+        "inRows": [
+          29,
+          30,
+          31,
+          32,
+          33,
+          34
+        ],
+        "country": null,
+        "risk": null
+      },
+      "reason": "OUT 1,215.00 EUR (row 35) is 100% of IN 1,215.00 EUR received in the previous 3 days (rows 29, 30, 31, 32, 33, 34).",
+      "rowNumbers": [
+        35,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34
+      ],
+      "counterpartyKey": "IBAN_7"
+    },
+    {
+      "id": "F2",
+      "severity": "yellow",
+      "reasonTemplate": "pass-through",
+      "reasonParams": {
+        "outAmount": 1205,
+        "currency": "EUR",
+        "outRow": 50,
+        "percent": 96,
+        "inAmount": 1250,
+        "windowDays": 3,
+        "inRows": [
+          41,
+          42,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49
+        ],
+        "country": null,
+        "risk": null
+      },
+      "reason": "OUT 1,205.00 EUR (row 50) is 96% of IN 1,250.00 EUR received in the previous 3 days (rows 41, 42, 44, 45, 46, 47, 48, 49).",
+      "rowNumbers": [
+        50,
+        41,
+        42,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49
+      ],
+      "counterpartyKey": "IBAN_7"
+    },
+    {
+      "id": "F3",
+      "severity": "red",
+      "reasonTemplate": "many-small-inbound",
+      "reasonParams": {
+        "payers": 46,
+        "maxAmount": 500,
+        "currency": "EUR",
+        "windowDays": 30
+      },
+      "reason": "46 different payers sent amounts under 500.00 EUR within 30 days.",
+      "rowNumbers": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        51,
+        52,
+        53
+      ],
+      "counterpartyKey": null
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "anavar"
+        ]
+      },
+      "reason": "Payment description contains \"anavar\".",
+      "rowNumbers": [
+        2
+      ],
+      "counterpartyKey": "IBAN_1",
+      "keywords": [
+        "anavar"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "clenbuterol"
+        ]
+      },
+      "reason": "Payment description contains \"clenbuterol\".",
+      "rowNumbers": [
+        3
+      ],
+      "counterpartyKey": "IBAN_2",
+      "keywords": [
+        "clenbuterol"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "clenbuterol"
+        ]
+      },
+      "reason": "Payment description contains \"clenbuterol\".",
+      "rowNumbers": [
+        9
+      ],
+      "counterpartyKey": "ACCOUNT_3",
+      "keywords": [
+        "clenbuterol"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "hgh"
+        ]
+      },
+      "reason": "Payment description contains \"hgh\".",
+      "rowNumbers": [
+        10
+      ],
+      "counterpartyKey": "IBAN_6",
+      "keywords": [
+        "hgh"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "growth hormone"
+        ]
+      },
+      "reason": "Payment description contains \"growth hormone\".",
+      "rowNumbers": [
+        13
+      ],
+      "counterpartyKey": "IBAN_8",
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "hgh"
+        ]
+      },
+      "reason": "Payment description contains \"hgh\".",
+      "rowNumbers": [
+        14
+      ],
+      "counterpartyKey": "IBAN_9",
+      "keywords": [
+        "hgh"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "growth hormone"
+        ]
+      },
+      "reason": "Payment description contains \"growth hormone\".",
+      "rowNumbers": [
+        15
+      ],
+      "counterpartyKey": "IBAN_10",
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "anavar"
+        ]
+      },
+      "reason": "Payment description contains \"anavar\".",
+      "rowNumbers": [
+        16
+      ],
+      "counterpartyKey": "IBAN_11",
+      "keywords": [
+        "anavar"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "clenbuterol"
+        ]
+      },
+      "reason": "Payment description contains \"clenbuterol\".",
+      "rowNumbers": [
+        18
+      ],
+      "counterpartyKey": "ACCOUNT_5",
+      "keywords": [
+        "clenbuterol"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "tren"
+        ]
+      },
+      "reason": "Payment description contains \"tren\".",
+      "rowNumbers": [
+        19
+      ],
+      "counterpartyKey": "IBAN_13",
+      "keywords": [
+        "tren"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "hgh"
+        ]
+      },
+      "reason": "Payment description contains \"hgh\".",
+      "rowNumbers": [
+        21
+      ],
+      "counterpartyKey": "IBAN_14",
+      "keywords": [
+        "hgh"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "testosterone"
+        ]
+      },
+      "reason": "Payment description contains \"testosterone\".",
+      "rowNumbers": [
+        23
+      ],
+      "counterpartyKey": "IBAN_16",
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "hgh"
+        ]
+      },
+      "reason": "Payment description contains \"hgh\".",
+      "rowNumbers": [
+        24
+      ],
+      "counterpartyKey": "IBAN_17",
+      "keywords": [
+        "hgh"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "growth hormone"
+        ]
+      },
+      "reason": "Payment description contains \"growth hormone\".",
+      "rowNumbers": [
+        25
+      ],
+      "counterpartyKey": "IBAN_18",
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "anavar"
+        ]
+      },
+      "reason": "Payment description contains \"anavar\".",
+      "rowNumbers": [
+        26
+      ],
+      "counterpartyKey": "IBAN_19",
+      "keywords": [
+        "anavar"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "tren"
+        ]
+      },
+      "reason": "Payment description contains \"tren\".",
+      "rowNumbers": [
+        27
+      ],
+      "counterpartyKey": "IBAN_20",
+      "keywords": [
+        "tren"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "testosterone"
+        ]
+      },
+      "reason": "Payment description contains \"testosterone\".",
+      "rowNumbers": [
+        34
+      ],
+      "counterpartyKey": "IBAN_24",
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "anavar"
+        ]
+      },
+      "reason": "Payment description contains \"anavar\".",
+      "rowNumbers": [
+        37
+      ],
+      "counterpartyKey": "ACCOUNT_8",
+      "keywords": [
+        "anavar"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "growth hormone"
+        ]
+      },
+      "reason": "Payment description contains \"growth hormone\".",
+      "rowNumbers": [
+        38
+      ],
+      "counterpartyKey": "IBAN_26",
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "tren"
+        ]
+      },
+      "reason": "Payment description contains \"tren\".",
+      "rowNumbers": [
+        39
+      ],
+      "counterpartyKey": "IBAN_27",
+      "keywords": [
+        "tren"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "growth hormone"
+        ]
+      },
+      "reason": "Payment description contains \"growth hormone\".",
+      "rowNumbers": [
+        40
+      ],
+      "counterpartyKey": "IBAN_28",
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "anavar"
+        ]
+      },
+      "reason": "Payment description contains \"anavar\".",
+      "rowNumbers": [
+        41
+      ],
+      "counterpartyKey": "IBAN_29",
+      "keywords": [
+        "anavar"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "anavar"
+        ]
+      },
+      "reason": "Payment description contains \"anavar\".",
+      "rowNumbers": [
+        45
+      ],
+      "counterpartyKey": "IBAN_32",
+      "keywords": [
+        "anavar"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "testosterone"
+        ]
+      },
+      "reason": "Payment description contains \"testosterone\".",
+      "rowNumbers": [
+        46
+      ],
+      "counterpartyKey": "IBAN_33",
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "testosterone"
+        ]
+      },
+      "reason": "Payment description contains \"testosterone\".",
+      "rowNumbers": [
+        47
+      ],
+      "counterpartyKey": "ACCOUNT_9",
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "hgh"
+        ]
+      },
+      "reason": "Payment description contains \"hgh\".",
+      "rowNumbers": [
+        48
+      ],
+      "counterpartyKey": "IBAN_34",
+      "keywords": [
+        "hgh"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "growth hormone"
+        ]
+      },
+      "reason": "Payment description contains \"growth hormone\".",
+      "rowNumbers": [
+        49
+      ],
+      "counterpartyKey": "IBAN_35",
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "hgh"
+        ]
+      },
+      "reason": "Payment description contains \"hgh\".",
+      "rowNumbers": [
+        51
+      ],
+      "counterpartyKey": "IBAN_36",
+      "keywords": [
+        "hgh"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "growth hormone"
+        ]
+      },
+      "reason": "Payment description contains \"growth hormone\".",
+      "rowNumbers": [
+        52
+      ],
+      "counterpartyKey": "IBAN_37",
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "yellow",
+      "reasonTemplate": "keyword",
+      "reasonParams": {
+        "keywords": [
+          "clenbuterol"
+        ]
+      },
+      "reason": "Payment description contains \"clenbuterol\".",
+      "rowNumbers": [
+        53
+      ],
+      "counterpartyKey": "IBAN_38",
+      "keywords": [
+        "clenbuterol"
+      ]
+    }
+  ],
+  "profile": {
+    "riskLevel": "medium",
+    "country": "LT",
+    "businessActivity": "Online shop"
+  }
+}

@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildAiView, describePath, errorTypeOf, logMaskingError, type AiView } from "../ai-view";
 import { computeFlags } from "../flags";
-import { checkLeaks, maskCase } from "../mask";
+import { maskCase, TokenMap } from "../mask";
+import { isSafeToSend } from "../safe-to-send";
 import { maskConfig } from "../mask-config";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
@@ -38,7 +39,9 @@ describe("buildAiView", () => {
       (view.masked.transactions[0] as { paymentDesc: string }).paymentDesc = "Ivan Petrov";
     }).toThrow(TypeError);
     // The view holds no token map and no raw value.
-    expect(Object.keys(view)).toEqual(["status", "masked"]);
+    expect(Object.keys(view)).toEqual(["status", "masked", "safe"]);
+    expect(isSafeToSend(view.safe)).toBe(true);
+    expect(view.safe.payload).toBe(view.masked);
     expect(isRawFree(view)).toBe(true);
   });
 
@@ -51,7 +54,6 @@ describe("buildAiView", () => {
       const maskSpy = vi.fn(maskCase);
       const view = buildAiView(parsed.transactions, buildCounterpartySummary(parsed.transactions), parsed.aiBlockedReasons, {
         maskCase: maskSpy,
-        checkLeaks,
         computeFlags,
       });
       expect(view).toEqual({ status: "blocked", reasons: parsed.aiBlockedReasons });
@@ -64,7 +66,6 @@ describe("buildAiView", () => {
     const { transactions, summary } = demo();
     const view = buildAiView(transactions, summary, [], {
       computeFlags,
-      checkLeaks,
       // Masks as usual, then puts a raw name back into the third row's description.
       maskCase: (...args) => {
         const result = maskCase(...args);
@@ -84,7 +85,6 @@ describe("buildAiView", () => {
     const { transactions, summary } = demo();
     const view = buildAiView(transactions, summary, [], {
       computeFlags,
-      checkLeaks,
       maskCase: () => {
         throw new TypeError("cannot read Ivan Petrov at LT121000011101001000");
       },
@@ -95,12 +95,15 @@ describe("buildAiView", () => {
 
   it("returns the error state when the leak check itself throws", () => {
     const { transactions, summary } = demo();
+    // The leak check reads the token map; a map that throws makes the check itself fail.
+    class ThrowingMap extends TokenMap {
+      override entries(): never {
+        throw new RangeError("boom");
+      }
+    }
     const view = buildAiView(transactions, summary, [], {
       computeFlags,
-      maskCase,
-      checkLeaks: () => {
-        throw new RangeError("boom");
-      },
+      maskCase: (...args) => ({ masked: maskCase(...args).masked, tokenMap: new ThrowingMap() }),
     });
     expect(view).toEqual({ status: "error", errorType: "RangeError" });
   });
@@ -147,7 +150,6 @@ describe("describePath", () => {
         result.masked.summary.totals.inTotals["Ivan Petrov"] = 1;
         return result;
       },
-      checkLeaks,
       computeFlags,
     });
     expect(view.status).toBe("leaks");
@@ -190,7 +192,6 @@ describe("error type and logging", () => {
     custom.name = "Jonas Jonaitis LT121000011101001000";
     const view = buildAiView(transactions, summary, [], {
       computeFlags,
-      checkLeaks,
       maskCase: () => {
         throw custom;
       },

@@ -33,7 +33,54 @@ export type TokenKind = (typeof TOKEN_KINDS)[number];
 export const REDACTED = "[REDACTED]";
 
 /** token (e.g. "PERSON_1") -> first-seen original value. */
-export type TokenMap = Record<string, string>;
+/**
+ * token -> original value. Lives only in browser memory and must never be serialized or sent.
+ * The values are in a private field, so spreading or copying the object gives nothing, and
+ * JSON.stringify (directly or nested in another object) throws a fixed message without values.
+ */
+export class TokenMap {
+  readonly #map = new Map<string, string>();
+
+  constructor(entries?: Iterable<readonly [string, string]>) {
+    if (entries) for (const [token, original] of entries) this.#map.set(token, original);
+  }
+
+  get size(): number {
+    return this.#map.size;
+  }
+
+  get(token: string): string | undefined {
+    return this.#map.get(token);
+  }
+
+  has(token: string): boolean {
+    return this.#map.has(token);
+  }
+
+  set(token: string, original: string): void {
+    this.#map.set(token, original);
+  }
+
+  entries(): IterableIterator<[string, string]> {
+    return this.#map.entries();
+  }
+
+  toJSON(): never {
+    throw new Error("TokenMap must never be serialized or sent");
+  }
+
+  toString(): string {
+    return `[TokenMap: ${this.#map.size} entries]`;
+  }
+
+  [Symbol.toPrimitive](): string {
+    return this.toString();
+  }
+
+  [Symbol.for("nodejs.util.inspect.custom")](): string {
+    return this.toString();
+  }
+}
 
 // The masked types list every field explicitly: maskCase builds them field by field,
 // so a field added to Transaction or Summary later is not sent unless it is added here.
@@ -300,7 +347,7 @@ const isGenericName = (name: string) => {
 class Masker {
   private counters = new Map<TokenKind, number>();
   private byKey = new Map<string, string>();
-  readonly tokenMap: TokenMap = {};
+  readonly tokenMap = new TokenMap();
   /** foldKey(full name) -> token. */
   private nameKeys = new Map<string, string>();
   /** compactAll(IBAN / account / ATM ID) -> token. */
@@ -359,7 +406,7 @@ class Masker {
     this.counters.set(kind, n);
     const token = `${kind}_${n}`;
     this.byKey.set(k, token);
-    this.tokenMap[token] = original.trim();
+    this.tokenMap.set(token, original.trim());
     return token;
   }
 
@@ -749,7 +796,7 @@ const TOKEN_RE = new RegExp(`(?<![${WORD_CHAR}])(?:${TOKEN_KINDS.join("|")})_\\d
  * [REDACTED] words cannot be restored.
  */
 export function unmask(text: string, tokenMap: TokenMap): string {
-  return text.replace(TOKEN_RE, (token) => tokenMap[token] ?? token);
+  return text.replace(TOKEN_RE, (token) => tokenMap.get(token) ?? token);
 }
 
 // ---------- leak check ----------
@@ -987,7 +1034,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     }
   };
 
-  for (const [token, original] of Object.entries(tokenMap)) {
+  for (const [token, original] of tokenMap.entries()) {
     const kind = token.slice(0, token.lastIndexOf("_")) as TokenKind;
     // A name made only of generic payment terms ("Cash") is not searched for: those words are
     // evidence. A name made only of allowed words ("Sunday Gold") is searched for as whole words.
@@ -1020,7 +1067,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     // Only tokens this masking run issued are removed (a letter in their place keeps the digits
     // around them apart); other token-shaped text is checked as is.
     const visible = s.replace(LEAK_CHECK_IGNORABLE, "");
-    let folded = fold(visible.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " x " : t)));
+    let folded = fold(visible.replace(TOKEN_RE, (t) => (tokenMap.has(t) ? " x " : t)));
     // A verified reason holds only template words, codes, amounts and row numbers: its digits are
     // neither counted nor matched against numeric values (a row number may equal a reference).
     if (mode === "reason") folded = folded.replace(/\d/g, " ");

@@ -1,0 +1,168 @@
+[
+  {
+    "id": "F1",
+    "severity": "yellow",
+    "reasonTemplate": "country-risk",
+    "reasonParams": {
+      "kind": "OUT transfer",
+      "amount": 4300,
+      "currency": "EUR",
+      "country": "AE",
+      "risk": "yellow"
+    },
+    "reason": "OUT transfer of 4,300.00 EUR with United Arab Emirates (AE), a medium-risk country.",
+    "rowNumbers": [
+      3
+    ],
+    "counterpartyKey": "AE070331234567890123456"
+  },
+  {
+    "id": "F1",
+    "severity": "red",
+    "reasonTemplate": "country-risk",
+    "reasonParams": {
+      "kind": "ATM withdrawal",
+      "amount": 500,
+      "currency": "EUR",
+      "country": "RU",
+      "risk": "red"
+    },
+    "reason": "ATM withdrawal of 500.00 EUR with Russia (RU), a high-risk country.",
+    "rowNumbers": [
+      6
+    ],
+    "counterpartyKey": "atm3703838"
+  },
+  {
+    "id": "F1",
+    "severity": "red",
+    "reasonTemplate": "country-risk",
+    "reasonParams": {
+      "kind": "ATM withdrawal",
+      "amount": 500,
+      "currency": "EUR",
+      "country": "RU",
+      "risk": "red"
+    },
+    "reason": "ATM withdrawal of 500.00 EUR with Russia (RU), a high-risk country.",
+    "rowNumbers": [
+      7
+    ],
+    "counterpartyKey": "atm3703841"
+  },
+  {
+    "id": "F1",
+    "severity": "yellow",
+    "reasonTemplate": "country-risk",
+    "reasonParams": {
+      "kind": "OUT transfer",
+      "amount": 4850,
+      "currency": "EUR",
+      "country": "AE",
+      "risk": "yellow"
+    },
+    "reason": "OUT transfer of 4,850.00 EUR with United Arab Emirates (AE), a medium-risk country.",
+    "rowNumbers": [
+      9
+    ],
+    "counterpartyKey": "AE070331234567890123456"
+  },
+  {
+    "id": "F2",
+    "severity": "red",
+    "reasonTemplate": "pass-through",
+    "reasonParams": {
+      "outAmount": 4300,
+      "currency": "EUR",
+      "outRow": 3,
+      "percent": 96,
+      "inAmount": 4500,
+      "windowDays": 3,
+      "inRows": [
+        2
+      ],
+      "country": "AE",
+      "risk": "yellow"
+    },
+    "reason": "OUT 4,300.00 EUR (row 3) is 96% of IN 4,500.00 EUR received in the previous 3 days (row 2), sent to United Arab Emirates (AE), a medium-risk country.",
+    "rowNumbers": [
+      3,
+      2
+    ],
+    "counterpartyKey": "AE070331234567890123456"
+  },
+  {
+    "id": "F2",
+    "severity": "red",
+    "reasonTemplate": "pass-through",
+    "reasonParams": {
+      "outAmount": 4850,
+      "currency": "EUR",
+      "outRow": 9,
+      "percent": 97,
+      "inAmount": 5000,
+      "windowDays": 3,
+      "inRows": [
+        8
+      ],
+      "country": "AE",
+      "risk": "yellow"
+    },
+    "reason": "OUT 4,850.00 EUR (row 9) is 97% of IN 5,000.00 EUR received in the previous 3 days (row 8), sent to United Arab Emirates (AE), a medium-risk country.",
+    "rowNumbers": [
+      9,
+      8
+    ],
+    "counterpartyKey": "AE070331234567890123456"
+  },
+  {
+    "id": "F4",
+    "severity": "yellow",
+    "reasonTemplate": "not-accepted",
+    "reasonParams": {
+      "direction": "OUT",
+      "amount": 5000,
+      "currency": "EUR",
+      "status": "rejected"
+    },
+    "reason": "OUT payment of 5,000.00 EUR is rejected and excluded from totals.",
+    "rowNumbers": [
+      10
+    ],
+    "counterpartyKey": "LT121000067676767667"
+  },
+  {
+    "id": "F4",
+    "severity": "yellow",
+    "reasonTemplate": "not-accepted",
+    "reasonParams": {
+      "direction": "OUT",
+      "amount": 500,
+      "currency": "EUR",
+      "status": "in_progress"
+    },
+    "reason": "OUT payment of 500.00 EUR is in progress and excluded from totals.",
+    "rowNumbers": [
+      11
+    ],
+    "counterpartyKey": "LT121000067676767667"
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "loan"
+      ]
+    },
+    "reason": "Payment description contains \"loan\".",
+    "rowNumbers": [
+      5
+    ],
+    "counterpartyKey": "LT607300010012345678",
+    "keywords": [
+      "loan"
+    ]
+  }
+]

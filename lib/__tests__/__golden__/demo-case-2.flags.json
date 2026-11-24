@@ -1,0 +1,777 @@
+[
+  {
+    "id": "F2",
+    "severity": "yellow",
+    "reasonTemplate": "pass-through",
+    "reasonParams": {
+      "outAmount": 1300,
+      "currency": "EUR",
+      "outRow": 11,
+      "percent": 96,
+      "inAmount": 1350,
+      "windowDays": 3,
+      "inRows": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "country": null,
+      "risk": null
+    },
+    "reason": "OUT 1,300.00 EUR (row 11) is 96% of IN 1,350.00 EUR received in the previous 3 days (rows 3, 4, 5, 6, 7, 8, 9, 10).",
+    "rowNumbers": [
+      11,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "counterpartyKey": "SK3112000000198742637541"
+  },
+  {
+    "id": "F2",
+    "severity": "yellow",
+    "reasonTemplate": "pass-through",
+    "reasonParams": {
+      "outAmount": 1395,
+      "currency": "EUR",
+      "outRow": 20,
+      "percent": 263,
+      "inAmount": 530,
+      "windowDays": 3,
+      "inRows": [
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "country": null,
+      "risk": null
+    },
+    "reason": "OUT 1,395.00 EUR (row 20) is 263% of IN 530.00 EUR received in the previous 3 days (rows 15, 16, 17, 18, 19).",
+    "rowNumbers": [
+      20,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "counterpartyKey": "SK3112000000198742637541"
+  },
+  {
+    "id": "F2",
+    "severity": "yellow",
+    "reasonTemplate": "pass-through",
+    "reasonParams": {
+      "outAmount": 1490,
+      "currency": "EUR",
+      "outRow": 28,
+      "percent": 129,
+      "inAmount": 1155,
+      "windowDays": 3,
+      "inRows": [
+        23,
+        24,
+        25,
+        26,
+        27
+      ],
+      "country": null,
+      "risk": null
+    },
+    "reason": "OUT 1,490.00 EUR (row 28) is 129% of IN 1,155.00 EUR received in the previous 3 days (rows 23, 24, 25, 26, 27).",
+    "rowNumbers": [
+      28,
+      23,
+      24,
+      25,
+      26,
+      27
+    ],
+    "counterpartyKey": "SK3112000000198742637541"
+  },
+  {
+    "id": "F2",
+    "severity": "yellow",
+    "reasonTemplate": "pass-through",
+    "reasonParams": {
+      "outAmount": 1215,
+      "currency": "EUR",
+      "outRow": 35,
+      "percent": 100,
+      "inAmount": 1215,
+      "windowDays": 3,
+      "inRows": [
+        29,
+        30,
+        31,
+        32,
+        33,
+        34
+      ],
+      "country": null,
+      "risk": null
+    },
+    "reason": "OUT 1,215.00 EUR (row 35) is 100% of IN 1,215.00 EUR received in the previous 3 days (rows 29, 30, 31, 32, 33, 34).",
+    "rowNumbers": [
+      35,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34
+    ],
+    "counterpartyKey": "SK3112000000198742637541"
+  },
+  {
+    "id": "F2",
+    "severity": "yellow",
+    "reasonTemplate": "pass-through",
+    "reasonParams": {
+      "outAmount": 1205,
+      "currency": "EUR",
+      "outRow": 50,
+      "percent": 96,
+      "inAmount": 1250,
+      "windowDays": 3,
+      "inRows": [
+        41,
+        42,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49
+      ],
+      "country": null,
+      "risk": null
+    },
+    "reason": "OUT 1,205.00 EUR (row 50) is 96% of IN 1,250.00 EUR received in the previous 3 days (rows 41, 42, 44, 45, 46, 47, 48, 49).",
+    "rowNumbers": [
+      50,
+      41,
+      42,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49
+    ],
+    "counterpartyKey": "SK3112000000198742637541"
+  },
+  {
+    "id": "F3",
+    "severity": "red",
+    "reasonTemplate": "many-small-inbound",
+    "reasonParams": {
+      "payers": 46,
+      "maxAmount": 500,
+      "currency": "EUR",
+      "windowDays": 30
+    },
+    "reason": "46 different payers sent amounts under 500.00 EUR within 30 days.",
+    "rowNumbers": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      51,
+      52,
+      53
+    ],
+    "counterpartyKey": null
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "anavar"
+      ]
+    },
+    "reason": "Payment description contains \"anavar\".",
+    "rowNumbers": [
+      2
+    ],
+    "counterpartyKey": "LV938932879217421809679",
+    "keywords": [
+      "anavar"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "clenbuterol"
+      ]
+    },
+    "reason": "Payment description contains \"clenbuterol\".",
+    "rowNumbers": [
+      3
+    ],
+    "counterpartyKey": "DE5039075793834701746814",
+    "keywords": [
+      "clenbuterol"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "clenbuterol"
+      ]
+    },
+    "reason": "Payment description contains \"clenbuterol\".",
+    "rowNumbers": [
+      9
+    ],
+    "counterpartyKey": "237734344677",
+    "keywords": [
+      "clenbuterol"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "hgh"
+      ]
+    },
+    "reason": "Payment description contains \"hgh\".",
+    "rowNumbers": [
+      10
+    ],
+    "counterpartyKey": "GB52MONZ4673002458921527",
+    "keywords": [
+      "hgh"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    "reason": "Payment description contains \"growth hormone\".",
+    "rowNumbers": [
+      13
+    ],
+    "counterpartyKey": "PL9111785025517160790966909111",
+    "keywords": [
+      "growth hormone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "hgh"
+      ]
+    },
+    "reason": "Payment description contains \"hgh\".",
+    "rowNumbers": [
+      14
+    ],
+    "counterpartyKey": "FR359777818804917031797405429",
+    "keywords": [
+      "hgh"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    "reason": "Payment description contains \"growth hormone\".",
+    "rowNumbers": [
+      15
+    ],
+    "counterpartyKey": "GB31MONZ3633639532275014",
+    "keywords": [
+      "growth hormone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "anavar"
+      ]
+    },
+    "reason": "Payment description contains \"anavar\".",
+    "rowNumbers": [
+      16
+    ],
+    "counterpartyKey": "NL12ABNA751049049549",
+    "keywords": [
+      "anavar"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "clenbuterol"
+      ]
+    },
+    "reason": "Payment description contains \"clenbuterol\".",
+    "rowNumbers": [
+      18
+    ],
+    "counterpartyKey": "872200469026",
+    "keywords": [
+      "clenbuterol"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "tren"
+      ]
+    },
+    "reason": "Payment description contains \"tren\".",
+    "rowNumbers": [
+      19
+    ],
+    "counterpartyKey": "NL78ABNA857531133614",
+    "keywords": [
+      "tren"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "hgh"
+      ]
+    },
+    "reason": "Payment description contains \"hgh\".",
+    "rowNumbers": [
+      21
+    ],
+    "counterpartyKey": "FR660758647031602852728877913",
+    "keywords": [
+      "hgh"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    "reason": "Payment description contains \"testosterone\".",
+    "rowNumbers": [
+      23
+    ],
+    "counterpartyKey": "FR261712187664377256785136904",
+    "keywords": [
+      "testosterone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "hgh"
+      ]
+    },
+    "reason": "Payment description contains \"hgh\".",
+    "rowNumbers": [
+      24
+    ],
+    "counterpartyKey": "DE3055397179189438606689",
+    "keywords": [
+      "hgh"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    "reason": "Payment description contains \"growth hormone\".",
+    "rowNumbers": [
+      25
+    ],
+    "counterpartyKey": "GB59MONZ2352595333123214",
+    "keywords": [
+      "growth hormone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "anavar"
+      ]
+    },
+    "reason": "Payment description contains \"anavar\".",
+    "rowNumbers": [
+      26
+    ],
+    "counterpartyKey": "HU3660139551858317100898972321",
+    "keywords": [
+      "anavar"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "tren"
+      ]
+    },
+    "reason": "Payment description contains \"tren\".",
+    "rowNumbers": [
+      27
+    ],
+    "counterpartyKey": "DE5627115676856395003267",
+    "keywords": [
+      "tren"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    "reason": "Payment description contains \"testosterone\".",
+    "rowNumbers": [
+      34
+    ],
+    "counterpartyKey": "GB41MONZ9026605609513674",
+    "keywords": [
+      "testosterone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "anavar"
+      ]
+    },
+    "reason": "Payment description contains \"anavar\".",
+    "rowNumbers": [
+      37
+    ],
+    "counterpartyKey": "421919116051",
+    "keywords": [
+      "anavar"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    "reason": "Payment description contains \"growth hormone\".",
+    "rowNumbers": [
+      38
+    ],
+    "counterpartyKey": "PL4595449993433383000446090138",
+    "keywords": [
+      "growth hormone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "tren"
+      ]
+    },
+    "reason": "Payment description contains \"tren\".",
+    "rowNumbers": [
+      39
+    ],
+    "counterpartyKey": "PL9377535572117937646252954826",
+    "keywords": [
+      "tren"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    "reason": "Payment description contains \"growth hormone\".",
+    "rowNumbers": [
+      40
+    ],
+    "counterpartyKey": "DE5669977401439147542355",
+    "keywords": [
+      "growth hormone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "anavar"
+      ]
+    },
+    "reason": "Payment description contains \"anavar\".",
+    "rowNumbers": [
+      41
+    ],
+    "counterpartyKey": "GB79MONZ3683155056963956",
+    "keywords": [
+      "anavar"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "anavar"
+      ]
+    },
+    "reason": "Payment description contains \"anavar\".",
+    "rowNumbers": [
+      45
+    ],
+    "counterpartyKey": "NL35ABNA142207097051",
+    "keywords": [
+      "anavar"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    "reason": "Payment description contains \"testosterone\".",
+    "rowNumbers": [
+      46
+    ],
+    "counterpartyKey": "GB61MONZ2462488747658173",
+    "keywords": [
+      "testosterone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "testosterone"
+      ]
+    },
+    "reason": "Payment description contains \"testosterone\".",
+    "rowNumbers": [
+      47
+    ],
+    "counterpartyKey": "403972747686",
+    "keywords": [
+      "testosterone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "hgh"
+      ]
+    },
+    "reason": "Payment description contains \"hgh\".",
+    "rowNumbers": [
+      48
+    ],
+    "counterpartyKey": "FR886926252482948802920322154",
+    "keywords": [
+      "hgh"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    "reason": "Payment description contains \"growth hormone\".",
+    "rowNumbers": [
+      49
+    ],
+    "counterpartyKey": "CZ698403631730868724546184",
+    "keywords": [
+      "growth hormone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "hgh"
+      ]
+    },
+    "reason": "Payment description contains \"hgh\".",
+    "rowNumbers": [
+      51
+    ],
+    "counterpartyKey": "DE6071706734917039246845",
+    "keywords": [
+      "hgh"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "growth hormone"
+      ]
+    },
+    "reason": "Payment description contains \"growth hormone\".",
+    "rowNumbers": [
+      52
+    ],
+    "counterpartyKey": "FR305449757611291222360791130",
+    "keywords": [
+      "growth hormone"
+    ]
+  },
+  {
+    "id": "F5",
+    "severity": "yellow",
+    "reasonTemplate": "keyword",
+    "reasonParams": {
+      "keywords": [
+        "clenbuterol"
+      ]
+    },
+    "reason": "Payment description contains \"clenbuterol\".",
+    "rowNumbers": [
+      53
+    ],
+    "counterpartyKey": "FR588232675690695398045354718",
+    "keywords": [
+      "clenbuterol"
+    ]
+  }
+]

@@ -3,13 +3,17 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildAiView, describePath, errorTypeOf, logMaskingError, type AiView } from "../ai-view";
 import { computeFlags } from "../flags";
-import { checkLeaks, maskCase } from "../mask";
+import { maskCase } from "../mask";
+import type { ClientProfile } from "../types";
+import { isSafeToSend } from "../safe-to-send";
 import { maskConfig } from "../mask-config";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
 import type { Transaction } from "../types";
 
 // Fail-closed behaviour of the "What AI sees" tab, tested on the pure function behind it.
+
+const PROFILE: ClientProfile = { businessActivity: "", riskLevel: "", country: "" };
 
 function demo() {
   const csv = readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
@@ -28,7 +32,7 @@ const isRawFree = (view: AiView) => {
 describe("buildAiView", () => {
   it("returns a clean, deep-frozen payload when the leak check passes", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary);
+    const view = buildAiView(transactions, summary, PROFILE);
     expect(view.status).toBe("clean");
     if (view.status !== "clean") return;
     expect(Object.isFrozen(view.masked)).toBe(true);
@@ -38,7 +42,9 @@ describe("buildAiView", () => {
       (view.masked.transactions[0] as { paymentDesc: string }).paymentDesc = "Ivan Petrov";
     }).toThrow(TypeError);
     // The view holds no token map and no raw value.
-    expect(Object.keys(view)).toEqual(["status", "masked"]);
+    expect(Object.keys(view)).toEqual(["status", "masked", "safe"]);
+    expect(isSafeToSend(view.safe)).toBe(true);
+    expect(view.safe.payload).toBe(view.masked);
     expect(isRawFree(view)).toBe(true);
   });
 
@@ -49,9 +55,8 @@ describe("buildAiView", () => {
       const parsed = parseTransactionsCsv([changed, ...rows.map((r) => (r && changed.endsWith(",counterparty_name") ? `${r},` : r))].join("\n"));
       expect(parsed.aiBlockedReasons).toHaveLength(1);
       const maskSpy = vi.fn(maskCase);
-      const view = buildAiView(parsed.transactions, buildCounterpartySummary(parsed.transactions), parsed.aiBlockedReasons, {
+      const view = buildAiView(parsed.transactions, buildCounterpartySummary(parsed.transactions), PROFILE, parsed.aiBlockedReasons, {
         maskCase: maskSpy,
-        checkLeaks,
         computeFlags,
       });
       expect(view).toEqual({ status: "blocked", reasons: parsed.aiBlockedReasons });
@@ -62,11 +67,10 @@ describe("buildAiView", () => {
 
   it("returns no payload when the leak check finds an original value, only where and of what type", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary, [], {
+    const view = buildAiView(transactions, summary, PROFILE, [], {
       computeFlags,
-      checkLeaks,
       // Masks as usual, then puts a raw name back into the third row's description.
-      maskCase: (...args) => {
+      maskCase: (...args: Parameters<typeof maskCase>) => {
         const result = maskCase(...args);
         result.masked.transactions[2].paymentDesc = "paid to Ivan Petrov";
         return result;
@@ -82,9 +86,8 @@ describe("buildAiView", () => {
 
   it("returns only the error type when masking throws, never the message", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary, [], {
+    const view = buildAiView(transactions, summary, PROFILE, [], {
       computeFlags,
-      checkLeaks,
       maskCase: () => {
         throw new TypeError("cannot read Ivan Petrov at LT121000011101001000");
       },
@@ -95,18 +98,49 @@ describe("buildAiView", () => {
 
   it("returns the error state when the leak check itself throws", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary, [], {
+    const view = buildAiView(transactions, summary, PROFILE, [], {
       computeFlags,
-      maskCase,
-      checkLeaks: () => {
-        throw new RangeError("boom");
+      // A payload nested too deeply overflows the stack inside the check.
+      maskCase: (...args: Parameters<typeof maskCase>) => {
+        const result = maskCase(...args);
+        let deep: unknown[] = [];
+        const root = deep;
+        for (let i = 0; i < 200_000; i++) {
+          const next: unknown[] = [];
+          deep.push(next);
+          deep = next;
+        }
+        result.masked.flags.push(root as never);
+        return result;
       },
     });
     expect(view).toEqual({ status: "error", errorType: "RangeError" });
   });
+
+  it("cannot be given a payload from a replaced maskCase: a payload maskCase did not create is an error", () => {
+    const { transactions, summary } = demo();
+    const real = maskCase(transactions, summary, computeFlags(transactions), PROFILE);
+    const view = buildAiView(transactions, summary, PROFILE, [], {
+      computeFlags,
+      // The same masked content, copied: it has no token map of its own, so it cannot be checked.
+      maskCase: () => ({ masked: structuredClone(real.masked), tokenMap: real.tokenMap }),
+    });
+    expect(view).toEqual({ status: "error", errorType: "Error" });
+  });
 });
 
 describe("describePath", () => {
+  it("names the profile and date fields instead of 'unknown field'", () => {
+    const { transactions, summary } = demo();
+    const { masked } = maskCase(transactions, summary, computeFlags(transactions), PROFILE);
+    expect(describePath(["profile", "businessActivity"], masked).field).toBe("business activity");
+    expect(describePath(["profile", "riskLevel"], masked).field).toBe("risk level");
+    expect(describePath(["profile", "country"], masked).field).toBe("country");
+    expect(describePath(["transactions", 0, "date"], masked)).toEqual({ rows: [transactions[0].rowNumber], field: "date" });
+    expect(describePath(["summary", "counterparties", 0, "firstDate"], masked).field).toBe("summary first date");
+    expect(describePath(["summary", "counterparties", 0, "lastDate"], masked).field).toBe("summary last date");
+  });
+
   it("turns payload paths into rows and readable fields", () => {
     const transactions: Transaction[] = [
       {
@@ -141,13 +175,12 @@ describe("describePath", () => {
 
   it("never shows a leaked object key in the leak report", () => {
     const { transactions, summary } = demo();
-    const view = buildAiView(transactions, summary, [], {
-      maskCase: (...args) => {
+    const view = buildAiView(transactions, summary, PROFILE, [], {
+      maskCase: (...args: Parameters<typeof maskCase>) => {
         const result = maskCase(...args);
         result.masked.summary.totals.inTotals["Ivan Petrov"] = 1;
         return result;
       },
-      checkLeaks,
       computeFlags,
     });
     expect(view.status).toBe("leaks");
@@ -188,9 +221,8 @@ describe("error type and logging", () => {
     const { transactions, summary } = demo();
     const custom = new Error("cannot read Ivan Petrov");
     custom.name = "Jonas Jonaitis LT121000011101001000";
-    const view = buildAiView(transactions, summary, [], {
+    const view = buildAiView(transactions, summary, PROFILE, [], {
       computeFlags,
-      checkLeaks,
       maskCase: () => {
         throw custom;
       },

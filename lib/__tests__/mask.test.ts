@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { computeFlags, renderReason } from "../flags";
 import Papa from "papaparse";
-import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, maskCase, REDACTED, unmask } from "../mask";
+import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, maskCase, REDACTED, TokenMap, toPayloadDate, unmask } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
 import type { Flag, Summary, Transaction } from "../types";
@@ -104,7 +105,7 @@ describe("demo files", () => {
         const t = transactions[i];
         expect(m).toMatchObject({
           rowNumber: t.rowNumber,
-          date: t.date,
+          date: toPayloadDate(t.date),
           amount: t.amount,
           currency: t.currency,
           counterpartyCountry: t.counterpartyCountry,
@@ -123,7 +124,7 @@ describe("demo files", () => {
     const { masked, tokenMap } = maskTransactions(demo(DEMOS[0]));
     const loan = masked.transactions.find((t) => t.paymentDesc.startsWith("Loan return"))!;
     expect(loan.paymentDesc).toBe(`Loan return to ${loan.counterpartyName}`);
-    expect(tokenMap[loan.counterpartyName]).toBe("Jonas Jonaitis");
+    expect(tokenMap.get(loan.counterpartyName)).toBe("Jonas Jonaitis");
   });
 
   it("demo 2: product descriptions and AML keywords are kept", () => {
@@ -213,7 +214,7 @@ describe("tokens", () => {
     const [a, b] = masked.transactions;
     expect(a.counterpartyName).not.toBe(b.counterpartyName);
     expect(a.counterpartyIban).not.toBe(b.counterpartyIban);
-    expect(Object.keys(tokenMap)).toHaveLength(4);
+    expect([...tokenMap.entries()].map(([t]) => t)).toHaveLength(4);
   });
 
   it("uses COMPANY for names with a company form", () => {
@@ -254,14 +255,14 @@ describe("tokens", () => {
     expect(t.counterpartyIban).toBe("IBAN_1");
     expect(t.paymentDesc).toBe("to IBAN_1");
     expect(masked.summary.counterparties[0]).toMatchObject({ key: "IBAN_1", name: "IBAN_1" });
-    expect(Object.keys(tokenMap)).toEqual(["IBAN_1"]);
+    expect([...tokenMap.entries()].map(([t]) => t)).toEqual(["IBAN_1"]);
   });
 
   it("leaves empty names and the unknown-counterparty placeholder alone", () => {
     const { masked, tokenMap } = maskTransactions([tx({ counterpartyName: "", counterpartyIban: null, paymentDesc: "-" })]);
     expect(masked.transactions[0]).toMatchObject({ counterpartyName: "", counterpartyIban: null, paymentDesc: "-" });
     expect(masked.summary.counterparties[0].key).toMatch(/^\(unknown, row \d+\)$/);
-    expect(tokenMap).toEqual({});
+    expect(tokenMap.size).toBe(0);
   });
 });
 
@@ -403,7 +404,7 @@ describe("payment_desc (allow-list)", () => {
   it("masks emails, phones and reference numbers with typed tokens", () => {
     const { out, tokenMap } = maskDescs(["Contact ana.k@example.com or +370 612 34567, Invoice 2231, Order #4821"]);
     expect(out[0]).toBe("Contact EMAIL_1 or PHONE_1, Invoice REF_1, Order #REF_2");
-    expect(Object.values(tokenMap)).toEqual(["ana.k@example.com", "+370 612 34567", "2231", "4821"]);
+    expect([...tokenMap.entries()].map(([, v]) => v)).toEqual(["ana.k@example.com", "+370 612 34567", "2231", "4821"]);
   });
 
   it("treats a number shortly after a reference keyword as the reference", () => {
@@ -460,7 +461,7 @@ describe("payment_desc (allow-list)", () => {
     const { masked } = maskTransactions([t]);
     expect(masked.transactions[0].paymentDesc).toBe(text);
     expect(masked.transactions[0].amount).toBe(4500);
-    expect(masked.transactions[0].date).toEqual(t.date);
+    expect(masked.transactions[0].date).toBe(toPayloadDate(t.date));
   });
 
   it("masks the payment type with the same allow-list", () => {
@@ -606,9 +607,9 @@ describe("digit runs split by separators", () => {
   it("is found by the leak check as a known value or as a long number", () => {
     const { tokenMap } = maskTransactions([tx({ counterpartyIban: "61234567" })]);
     expect(checkLeaks({ d: "call 61,234,567" }, tokenMap)).toMatchObject({ values: ["61234567"], kinds: ["ACCOUNT"] });
-    expect(checkLeaks({ d: "code 389,010,112,34" }, {})).toMatchObject({ values: ["38901011234"], kinds: ["NUMBER"] });
-    expect(checkLeaks({ d: "code 390'010—100\u201101" }, {})).toMatchObject({ kinds: ["NUMBER"] });
-    expect(checkLeaks({ d: "on 2026-08-02 08:30, 02.08.2026 10:15, paid 45.20 and 1 234" }, {})).toEqual({
+    expect(checkLeaks({ d: "code 389,010,112,34" }, new TokenMap())).toMatchObject({ values: ["38901011234"], kinds: ["NUMBER"] });
+    expect(checkLeaks({ d: "code 390'010—100\u201101" }, new TokenMap())).toMatchObject({ kinds: ["NUMBER"] });
+    expect(checkLeaks({ d: "on 2026-08-02 08:30, 02.08.2026 10:15, paid 45.20 and 1 234" }, new TokenMap())).toEqual({
       values: [],
       kinds: [],
       locations: [],
@@ -624,7 +625,7 @@ describe("token-shaped text in the input", () => {
 
   it("is not removed by the leak check unless this run issued it", () => {
     const { tokenMap } = maskTransactions([tx({ counterpartyIban: "LT607300010012345678" })]);
-    expect(Object.keys(tokenMap)).toEqual(["IBAN_1"]);
+    expect([...tokenMap.entries()].map(([t]) => t)).toEqual(["IBAN_1"]);
     expect(checkLeaks({ d: "to IBAN_1" }, tokenMap)).toMatchObject({ values: [], kinds: [], locations: [] });
     expect(checkLeaks({ d: "ID_39001010001" }, tokenMap).kinds).toEqual(["NUMBER"]);
     expect(checkLeaks({ d: "IBAN_121000011101001000" }, tokenMap).kinds).toEqual(["NUMBER"]);
@@ -703,7 +704,7 @@ describe("reference numbers", () => {
     const texts = ["Order 03/2026", "Contract no. 2023-11", "Invoice 2026-08-02", "Invoice 15 Jan 2026", "Ref 02.08.2026 paid"];
     const { out, tokenMap } = maskDescs(texts);
     expect(out).toEqual(texts);
-    expect(Object.keys(tokenMap).filter((t) => t.startsWith("REF_"))).toEqual([]);
+    expect([...tokenMap.entries()].map(([t]) => t).filter((t) => t.startsWith("REF_"))).toEqual([]);
   });
 
   it("masks a number right after a date that follows a reference keyword", () => {
@@ -1045,9 +1046,9 @@ describe("leak check details", () => {
   });
 
   it("counts digits next to a currency or unit, so nothing hides inside a kept form", () => {
-    expect(checkLeaks({ d: "paid 45.20 EUR, dose 2.5 mg x100" }, {})).toEqual({ values: [], kinds: [], locations: [] });
+    expect(checkLeaks({ d: "paid 45.20 EUR, dose 2.5 mg x100" }, new TokenMap())).toEqual({ values: [], kinds: [], locations: [] });
     for (const d of ["0.00012345 BTC", "EUR 3900101.0001", "390 g 0101000.1 EUR", "2 pcs 390 010"]) {
-      expect(checkLeaks({ d }, {}).kinds, d).toEqual(["NUMBER"]);
+      expect(checkLeaks({ d }, new TokenMap()).kinds, d).toEqual(["NUMBER"]);
     }
   });
 });
@@ -1114,10 +1115,10 @@ describe("findLeaks / checkLeaks", () => {
 
   it("counts a date joined to more digits by punctuation as one number, and keeps standalone dates", () => {
     for (const s of ["Payment 2026-03-0042", "Paid 15.03.2026.4821", "FV 0042/03/2026"]) {
-      expect(findLeakTypes({ d: s }, {}), s).toEqual(["NUMBER"]);
+      expect(findLeakTypes({ d: s }, new TokenMap()), s).toEqual(["NUMBER"]);
     }
     for (const s of ["Rent 01/2026, 02/2026", "paid 02.08.2026 500 EUR", "on 2026-08-02 08:30 1234"]) {
-      expect(findLeakTypes({ d: s }, {}), s).toEqual([]);
+      expect(findLeakTypes({ d: s }, new TokenMap()), s).toEqual([]);
     }
   });
 
@@ -1150,7 +1151,7 @@ describe("findLeaks / checkLeaks", () => {
 
   it("ignores numeric values under 5 digits, which collide with row numbers and amounts", () => {
     const { tokenMap } = base();
-    expect(Object.values(tokenMap)).toContain("2231");
+    expect([...tokenMap.entries()].map(([, v]) => v)).toContain("2231");
     expect(findLeaks("row 2231 and 2 231", tokenMap)).toEqual([]);
   });
 
@@ -1208,7 +1209,7 @@ describe("findLeaks / checkLeaks", () => {
         reasonTemplate: "pass-through" as const,
         reasonParams: { ...params, outRow: 38001011234, inRows: [39001011235] },
       };
-      const report = checkLeaks({ flags: [{ ...f, ...r, reason: renderReason(r) }] }, {});
+      const report = checkLeaks({ flags: [{ ...f, ...r, reason: renderReason(r) }] }, new TokenMap());
       expect(report.kinds).toEqual(["NUMBER", "REASON"]);
       expect(report.values).toEqual(expect.arrayContaining(["38001011234", "39001011235"]));
     });
@@ -1226,20 +1227,20 @@ describe("findLeaks / checkLeaks", () => {
   });
 
   it("reports any number with 5 or more digits as a NUMBER leak, also without a token", () => {
-    expect(checkLeaks({ paymentDesc: "code 39001010001" }, {})).toMatchObject({ values: ["39001010001"], kinds: ["NUMBER"] });
-    expect(checkLeaks({ key: "12345" }, {}).kinds).toEqual(["NUMBER"]);
+    expect(checkLeaks({ paymentDesc: "code 39001010001" }, new TokenMap())).toMatchObject({ values: ["39001010001"], kinds: ["NUMBER"] });
+    expect(checkLeaks({ key: "12345" }, new TokenMap()).kinds).toEqual(["NUMBER"]);
     // A long "row" number in a flag reason is not a row reference (row numbers have at most 6 digits).
     const flag = { id: "F2", severity: "red", reason: "see row 39001010001", rowNumbers: [2], counterpartyKey: null };
-    expect(checkLeaks({ flags: [flag] }, {}).values).toEqual(["39001010001"]);
+    expect(checkLeaks({ flags: [flag] }, new TokenMap()).values).toEqual(["39001010001"]);
     // Not leaks: numbers of at most 4 digits and strict dates (its own pattern, not the masker's).
     const clean = "a 1234 b 45.20 c 2026-08-02 08:30 d 02.08.2026 e 02/08/2026 f 03/2026 g 2026-08 h 15 Jan 2026 i Jan 15, 2026 j January 2026";
-    expect(checkLeaks({ d: clean }, {})).toEqual({
+    expect(checkLeaks({ d: clean }, new TokenMap())).toEqual({
       values: [],
       kinds: [],
       locations: [],
     });
     for (const d of ["12345678.90", "20260802", "2026.08.02", "0.00012345 BTC", "EUR 39 001 010 100", "A39 001 010", "+370 612 34567", "4111 1111 1111 1111"]) {
-      expect(checkLeaks({ d }, {}).kinds, d).toEqual(["NUMBER"]);
+      expect(checkLeaks({ d }, new TokenMap()).kinds, d).toEqual(["NUMBER"]);
     }
   });
 
@@ -1329,7 +1330,7 @@ describe("performance", () => {
     const elapsed = performance.now() - start;
 
     expect(report.values).toEqual([]);
-    expect(Object.keys(tokenMap).filter((t) => t.startsWith("PERSON_"))).toHaveLength(5_000);
+    expect([...tokenMap.entries()].map(([t]) => t).filter((t) => t.startsWith("PERSON_"))).toHaveLength(5_000);
     expect(elapsed).toBeLessThan(10_000);
   });
 });
@@ -1385,5 +1386,44 @@ describe("small coverage gaps", () => {
     const [cp] = masked.summary.counterparties;
     expect(cp.paymentTypes).toEqual([`transfer ${REDACTED}`]);
     expect(cp.country).toBe(REDACTED);
+  });
+});
+
+describe("TokenMap is never serialized", () => {
+  const secrets = ["Ivan Petrov", "LT121000011101001000"];
+  const build = () => {
+    const rows = [tx({ counterpartyName: secrets[0], counterpartyIban: secrets[1] })];
+    return maskCase(rows, buildCounterpartySummary(rows), computeFlags(rows)).tokenMap;
+  };
+
+  it("throws on JSON.stringify, directly and nested, without any value in the message", () => {
+    const map = build();
+    expect(map.size).toBeGreaterThan(0);
+    for (const run of [() => JSON.stringify(map), () => JSON.stringify({ x: map }), () => JSON.stringify([{ deep: { map } }])]) {
+      let message = "";
+      try {
+        run();
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toBe("TokenMap must never be serialized or sent");
+      for (const secret of secrets) expect(message).not.toContain(secret);
+    }
+  });
+
+  it("shows no values through String(), template literals, spread, Object.assign or inspect", () => {
+    const map = build();
+    const shown = [
+      String(map),
+      `${map}`,
+      map + "",
+      JSON.stringify({ ...map }),
+      JSON.stringify(Object.assign({}, map)),
+      JSON.stringify(Object.entries(map)),
+      JSON.stringify(Object.keys(map)),
+      inspect(map),
+    ].join("\n");
+    for (const secret of secrets) expect(shown.toLowerCase()).not.toContain(secret.toLowerCase());
+    expect(String(map)).toBe(`[TokenMap: ${map.size} entries]`);
   });
 });

@@ -19,8 +19,8 @@ import {
 } from "@/components/ui/table";
 import { buildAiView, errorTypeOf, logMaskingError, type LeakPlace } from "@/lib/ai-view";
 import { flagLabel } from "@/lib/flags";
-import { genericCounterpartyNames, REDACTED, type MaskedCase, type MaskedFlag, type TokenKind } from "@/lib/mask";
-import type { CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
+import { genericCounterpartyNames, REDACTED, type AiPayload, type MaskedFlag, type TokenKind } from "@/lib/mask";
+import type { ClientProfile, CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
 
 /** One line per token type; a Record, so a token type added to lib/mask.ts must be described here. */
 const LEGEND: Record<TokenKind, string> = {
@@ -54,8 +54,8 @@ const formatTotals = (totals: CurrencyTotals) =>
     .map(([currency, amount]) => `${currency} ${formatAmount(amount)}`)
     .join(", ") || "-";
 
-const formatDate = (d: Date | null) =>
-  d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 16).replace("T", " ").replace(" 00:00", "") : "-";
+/** Dates are shown exactly as they are in the payload (YYYY-MM-DD or YYYY-MM-DDTHH:mm). */
+const formatDate = (d: string | null) => d ?? "-";
 
 const mono = "font-mono text-xs";
 
@@ -100,6 +100,8 @@ class MaskedViewBoundary extends Component<{ children: ReactNode; resetKey: unkn
 type MaskedViewProps = {
   transactions: Transaction[];
   summary: Summary;
+  /** The client profile as typed; only its masked form is shown. */
+  profile: ClientProfile;
   /** Fixed messages from the parser (ParseResult.aiBlockedReasons): when any, nothing is masked or shown. */
   blockedReasons: string[];
 };
@@ -112,12 +114,12 @@ export function MaskedView(props: MaskedViewProps) {
   );
 }
 
-function MaskedViewContent({ transactions, summary, blockedReasons }: MaskedViewProps) {
+function MaskedViewContent({ transactions, summary, profile, blockedReasons }: MaskedViewProps) {
   const [showJson, setShowJson] = useState(false);
   // Fail closed: only the "clean" state carries a payload (see lib/ai-view.ts).
   const view = useMemo(
-    () => buildAiView(transactions, summary, blockedReasons),
-    [transactions, summary, blockedReasons],
+    () => buildAiView(transactions, summary, profile, blockedReasons),
+    [transactions, summary, profile, blockedReasons],
   );
   // Raw names for the note below; computed separately so they are never next to the payload.
   const genericNames = useMemo(() => genericCounterpartyNames(transactions), [transactions]);
@@ -222,12 +224,24 @@ function Legend() {
   );
 }
 
-function MaskedTables({ masked }: { masked: MaskedCase }) {
-  const { transactions, summary, flags } = masked;
+function MaskedTables({ masked }: { masked: AiPayload }) {
+  const { profile, transactions, summary, flags } = masked;
   const counterparties = summary.counterparties.slice(0, COUNTERPARTY_LIMIT);
 
   return (
     <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-2">
+        <h3 className="font-semibold">Client profile</h3>
+        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+          <dt className="text-muted-foreground">Risk level</dt>
+          <dd className={mono}>{profile.riskLevel || "-"}</dd>
+          <dt className="text-muted-foreground">Country</dt>
+          <dd className={mono}>{profile.country || "-"}</dd>
+          <dt className="text-muted-foreground">Business activity</dt>
+          <dd className={`${mono} whitespace-pre-wrap`}>{profile.businessActivity || "-"}</dd>
+        </dl>
+      </section>
+
       <section className="flex flex-col gap-2">
         <h3 className="font-semibold">Flags ({flags.length})</h3>
         {flags.length === 0 ? (

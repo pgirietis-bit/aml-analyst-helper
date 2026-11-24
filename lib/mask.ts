@@ -10,12 +10,14 @@ import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "./mask-allowlist";
 import { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } from "./mask-allowlist-lt";
 import { maskConfig, MONTHS, WORD_CHAR, type MaskConfig } from "./mask-config";
 import type {
+  ClientProfile,
   CurrencyTotals,
   Direction,
   Flag,
   FlagId,
   FlagReason,
   PaymentStatus,
+  RiskLevel,
   Severity,
   Summary,
   Transaction,
@@ -33,14 +35,67 @@ export type TokenKind = (typeof TOKEN_KINDS)[number];
 export const REDACTED = "[REDACTED]";
 
 /** token (e.g. "PERSON_1") -> first-seen original value. */
-export type TokenMap = Record<string, string>;
+/**
+ * token -> original value. Lives only in browser memory and must never be serialized or sent.
+ * The values are in a private field, so spreading or copying the object gives nothing, and
+ * JSON.stringify (directly or nested in another object) throws a fixed message without values.
+ */
+export class TokenMap {
+  readonly #map = new Map<string, string>();
+
+  constructor(entries?: Iterable<readonly [string, string]>) {
+    if (entries) for (const [token, original] of entries) this.#map.set(token, original);
+  }
+
+  get size(): number {
+    return this.#map.size;
+  }
+
+  get(token: string): string | undefined {
+    return this.#map.get(token);
+  }
+
+  has(token: string): boolean {
+    return this.#map.has(token);
+  }
+
+  set(token: string, original: string): void {
+    this.#map.set(token, original);
+  }
+
+  entries(): IterableIterator<[string, string]> {
+    return this.#map.entries();
+  }
+
+  toJSON(): never {
+    throw new Error("TokenMap must never be serialized or sent");
+  }
+
+  toString(): string {
+    return `[TokenMap: ${this.#map.size} entries]`;
+  }
+
+  [Symbol.toPrimitive](): string {
+    return this.toString();
+  }
+
+  [Symbol.for("nodejs.util.inspect.custom")](): string {
+    return this.toString();
+  }
+}
 
 // The masked types list every field explicitly: maskCase builds them field by field,
 // so a field added to Transaction or Summary later is not sent unless it is added here.
 
+/**
+ * A date in the payload: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` (UTC, as parsed) when the source has a
+ * time of day. Never a Date object or a locale format.
+ */
+export type PayloadDate = string;
+
 export type MaskedTransaction = {
   rowNumber: number;
-  date: Date;
+  date: PayloadDate;
   direction: Direction;
   amount: number;
   currency: string;
@@ -72,8 +127,8 @@ export type MaskedCounterparty = {
   inTotals: CurrencyTotals;
   outCount: number;
   outTotals: CurrencyTotals;
-  firstDate: Date | null;
-  lastDate: Date | null;
+  firstDate: PayloadDate | null;
+  lastDate: PayloadDate | null;
   flags: MaskedFlag[];
 };
 
@@ -84,10 +139,24 @@ export type MaskedSummary = {
   accountFlags: MaskedFlag[];
 };
 
-export type MaskedCase = {
-  transactions: MaskedTransaction[];
+/** The client profile as it is sent: only fixed values, a country code or masked text. */
+export type MaskedProfile = {
+  riskLevel: RiskLevel | typeof REDACTED;
+  /** An ISO 3166-1 alpha-2 code (plus XK), empty, or [REDACTED]. */
+  country: string;
+  /** Free text, masked like a payment description. */
+  businessActivity: string;
+};
+
+/**
+ * Everything that is sent to AI: the masked profile, summary, flags and transactions. It is
+ * built only by maskCase and only becomes sendable through createSafeToSend (lib/safe-to-send.ts).
+ */
+export type AiPayload = {
+  profile: MaskedProfile;
   summary: MaskedSummary;
   flags: MaskedFlag[];
+  transactions: MaskedTransaction[];
 };
 
 // ---------- text normalisation ----------
@@ -300,7 +369,7 @@ const isGenericName = (name: string) => {
 class Masker {
   private counters = new Map<TokenKind, number>();
   private byKey = new Map<string, string>();
-  readonly tokenMap: TokenMap = {};
+  readonly tokenMap = new TokenMap();
   /** foldKey(full name) -> token. */
   private nameKeys = new Map<string, string>();
   /** compactAll(IBAN / account / ATM ID) -> token. */
@@ -359,7 +428,7 @@ class Masker {
     this.counters.set(kind, n);
     const token = `${kind}_${n}`;
     this.byKey.set(k, token);
-    this.tokenMap[token] = original.trim();
+    this.tokenMap.set(token, original.trim());
     return token;
   }
 
@@ -638,7 +707,35 @@ function maskTotals(totals: CurrencyTotals): CurrencyTotals {
   }
   return out;
 }
-const copyDate = (d: Date | null) => (d ? new Date(d.getTime()) : null);
+
+/**
+ * A date as written in the payload: `YYYY-MM-DDTHH:mm` (UTC), or `YYYY-MM-DD` when the time is
+ * 00:00 (the source has no time). Seconds are dropped. An invalid date throws, so masking fails closed.
+ */
+export function toPayloadDate(d: Date): PayloadDate {
+  const [day, time] = d.toISOString().slice(0, 16).split("T");
+  return time === "00:00" ? day : `${day}T${time}`;
+}
+const payloadDateOrNull = (d: Date | null) => (d ? toPayloadDate(d) : null);
+
+const RISK_LEVELS: ReadonlySet<string> = new Set(["", "low", "medium", "high"]);
+const EMPTY_PROFILE: ClientProfile = { businessActivity: "", riskLevel: "", country: "" };
+
+/**
+ * Each payload maskCase returns, with the token map of the same run. Module-private: the map never
+ * leaves this file, and a payload that maskCase did not create (hand-built, copied, cloned) is not here.
+ */
+const issuedPayloads = new WeakMap<object, TokenMap>();
+
+/**
+ * Runs the leak check on a payload that maskCase created, with the token map of that same run.
+ * Returns null for any other object: such a payload has no map to check it against, so it must
+ * never be sent. Used by createSafeToSend only.
+ */
+export function checkIssuedPayload(payload: AiPayload): LeakReport | null {
+  const tokenMap = issuedPayloads.get(payload);
+  return tokenMap === undefined ? null : checkLeaks(payload, tokenMap);
+}
 
 /**
  * Masks a case for sending to AI. Columns: names, IBANs, account numbers and ATM IDs become
@@ -651,7 +748,8 @@ export function maskCase(
   transactions: Transaction[],
   summary: Summary,
   flags: Flag[],
-): { masked: MaskedCase; tokenMap: TokenMap } {
+  profile: ClientProfile = EMPTY_PROFILE,
+): { masked: AiPayload; tokenMap: TokenMap } {
   const rows = [...transactions, ...summary.excluded];
   const earliest = rows.reduce<Date | null>((min, t) => (min === null || t.date < min ? t.date : min), null);
   const m = new Masker(maskConfig, earliest);
@@ -669,7 +767,7 @@ export function maskCase(
 
   const maskTx = (t: Transaction): MaskedTransaction => ({
     rowNumber: t.rowNumber,
-    date: new Date(t.date.getTime()),
+    date: toPayloadDate(t.date),
     direction: t.direction,
     amount: t.amount,
     currency: maskCurrency(t.currency),
@@ -694,7 +792,7 @@ export function maskCase(
     ...(f.keywords ? { keywords: f.keywords.filter((k) => AML_KEYWORD_PHRASES.has(k.toLowerCase())) } : {}),
   });
 
-  const masked: MaskedCase = {
+  const masked: AiPayload = {
     transactions: transactions.map(maskTx),
     summary: {
       counterparties: summary.counterparties.map((cp) => ({
@@ -706,8 +804,8 @@ export function maskCase(
         inTotals: maskTotals(cp.inTotals),
         outCount: cp.outCount,
         outTotals: maskTotals(cp.outTotals),
-        firstDate: copyDate(cp.firstDate),
-        lastDate: copyDate(cp.lastDate),
+        firstDate: payloadDateOrNull(cp.firstDate),
+        lastDate: payloadDateOrNull(cp.lastDate),
         flags: cp.flags.map(maskFlag),
       })),
       totals: {
@@ -720,8 +818,16 @@ export function maskCase(
       accountFlags: summary.accountFlags.map(maskFlag),
     },
     flags: flags.map(maskFlag),
+    // Last, so the profile's tokens are numbered after those of the rows. The country is trimmed and
+    // upper-cased (a typed "lt" is "LT"); anything else than a code is [REDACTED].
+    profile: {
+      riskLevel: RISK_LEVELS.has(profile.riskLevel) ? profile.riskLevel : REDACTED,
+      country: maskCountry(profile.country.trim().toUpperCase()),
+      businessActivity: m.maskText(profile.businessActivity),
+    },
   };
 
+  issuedPayloads.set(masked, m.tokenMap);
   return { masked, tokenMap: m.tokenMap };
 }
 
@@ -749,7 +855,7 @@ const TOKEN_RE = new RegExp(`(?<![${WORD_CHAR}])(?:${TOKEN_KINDS.join("|")})_\\d
  * [REDACTED] words cannot be restored.
  */
 export function unmask(text: string, tokenMap: TokenMap): string {
-  return text.replace(TOKEN_RE, (token) => tokenMap[token] ?? token);
+  return text.replace(TOKEN_RE, (token) => tokenMap.get(token) ?? token);
 }
 
 // ---------- leak check ----------
@@ -872,7 +978,30 @@ const isRenderedReason = (o: object) => {
  * How a string is checked: "text" for everything; "reason" for a verified flag reason (no digit
  * counting, names are still searched); "bad-reason" marks a flag whose reason is not its rendered template.
  */
-type StringMode = "text" | "reason" | "bad-reason";
+type StringMode = "text" | "reason" | "bad-reason" | "date" | "bad-date";
+
+/**
+ * The payload fields that hold a date, by their full path (array indexes written as `#`), and
+ * whether `null` is allowed there (the type of `firstDate` and `lastDate`). A string at exactly one
+ * of these paths is read as a date; any other value there is a DATE leak. The same key anywhere
+ * else is free text.
+ */
+const DATE_PATHS: ReadonlyMap<string, "required" | "nullable"> = new Map([
+  ["transactions.#.date", "required"],
+  ["summary.excluded.#.date", "required"],
+  ["summary.counterparties.#.firstDate", "nullable"],
+  ["summary.counterparties.#.lastDate", "nullable"],
+]);
+const datePathKind = (path: PayloadPath) => DATE_PATHS.get(path.map((step) => (typeof step === "number" ? "#" : step)).join("."));
+
+/** Exactly `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, a real calendar day, nothing else (upper-case T, no seconds, no zone). */
+const STRICT_PAYLOAD_DATE = /^((?:19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:T([01]\d|2[0-3]):[0-5]\d)?$/;
+function isStrictPayloadDate(s: string): boolean {
+  const m = STRICT_PAYLOAD_DATE.exec(s);
+  if (!m) return false;
+  const day = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return day.getUTCMonth() === +m[2] - 1 && day.getUTCDate() === +m[3];
+}
 
 /** Where a string is in the payload: object keys and array indexes; "(key)" marks an object key itself. */
 export type PayloadPath = (string | number)[];
@@ -887,8 +1016,14 @@ function walkStrings(
   path: PayloadPath = [],
   seen: WeakSet<object> = new WeakSet(),
 ): void {
+  const dateKind = datePathKind(path);
+  // Only a string (or null where the type allows it) may stand in a date field; a number, object
+  // or array there is reported as a DATE leak, and its children are still walked below.
+  if (dateKind !== undefined && typeof payload !== "string" && !(payload === null && dateKind === "nullable")) {
+    visit("", path, "bad-date");
+  }
   if (typeof payload === "string") {
-    visit(payload, path, "text");
+    visit(payload, path, dateKind !== undefined ? "date" : "text");
     return;
   }
   if (payload === null || typeof payload !== "object" || payload instanceof Date) return;
@@ -928,9 +1063,12 @@ function walkStrings(
   }
 }
 
-/** Token types, NUMBER for a long plain number that has no token, REASON for a flag reason that is not its rendered template. */
-export type LeakKind = TokenKind | "NUMBER" | "REASON";
-const LEAK_KINDS: LeakKind[] = [...TOKEN_KINDS, "NUMBER", "REASON"];
+/**
+ * Token types, NUMBER for a long plain number that has no token, REASON for a flag reason that is not
+ * its rendered template, DATE for a string in a date field that is not exactly a payload date.
+ */
+export type LeakKind = TokenKind | "NUMBER" | "REASON" | "DATE";
+const LEAK_KINDS: LeakKind[] = [...TOKEN_KINDS, "NUMBER", "REASON", "DATE"];
 
 export type LeakReport = {
   /** Original values found in the payload, one per identifier (also when only a word of it was found). */
@@ -987,7 +1125,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     }
   };
 
-  for (const [token, original] of Object.entries(tokenMap)) {
+  for (const [token, original] of tokenMap.entries()) {
     const kind = token.slice(0, token.lastIndexOf("_")) as TokenKind;
     // A name made only of generic payment terms ("Cash") is not searched for: those words are
     // evidence. A name made only of allowed words ("Sunday Gold") is searched for as whole words.
@@ -1017,10 +1155,19 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   const scan = (s: string, mode: StringMode) => {
     const ids = new Set<number>();
     const numbers: string[] = [];
+    // A date field: exactly a payload date is clean. Anything else is a DATE leak and is also
+    // checked as ordinary text, so a name or a long number in it is still reported.
+    let badDate = false;
+    if (mode === "bad-date") return { ids, numbers, badReason: false, badDate: true };
+    if (mode === "date") {
+      if (isStrictPayloadDate(s)) return { ids, numbers, badReason: false, badDate };
+      badDate = true;
+      mode = "text";
+    }
     // Only tokens this masking run issued are removed (a letter in their place keeps the digits
     // around them apart); other token-shaped text is checked as is.
     const visible = s.replace(LEAK_CHECK_IGNORABLE, "");
-    let folded = fold(visible.replace(TOKEN_RE, (t) => (tokenMap[t] !== undefined ? " x " : t)));
+    let folded = fold(visible.replace(TOKEN_RE, (t) => (tokenMap.has(t) ? " x " : t)));
     // A verified reason holds only template words, codes, amounts and row numbers: its digits are
     // neither counted nor matched against numeric values (a row number may equal a reference).
     if (mode === "reason") folded = folded.replace(/\d/g, " ");
@@ -1032,7 +1179,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
         if (digits.length >= config.minLeakPlainDigits) numbers.push(digits);
       }
     }
-    return { ids, numbers, badReason: mode === "bad-reason" };
+    return { ids, numbers, badReason: mode === "bad-reason", badDate };
   };
 
   // Each distinct string is scanned once per mode.
@@ -1046,10 +1193,12 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   const hits = new Set<number>();
   const numbers = new Set<string>();
   let badReason = false;
+  let badDate = false;
   for (const r of results.values()) {
     r.ids.forEach((id) => hits.add(id));
     r.numbers.forEach((n) => numbers.add(n));
     if (r.badReason) badReason = true;
+    if (r.badDate) badDate = true;
   }
   const found = [...hits].sort((a, b) => a - b).map((id) => needles[id]);
   const values = [...new Set(found.map((n) => n.value))];
@@ -1060,6 +1209,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
   const kinds = new Set<LeakKind>(found.map((n) => n.kind));
   if (unknownNumbers.length > 0) kinds.add("NUMBER");
   if (badReason) kinds.add("REASON");
+  if (badDate) kinds.add("DATE");
 
   // Only when something leaked: walk again to say where (paths and types, never values).
   const locations: LeakReport["locations"] = [];
@@ -1069,6 +1219,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
       const here = new Set<LeakKind>([...r.ids].map((id) => needles[id].kind));
       if (r.numbers.some(isUnknownNumber)) here.add("NUMBER");
       if (r.badReason) here.add("REASON");
+      if (r.badDate) here.add("DATE");
       if (here.size > 0) locations.push({ path: [...path], kinds: LEAK_KINDS.filter((k) => here.has(k)) });
     });
   }

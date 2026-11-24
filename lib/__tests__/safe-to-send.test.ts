@@ -26,8 +26,8 @@ const hasRaw = (value: unknown) => RAW.some((raw) => JSON.stringify(value).toLow
 
 describe("createSafeToSend", () => {
   it("returns a frozen SafeToSend whose body is the JSON of the payload", () => {
-    const { masked, tokenMap } = demo();
-    const result = createSafeToSend(masked, tokenMap);
+    const { masked } = demo();
+    const result = createSafeToSend(masked);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(isSafeToSend(result.value)).toBe(true);
@@ -40,32 +40,31 @@ describe("createSafeToSend", () => {
   });
 
   it("cannot be built from a payload that fails the leak check", () => {
-    const { masked, tokenMap } = demo();
+    const { masked } = demo();
     masked.transactions[2].paymentDesc = "paid to Ivan Petrov";
-    const result = createSafeToSend(masked, tokenMap);
+    const result = createSafeToSend(masked);
     expect(result).toMatchObject({ ok: false, reason: "leaks", leakCount: 1 });
     expect(result).not.toHaveProperty("value");
     expect(hasRaw(result)).toBe(false);
     // A long number with no token is a leak too.
     const withNumber = demo();
     withNumber.masked.transactions[0].paymentDesc = "code 39001010001";
-    expect(createSafeToSend(withNumber.masked, withNumber.tokenMap)).toMatchObject({ ok: false, reason: "leaks" });
+    expect(createSafeToSend(withNumber.masked)).toMatchObject({ ok: false, reason: "leaks" });
   });
 
   it("is the only way to get a SafeToSend: forged objects are not accepted", () => {
-    const { masked, tokenMap } = demo();
+    const { masked } = demo();
     const forged = { payload: masked, body: JSON.stringify(masked) };
     expect(isSafeToSend(forged)).toBe(false);
     expect(isSafeToSend(masked)).toBe(false);
     expect(isSafeToSend(null)).toBe(false);
     expect(() => assertSafeToSend(forged)).toThrow("Payload did not pass the leak check");
-    const real = createSafeToSend(masked, tokenMap);
+    const real = createSafeToSend(masked);
     if (!real.ok) throw new Error("expected a clean demo");
     expect(isSafeToSend({ ...real.value })).toBe(false);
   });
 
   it("rejects data that JSON.stringify would write differently from what the leak check read", () => {
-    const { tokenMap } = demo();
     const bad: unknown[] = [
       { a: new Date(0) },
       { a: undefined },
@@ -83,30 +82,63 @@ describe("createSafeToSend", () => {
     const cycle: Record<string, unknown> = {};
     cycle.self = cycle;
     bad.push(cycle);
-    for (const payload of bad) {
-      const result = createSafeToSend(payload as AiPayload, tokenMap);
-      expect(result).toEqual({ ok: false, reason: "error", errorType: "TypeError" });
+    // Each bad value is put into a real payload, so it is only the data that is rejected.
+    for (const value of bad) {
+      const { masked } = demo();
+      (masked as unknown as Record<string, unknown>).extra = value;
+      expect(createSafeToSend(masked)).toEqual({ ok: false, reason: "error", errorType: "TypeError" });
     }
   });
 
-  it("never throws, and failure results hold no original value", () => {
-    class ThrowingMap extends TokenMap {
-      override entries(): never {
-        throw new Error("cannot read Ivan Petrov at LT121000011101001000");
-      }
-    }
+  it("refuses a payload that maskCase did not create, also a copy of a real one", () => {
     const { masked } = demo();
-    const result = createSafeToSend(masked, new ThrowingMap());
-    expect(result).toEqual({ ok: false, reason: "error", errorType: "Error" });
+    const handBuilt: AiPayload = {
+      profile: { riskLevel: "", country: "", businessActivity: "" },
+      summary: { counterparties: [], totals: { inCount: 0, inTotals: {}, outCount: 0, outTotals: {} }, excluded: [], accountFlags: [] },
+      flags: [],
+      transactions: [],
+    };
+    // A leaking hand-built payload, with names in it, must never become a SafeToSend either.
+    const leaking: AiPayload = { ...handBuilt, profile: { ...handBuilt.profile, businessActivity: "Ivan Petrov, LT121000011101001000" } };
+    const copies: AiPayload[] = [
+      handBuilt,
+      leaking,
+      { ...masked },
+      JSON.parse(JSON.stringify(masked)) as AiPayload,
+      structuredClone(masked),
+    ];
+    for (const payload of copies) {
+      const result = createSafeToSend(payload);
+      expect(result).toEqual({ ok: false, reason: "not-issued" });
+      expect(hasRaw(result)).toBe(false);
+    }
+    // The real payload still works, also after the copies were refused, and is not frozen by them.
+    expect(createSafeToSend(masked).ok).toBe(true);
+    expect(Object.isFrozen(copies[2])).toBe(false);
+  });
+
+  it("never throws, and failure results hold no original value", () => {
+    // A payload nested too deeply overflows the stack inside the check: an error result, no throw.
+    const { masked } = demo();
+    let deep: unknown[] = [];
+    const root = deep;
+    for (let i = 0; i < 200_000; i++) {
+      const next: unknown[] = [];
+      deep.push(next);
+      deep = next;
+    }
+    masked.flags.push(root as never);
+    const result = createSafeToSend(masked);
+    expect(result).toEqual({ ok: false, reason: "error", errorType: "RangeError" });
     expect(hasRaw(result)).toBe(false);
   });
 
   it("reports locations with only indexes and known field names, never an object key built from data", () => {
-    const { masked, tokenMap } = demo();
+    const { masked } = demo();
     masked.summary.totals.inTotals["Ivan Petrov"] = 1;
     masked.summary.totals.outTotals["Jonas Jonaitis 39001010001"] = 1;
     masked.transactions[1].paymentDesc = "paid to Ivan Petrov";
-    const result = createSafeToSend(masked, tokenMap);
+    const result = createSafeToSend(masked);
     expect(result.ok).toBe(false);
     if (result.ok || result.reason !== "leaks") return;
     expect(result.locations.length).toBeGreaterThanOrEqual(3);
@@ -124,8 +156,8 @@ describe("the payload of both demo cases", () => {
   for (const file of DEMO_FILES) {
     describe(file, () => {
       const transactions = load(file);
-      const { masked, tokenMap } = demo(file);
-      const result = createSafeToSend(masked, tokenMap);
+      const { masked } = demo(file);
+      const result = createSafeToSend(masked);
       if (!result.ok) throw new Error(`${file} must pass the leak check`);
       const { body, payload } = result.value;
 
@@ -196,8 +228,8 @@ describe("the masked profile", () => {
 
   it("masks a name and an IBAN typed into business activity, also in the body", () => {
     const typed = "Shop run by Marius Kazlauskas, pays to LT601010012345678901 and LT121000011101001000, ref Invoice 884211";
-    const { masked, tokenMap } = demo(DEMO_FILES[0], { ...PROFILE, businessActivity: typed });
-    const result = createSafeToSend(masked, tokenMap);
+    const { masked } = demo(DEMO_FILES[0], { ...PROFILE, businessActivity: typed });
+    const result = createSafeToSend(masked);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const body = result.value.body.toLowerCase();
@@ -232,6 +264,29 @@ describe("the strict date check in the leak check", () => {
     for (const d of bad) expect(kinds(d), d).toContain("DATE");
     expect(kinds("39-00-10-10-01")).toContain("NUMBER");
     expect(kinds("39001010001")).toEqual(expect.arrayContaining(["DATE", "NUMBER"]));
+  });
+
+  it("reports any value that is not a string at a date path, and allows null only where the type does", () => {
+    const run = (mutate: (m: AiPayload) => void) => {
+      const { masked } = demo();
+      mutate(masked);
+      return checkLeaks(masked, new TokenMap()).kinds;
+    };
+    const set = (o: unknown, key: string, value: unknown) => {
+      (o as Record<string, unknown>)[key] = value;
+    };
+    for (const bad of [20260802, true, {}, [], { a: "2026-08-02" }, ["2026-08-02"], new Date(0), undefined]) {
+      expect(run((m) => set(m.transactions[0], "date", bad)), String(bad)).toContain("DATE");
+      expect(run((m) => set(m.summary.counterparties[0], "firstDate", bad)), String(bad)).toContain("DATE");
+      expect(run((m) => set(m.summary.counterparties[0], "lastDate", bad)), String(bad)).toContain("DATE");
+      expect(run((m) => m.summary.excluded.push({ ...m.transactions[0], date: bad as never })), String(bad)).toContain("DATE");
+    }
+    // null: not allowed in a transaction date, allowed in firstDate and lastDate.
+    expect(run((m) => set(m.transactions[0], "date", null))).toContain("DATE");
+    expect(run((m) => set(m.summary.counterparties[0], "firstDate", null))).toEqual([]);
+    expect(run((m) => set(m.summary.counterparties[0], "lastDate", null))).toEqual([]);
+    // The same value at any other path is not a date field.
+    expect(run((m) => set(m.profile, "date", 20260802))).toEqual([]);
   });
 
   it("reads only the fixed date paths as dates, never the same key elsewhere", () => {

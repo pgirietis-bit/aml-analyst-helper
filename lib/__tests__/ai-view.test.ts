@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildAiView, describePath, errorTypeOf, logMaskingError, type AiView } from "../ai-view";
 import { computeFlags } from "../flags";
-import { maskCase, TokenMap } from "../mask";
+import { maskCase } from "../mask";
 import type { ClientProfile } from "../types";
 import { isSafeToSend } from "../safe-to-send";
 import { maskConfig } from "../mask-config";
@@ -98,21 +98,49 @@ describe("buildAiView", () => {
 
   it("returns the error state when the leak check itself throws", () => {
     const { transactions, summary } = demo();
-    // The leak check reads the token map; a map that throws makes the check itself fail.
-    class ThrowingMap extends TokenMap {
-      override entries(): never {
-        throw new RangeError("boom");
-      }
-    }
     const view = buildAiView(transactions, summary, PROFILE, [], {
       computeFlags,
-      maskCase: (...args: Parameters<typeof maskCase>) => ({ masked: maskCase(...args).masked, tokenMap: new ThrowingMap() }),
+      // A payload nested too deeply overflows the stack inside the check.
+      maskCase: (...args: Parameters<typeof maskCase>) => {
+        const result = maskCase(...args);
+        let deep: unknown[] = [];
+        const root = deep;
+        for (let i = 0; i < 200_000; i++) {
+          const next: unknown[] = [];
+          deep.push(next);
+          deep = next;
+        }
+        result.masked.flags.push(root as never);
+        return result;
+      },
     });
     expect(view).toEqual({ status: "error", errorType: "RangeError" });
+  });
+
+  it("cannot be given a payload from a replaced maskCase: a payload maskCase did not create is an error", () => {
+    const { transactions, summary } = demo();
+    const real = maskCase(transactions, summary, computeFlags(transactions), PROFILE);
+    const view = buildAiView(transactions, summary, PROFILE, [], {
+      computeFlags,
+      // The same masked content, copied: it has no token map of its own, so it cannot be checked.
+      maskCase: () => ({ masked: structuredClone(real.masked), tokenMap: real.tokenMap }),
+    });
+    expect(view).toEqual({ status: "error", errorType: "Error" });
   });
 });
 
 describe("describePath", () => {
+  it("names the profile and date fields instead of 'unknown field'", () => {
+    const { transactions, summary } = demo();
+    const { masked } = maskCase(transactions, summary, computeFlags(transactions), PROFILE);
+    expect(describePath(["profile", "businessActivity"], masked).field).toBe("business activity");
+    expect(describePath(["profile", "riskLevel"], masked).field).toBe("risk level");
+    expect(describePath(["profile", "country"], masked).field).toBe("country");
+    expect(describePath(["transactions", 0, "date"], masked)).toEqual({ rows: [transactions[0].rowNumber], field: "date" });
+    expect(describePath(["summary", "counterparties", 0, "firstDate"], masked).field).toBe("summary first date");
+    expect(describePath(["summary", "counterparties", 0, "lastDate"], masked).field).toBe("summary last date");
+  });
+
   it("turns payload paths into rows and readable fields", () => {
     const transactions: Transaction[] = [
       {

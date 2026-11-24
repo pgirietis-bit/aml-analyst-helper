@@ -722,6 +722,22 @@ const RISK_LEVELS: ReadonlySet<string> = new Set(["", "low", "medium", "high"]);
 const EMPTY_PROFILE: ClientProfile = { businessActivity: "", riskLevel: "", country: "" };
 
 /**
+ * Each payload maskCase returns, with the token map of the same run. Module-private: the map never
+ * leaves this file, and a payload that maskCase did not create (hand-built, copied, cloned) is not here.
+ */
+const issuedPayloads = new WeakMap<object, TokenMap>();
+
+/**
+ * Runs the leak check on a payload that maskCase created, with the token map of that same run.
+ * Returns null for any other object: such a payload has no map to check it against, so it must
+ * never be sent. Used by createSafeToSend only.
+ */
+export function checkIssuedPayload(payload: AiPayload): LeakReport | null {
+  const tokenMap = issuedPayloads.get(payload);
+  return tokenMap === undefined ? null : checkLeaks(payload, tokenMap);
+}
+
+/**
  * Masks a case for sending to AI. Columns: names, IBANs, account numbers and ATM IDs become
  * tokens (the same value always gets the same token). Descriptions and payment types keep only
  * allowed words (see Masker.maskText). Amounts, dates, currencies, countries, directions,
@@ -811,6 +827,7 @@ export function maskCase(
     },
   };
 
+  issuedPayloads.set(masked, m.tokenMap);
   return { masked, tokenMap: m.tokenMap };
 }
 
@@ -961,19 +978,21 @@ const isRenderedReason = (o: object) => {
  * How a string is checked: "text" for everything; "reason" for a verified flag reason (no digit
  * counting, names are still searched); "bad-reason" marks a flag whose reason is not its rendered template.
  */
-type StringMode = "text" | "reason" | "bad-reason" | "date";
+type StringMode = "text" | "reason" | "bad-reason" | "date" | "bad-date";
 
 /**
- * The payload fields that hold a date, by their full path (array indexes written as `#`). Only a
- * string at exactly one of these paths is read as a date; the same key anywhere else is free text.
+ * The payload fields that hold a date, by their full path (array indexes written as `#`), and
+ * whether `null` is allowed there (the type of `firstDate` and `lastDate`). A string at exactly one
+ * of these paths is read as a date; any other value there is a DATE leak. The same key anywhere
+ * else is free text.
  */
-const DATE_PATHS: ReadonlySet<string> = new Set([
-  "transactions.#.date",
-  "summary.excluded.#.date",
-  "summary.counterparties.#.firstDate",
-  "summary.counterparties.#.lastDate",
+const DATE_PATHS: ReadonlyMap<string, "required" | "nullable"> = new Map([
+  ["transactions.#.date", "required"],
+  ["summary.excluded.#.date", "required"],
+  ["summary.counterparties.#.firstDate", "nullable"],
+  ["summary.counterparties.#.lastDate", "nullable"],
 ]);
-const isDatePath = (path: PayloadPath) => DATE_PATHS.has(path.map((step) => (typeof step === "number" ? "#" : step)).join("."));
+const datePathKind = (path: PayloadPath) => DATE_PATHS.get(path.map((step) => (typeof step === "number" ? "#" : step)).join("."));
 
 /** Exactly `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, a real calendar day, nothing else (upper-case T, no seconds, no zone). */
 const STRICT_PAYLOAD_DATE = /^((?:19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:T([01]\d|2[0-3]):[0-5]\d)?$/;
@@ -997,8 +1016,14 @@ function walkStrings(
   path: PayloadPath = [],
   seen: WeakSet<object> = new WeakSet(),
 ): void {
+  const dateKind = datePathKind(path);
+  // Only a string (or null where the type allows it) may stand in a date field; a number, object
+  // or array there is reported as a DATE leak, and its children are still walked below.
+  if (dateKind !== undefined && typeof payload !== "string" && !(payload === null && dateKind === "nullable")) {
+    visit("", path, "bad-date");
+  }
   if (typeof payload === "string") {
-    visit(payload, path, isDatePath(path) ? "date" : "text");
+    visit(payload, path, dateKind !== undefined ? "date" : "text");
     return;
   }
   if (payload === null || typeof payload !== "object" || payload instanceof Date) return;
@@ -1133,6 +1158,7 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     // A date field: exactly a payload date is clean. Anything else is a DATE leak and is also
     // checked as ordinary text, so a name or a long number in it is still reported.
     let badDate = false;
+    if (mode === "bad-date") return { ids, numbers, badReason: false, badDate: true };
     if (mode === "date") {
       if (isStrictPayloadDate(s)) return { ids, numbers, badReason: false, badDate };
       badDate = true;

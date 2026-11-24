@@ -40,8 +40,8 @@ describe("golden output of the demo cases", () => {
       const csv = readFileSync(join(__dirname, "..", "..", "sample-data", file), "utf8");
       const transactions = parseTransactionsCsv(csv).transactions;
       const flags = computeFlags(transactions);
-      const { masked, tokenMap } = maskCase(transactions, buildCounterpartySummary(transactions), flags, PROFILE);
-      const result = createSafeToSend(masked, tokenMap);
+      const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), flags, PROFILE);
+      const result = createSafeToSend(masked);
 
       it("passes the leak check", () => {
         expect(result.ok).toBe(true);

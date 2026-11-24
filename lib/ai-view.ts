@@ -26,7 +26,8 @@ export type AiView =
 
 /**
  * The steps buildAiView uses; tests replace them to reach the leak and error states. The leak
- * check is not a step: it always runs inside createSafeToSend and cannot be replaced.
+ * check is not a step: it always runs inside createSafeToSend, with the token map of the maskCase
+ * run that created the payload, so a replaced maskCase cannot get a payload past it.
  */
 export type AiViewSteps = {
   maskCase: typeof maskCase;
@@ -40,6 +41,11 @@ const STEPS: AiViewSteps = { maskCase, computeFlags };
  * never a step of the path itself: an object key could be a leaked value.
  */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
+  businessActivity: "business activity",
+  riskLevel: "risk level",
+  date: "date",
+  firstDate: "first date",
+  lastDate: "last date",
   reasonTemplate: "reason template",
   reasonParams: "reason parameters",
   paymentDesc: "description",
@@ -98,14 +104,16 @@ export function buildAiView(
   summary: Summary,
   profile: ClientProfile,
   blockedReasons: readonly string[] = [],
-  steps: AiViewSteps = STEPS,
+  /** Tests only: the page never passes it. Replacing a step cannot bypass the leak check (see AiViewSteps). */
+  testSteps: AiViewSteps = STEPS,
 ): AiView {
   if (blockedReasons.length > 0) return { status: "blocked", reasons: [...blockedReasons] };
   try {
-    const { masked, tokenMap } = steps.maskCase(transactions, summary, steps.computeFlags(transactions), profile);
-    const result = createSafeToSend(masked, tokenMap);
+    const { masked } = testSteps.maskCase(transactions, summary, testSteps.computeFlags(transactions), profile);
+    const result = createSafeToSend(masked);
     if (!result.ok) {
       if (result.reason === "error") return { status: "error", errorType: result.errorType };
+      if (result.reason === "not-issued") return { status: "error", errorType: "Error" };
       const places = new Map<string, LeakPlace>();
       for (const { path, kinds } of result.locations) {
         const { rows, field } = describePath(path, masked);

@@ -2,7 +2,7 @@
 import "client-only";
 
 import { deepFreeze } from "./deep-freeze";
-import { checkLeaks, type AiPayload, type LeakKind, type PayloadPath, type TokenMap } from "./mask";
+import { checkIssuedPayload, type AiPayload, type LeakKind, type PayloadPath } from "./mask";
 
 // The only way to get a SafeToSend value is createSafeToSend, which runs the leak check on the
 // exact payload. Any function that sends data to an API (e.g. /api/narrative) must accept only
@@ -32,7 +32,9 @@ export type SafeToSendResult<T = AiPayload> =
   /** The leak check or the plain-data check failed. `locations` hold paths and types, never values. */
   | { ok: false; reason: "leaks"; leakCount: number; locations: SafeLocation[] }
   /** Something threw: only the error type (e.g. "TypeError"), never its message. */
-  | { ok: false; reason: "error"; errorType: string };
+  | { ok: false; reason: "error"; errorType: string }
+  /** The payload was not created by maskCase (hand-built, copied or cloned): it cannot be checked, so it is refused. */
+  | { ok: false; reason: "not-issued" };
 
 /** Values created by createSafeToSend; a forged object with the same shape is not in this set. */
 const created = new WeakSet<object>();
@@ -117,14 +119,16 @@ function isPlainData(value: unknown, seen: Set<object> = new Set()): boolean {
 }
 
 /**
- * Runs the plain-data check and the leak check on the payload. On success the payload is
- * deep-frozen and returned as SafeToSend with its JSON text. Never throws: a failure returns only
- * counts, types and sanitised paths, never a value.
+ * Runs the plain-data check and the leak check on the payload, with the token map of the maskCase
+ * run that created it (the caller cannot pass a map). A payload maskCase did not create is
+ * refused. On success the payload is deep-frozen and returned as SafeToSend with its JSON text.
+ * Never throws: a failure returns only counts, types and sanitised paths, never a value.
  */
-export function createSafeToSend(payload: AiPayload, tokenMap: TokenMap): SafeToSendResult<AiPayload> {
+export function createSafeToSend(payload: AiPayload): SafeToSendResult<AiPayload> {
   try {
     if (!isPlainData(payload)) return { ok: false, reason: "error", errorType: "TypeError" };
-    const report = checkLeaks(payload, tokenMap);
+    const report = checkIssuedPayload(payload);
+    if (report === null) return { ok: false, reason: "not-issued" };
     if (report.values.length > 0 || report.kinds.length > 0) {
       return {
         ok: false,

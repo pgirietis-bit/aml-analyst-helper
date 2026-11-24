@@ -45,6 +45,9 @@ Base: official `with-supabase` Next.js starter.
 - Every flag has a severity: **red** (high risk) or **yellow** (medium risk), and a short human-readable reason.
 - All thresholds, keyword lists and country lists live in one config file (`lib/flags-config.ts`) so they can be changed without touching logic.
 
+## Masking
+Rules are specified in docs/masking-spec.md. When changing masking, update the spec and the tests in the same commit.
+
 ## Non-negotiable product rules
 - Raw (unmasked) data NEVER leaves the browser. Only masked data goes to API routes, OpenRouter or Supabase.
 - The token map (token -> real value) lives only in browser memory. Never persist or send it.
@@ -61,6 +64,8 @@ Base: official `with-supabase` Next.js starter.
 - Every AI output is labelled "AI-generated draft – review required".
 - Use only fictional sample data. Never add real customer data to the repo.
 - Counterparty summary and flags are deterministic code, not LLM.
+- Pages never render free text from the URL (e.g. /auth/error shows only fixed messages for known codes).
+- Content Security Policy is nonce-based and set in proxy.ts; connect-src allows only 'self' and the Supabase origin. Any new external origin needs my approval.
 
 ## Planned structure
 lib/mask.ts, lib/summary.ts (+ tests), app/api/narrative/route.ts, app/api/delete-my-data/route.ts,

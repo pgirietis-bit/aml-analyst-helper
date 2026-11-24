@@ -129,3 +129,12 @@ export type Summary = {
   /** Flags that belong to the whole account rather than one counterparty. */
   accountFlags: Flag[];
 };
+
+export type RiskLevel = "" | "low" | "medium" | "high";
+
+/** The client profile the analyst types in. `riskLevel` is an empty string when "not set". */
+export type ClientProfile = {
+  businessActivity: string;
+  riskLevel: RiskLevel;
+  country: string;
+};

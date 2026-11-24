@@ -2,9 +2,9 @@
 import "client-only";
 
 import { computeFlags } from "./flags";
-import { maskCase, type LeakKind, type MaskedCase, type PayloadPath } from "./mask";
+import { maskCase, type LeakKind, type AiPayload, type PayloadPath } from "./mask";
 import { createSafeToSend, errorTypeOf, logMaskingError, type SafeToSend } from "./safe-to-send";
-import type { Summary, Transaction } from "./types";
+import type { ClientProfile, Summary, Transaction } from "./types";
 
 export { errorTypeOf, logMaskingError };
 
@@ -16,7 +16,7 @@ export type LeakPlace = { rows: number[]; field: string; kinds: LeakKind[] };
 
 export type AiView =
   /** Masked and checked: the only state with a payload. The payload is deep-frozen; `masked` is `safe.payload`. */
-  | { status: "clean"; masked: MaskedCase; safe: SafeToSend<MaskedCase> }
+  | { status: "clean"; masked: AiPayload; safe: SafeToSend<AiPayload> }
   /** The leak check found original values: no payload, only where and of what type. */
   | { status: "leaks"; leakCount: number; places: LeakPlace[] }
   /** Masking or the check threw: only the error type (e.g. "TypeError"), never its message. */
@@ -60,7 +60,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
 };
 
 /** Row numbers and a readable field name for a payload path, e.g. ["transactions", 3, "paymentDesc"]. */
-export function describePath(path: PayloadPath, masked: MaskedCase): { rows: number[]; field: string } {
+export function describePath(path: PayloadPath, masked: AiPayload): { rows: number[]; field: string } {
   let node: unknown = masked;
   let rows: number[] = [];
   let inFlag = false;
@@ -96,12 +96,13 @@ export function describePath(path: PayloadPath, masked: MaskedCase): { rows: num
 export function buildAiView(
   transactions: Transaction[],
   summary: Summary,
+  profile: ClientProfile,
   blockedReasons: readonly string[] = [],
   steps: AiViewSteps = STEPS,
 ): AiView {
   if (blockedReasons.length > 0) return { status: "blocked", reasons: [...blockedReasons] };
   try {
-    const { masked, tokenMap } = steps.maskCase(transactions, summary, steps.computeFlags(transactions));
+    const { masked, tokenMap } = steps.maskCase(transactions, summary, steps.computeFlags(transactions), profile);
     const result = createSafeToSend(masked, tokenMap);
     if (!result.ok) {
       if (result.reason === "error") return { status: "error", errorType: result.errorType };

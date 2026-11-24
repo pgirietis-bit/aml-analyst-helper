@@ -41,6 +41,7 @@ import {
   severityRank,
 } from "@/lib/summary";
 import type {
+  ClientProfile,
   CounterpartySummary,
   CurrencyTotals,
   Flag,
@@ -56,13 +57,6 @@ import { MaskedView } from "./masked-view";
 
 // Radix Select items cannot have an empty value, so "not set" uses a sentinel.
 const NOT_SET = "not-set";
-
-type ClientProfile = {
-  businessActivity: string;
-  /** Empty string means "not set". */
-  riskLevel: "" | "low" | "medium" | "high";
-  country: string;
-};
 
 type AnalysisResult = {
   transactions: Transaction[];
@@ -328,14 +322,14 @@ export default function NewCasePage() {
         </CardContent>
       </Card>
 
-      {result && <Results result={result} />}
+      {result && <Results result={result} profile={profile} />}
     </div>
   );
 }
 
 // ---------- results ----------
 
-function Results({ result }: { result: AnalysisResult }) {
+function Results({ result, profile }: { result: AnalysisResult; profile: ClientProfile }) {
   const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
 
   const counterparties = useMemo(
@@ -405,7 +399,7 @@ function Results({ result }: { result: AnalysisResult }) {
             <ExcludedTable transactions={summary.excluded} />
           </TabsContent>
           <TabsContent value="masked">
-            <MaskedView transactions={transactions} summary={summary} blockedReasons={result.aiBlockedReasons} />
+            <MaskedView transactions={transactions} summary={summary} profile={profile} blockedReasons={result.aiBlockedReasons} />
           </TabsContent>
         </Tabs>
       )}

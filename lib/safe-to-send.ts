@@ -2,11 +2,11 @@
 import "client-only";
 
 import { deepFreeze } from "./deep-freeze";
-import { checkLeaks, type LeakKind, type PayloadPath, type TokenMap } from "./mask";
+import { checkLeaks, type AiPayload, type LeakKind, type PayloadPath, type TokenMap } from "./mask";
 
 // The only way to get a SafeToSend value is createSafeToSend, which runs the leak check on the
 // exact payload. Any function that sends data to an API (e.g. /api/narrative) must accept only
-// SafeToSend, never a plain MaskedCase.
+// SafeToSend, never a plain AiPayload.
 
 declare const safeToSendBrand: unique symbol;
 
@@ -27,7 +27,7 @@ export type SafeToSend<T> = Readonly<{
 /** Where a leak was found, with only array indexes and fixed field names (see sanitizePath). */
 export type SafeLocation = { path: PayloadPath; kinds: LeakKind[] };
 
-export type SafeToSendResult<T> =
+export type SafeToSendResult<T = AiPayload> =
   | { ok: true; value: SafeToSend<T> }
   /** The leak check or the plain-data check failed. `locations` hold paths and types, never values. */
   | { ok: false; reason: "leaks"; leakCount: number; locations: SafeLocation[] }
@@ -66,6 +66,7 @@ export function logMaskingError(error: unknown): void {
 
 /** Names of the fields of the masked payload. Any other object key in a path could be a leaked value. */
 const KNOWN_FIELDS: ReadonlySet<string> = new Set([
+  "profile", "riskLevel", "businessActivity",
   "transactions", "summary", "flags", "counterparties", "totals", "excluded", "accountFlags",
   "rowNumber", "date", "direction", "amount", "currency", "counterpartyName", "counterpartyIban",
   "counterpartyCountry", "paymentType", "paymentDesc", "paymentStatus", "isAtm",
@@ -84,19 +85,17 @@ function sanitizePath(path: PayloadPath): PayloadPath {
 }
 
 /**
- * True only for data that JSON.stringify writes exactly as the leak check reads it: plain objects
- * and arrays, strings, finite numbers, booleans, null and real Dates. No toJSON, accessors,
- * wrapper objects (new String), Maps, Sets, class instances, functions or cycles.
+ * True only for data that JSON.stringify writes exactly as the leak check reads it, so that
+ * JSON.parse(body) equals the payload: plain objects and arrays, strings, finite numbers, booleans
+ * and null. No Dates (dates are strings, see PayloadDate), undefined, toJSON, accessors, wrapper
+ * objects (new String), Maps, Sets, class instances, functions or cycles.
  */
 function isPlainData(value: unknown, seen: Set<object> = new Set()): boolean {
-  if (value === null || value === undefined) return true;
+  if (value === null) return true;
   if (typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value !== "object") return false;
   if (seen.has(value)) return false;
-  if (value instanceof Date) {
-    return Object.getPrototypeOf(value) === Date.prototype && Object.getOwnPropertyNames(value).length === 0;
-  }
   seen.add(value);
   try {
     if (Array.isArray(value)) {
@@ -122,7 +121,7 @@ function isPlainData(value: unknown, seen: Set<object> = new Set()): boolean {
  * deep-frozen and returned as SafeToSend with its JSON text. Never throws: a failure returns only
  * counts, types and sanitised paths, never a value.
  */
-export function createSafeToSend<T>(payload: T, tokenMap: TokenMap): SafeToSendResult<T> {
+export function createSafeToSend(payload: AiPayload, tokenMap: TokenMap): SafeToSendResult<AiPayload> {
   try {
     if (!isPlainData(payload)) return { ok: false, reason: "error", errorType: "TypeError" };
     const report = checkLeaks(payload, tokenMap);
@@ -135,7 +134,7 @@ export function createSafeToSend<T>(payload: T, tokenMap: TokenMap): SafeToSendR
       };
     }
     deepFreeze(payload);
-    const value = Object.freeze({ payload, body: JSON.stringify(payload) }) as SafeToSend<T>;
+    const value = Object.freeze({ payload, body: JSON.stringify(payload) }) as SafeToSend<AiPayload>;
     created.add(value);
     return { ok: true, value };
   } catch (error) {

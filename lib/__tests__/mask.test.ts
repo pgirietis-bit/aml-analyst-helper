@@ -4,7 +4,7 @@ import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { computeFlags, renderReason } from "../flags";
 import Papa from "papaparse";
-import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, maskCase, REDACTED, TokenMap, unmask } from "../mask";
+import { checkLeaks, findLeakTypes, findLeaks, genericCounterpartyNames, maskCase, REDACTED, TokenMap, toPayloadDate, unmask } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
 import type { Flag, Summary, Transaction } from "../types";
@@ -105,7 +105,7 @@ describe("demo files", () => {
         const t = transactions[i];
         expect(m).toMatchObject({
           rowNumber: t.rowNumber,
-          date: t.date,
+          date: toPayloadDate(t.date),
           amount: t.amount,
           currency: t.currency,
           counterpartyCountry: t.counterpartyCountry,
@@ -461,7 +461,7 @@ describe("payment_desc (allow-list)", () => {
     const { masked } = maskTransactions([t]);
     expect(masked.transactions[0].paymentDesc).toBe(text);
     expect(masked.transactions[0].amount).toBe(4500);
-    expect(masked.transactions[0].date).toEqual(t.date);
+    expect(masked.transactions[0].date).toBe(toPayloadDate(t.date));
   });
 
   it("masks the payment type with the same allow-list", () => {

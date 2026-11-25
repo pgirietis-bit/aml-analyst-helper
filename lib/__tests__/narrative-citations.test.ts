@@ -80,6 +80,12 @@ describe("checkCitations", () => {
     expect(checkCitations(draft, known)).toEqual([{ kind: "uncited-paragraph", paragraph: 1 }]);
   });
 
+  it("accepts [profile] as the source of profile facts, alone or with rows", () => {
+    const draft = GOOD.replace("[rows 2, 3].", "[profile].").replace("[rows 2-3].", "[rows 2-3; profile].");
+    expect(checkCitations(draft, known)).toEqual([]);
+    expect(parseCitations("[profile]")).toEqual([{ rows: [], tokens: [], profile: true }]);
+  });
+
   it("refuses ranges that are reversed or huge", () => {
     expect(parseCitations("[rows 9-2]")).toEqual([]);
     expect(parseCitations("[rows 2-9000]")).toEqual([]);
@@ -96,6 +102,6 @@ describe("helpers", () => {
   });
 
   it("describeWarning never repeats draft text", () => {
-    expect(describeWarning({ kind: "uncited-paragraph", paragraph: 3 })).toBe("Paragraph 3 has no source (row numbers or counterparty token).");
+    expect(describeWarning({ kind: "uncited-paragraph", paragraph: 3 })).toBe("Paragraph 3 has no source (row numbers, counterparty token or profile).");
   });
 });

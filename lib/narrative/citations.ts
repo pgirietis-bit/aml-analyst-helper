@@ -7,15 +7,15 @@ import { ANALYST_DECISION_LINE } from "./prompt";
 const TOKEN_KINDS = "PERSON|COMPANY|PARTY|IBAN|ACCOUNT|ATM|EMAIL|PHONE|CARD|REF";
 const TOKEN = new RegExp(`^(?:${TOKEN_KINDS})_\\d{1,6}$`);
 const TOKEN_IN_TEXT = new RegExp(`(?<![A-Za-z0-9_])(?:${TOKEN_KINDS})_\\d{1,6}(?![A-Za-z0-9_])`, "g");
-/** A bracket that starts like a citation: "[row", "[rows" or "[TOKEN_n". [REDACTED] is not one. */
-const CITATION = new RegExp(`\\[(\\s*(?:rows?\\b|(?:${TOKEN_KINDS})_\\d)[^\\]\\n]*)\\]`, "gi");
+/** A bracket that starts like a citation: "[row", "[rows", "[profile" or "[TOKEN_n". [REDACTED] is not one. */
+const CITATION = new RegExp(`\\[(\\s*(?:rows?\\b|profile\\b|(?:${TOKEN_KINDS})_\\d)[^\\]\\n]*)\\]`, "gi");
 /** One "rows ..." part: numbers and ranges separated by commas or "and". */
 const ROWS_PART = /^rows?\s+(.+)$/i;
 const ROW_ITEM = /^(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?$/;
 /** A range longer than this is not expanded (reported instead). */
 const MAX_RANGE = 500;
 
-export type Citation = { rows: number[]; tokens: string[] };
+export type Citation = { rows: number[]; tokens: string[]; profile: boolean };
 
 export type CitationWarning =
   | { kind: "unknown-row"; row: number }
@@ -37,9 +37,14 @@ const DECISION_WORDING = [
 function parseCitationBody(body: string): Citation | null {
   const rows: number[] = [];
   const tokens: string[] = [];
+  let profile = false;
   for (const rawPart of body.split(";")) {
     const part = rawPart.trim();
     if (part === "") continue;
+    if (/^profile$/i.test(part)) {
+      profile = true;
+      continue;
+    }
     const rowsMatch = ROWS_PART.exec(part);
     if (rowsMatch) {
       for (const rawItem of rowsMatch[1].split(/\s*(?:,|\band\b)\s*/i)) {
@@ -60,7 +65,7 @@ function parseCitationBody(body: string): Citation | null {
       tokens.push(item);
     }
   }
-  return rows.length + tokens.length > 0 ? { rows, tokens } : null;
+  return rows.length + tokens.length > 0 || profile ? { rows, tokens, profile } : null;
 }
 
 const isAnalystLine = (p: string) => p.replace(/[*_]/g, "").trim() === ANALYST_DECISION_LINE;
@@ -162,7 +167,7 @@ export function describeWarning(w: CitationWarning): string {
     case "bad-citation":
       return `Paragraph ${w.paragraph} has a source in brackets that could not be read.`;
     case "uncited-paragraph":
-      return `Paragraph ${w.paragraph} has no source (row numbers or counterparty token).`;
+      return `Paragraph ${w.paragraph} has no source (row numbers, counterparty token or profile).`;
     case "missing-analyst-line":
       return "The draft does not end with the statement that the analyst makes the final decision.";
     case "decision-wording":

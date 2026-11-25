@@ -175,6 +175,7 @@ function downloadCsv(filename: string, content: string) {
 
 // ---------- page ----------
 
+
 export default function NewCasePage() {
   const [csvText, setCsvText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -244,7 +245,8 @@ export default function NewCasePage() {
       <div>
         <h1 className="text-2xl font-bold">New case</h1>
         <p className="text-sm text-muted-foreground">
-          The file is processed in this browser only. Nothing is uploaded or stored.
+          The file is analysed in this browser. Only masked data is sent to AI, and only when you click Send to AI.
+          Nothing is stored.
         </p>
       </div>
 
@@ -331,6 +333,7 @@ export default function NewCasePage() {
 
 function Results({ result, profile }: { result: AnalysisResult; profile: ClientProfile }) {
   const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
+  const [maskedOpened, setMaskedOpened] = useState(false);
 
   const counterparties = useMemo(
     () =>
@@ -379,7 +382,7 @@ function Results({ result, profile }: { result: AnalysisResult; profile: ClientP
       {transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">No valid transactions were found.</p>
       ) : (
-        <Tabs defaultValue="original">
+        <Tabs defaultValue="original" onValueChange={(v) => v === "masked" && setMaskedOpened(true)}>
           <TabsList>
             <TabsTrigger value="original">Original</TabsTrigger>
             <TabsTrigger value="masked">What AI sees</TabsTrigger>
@@ -398,7 +401,8 @@ function Results({ result, profile }: { result: AnalysisResult; profile: ClientP
             <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
             <ExcludedTable transactions={summary.excluded} />
           </TabsContent>
-          <TabsContent value="masked">
+          {/* Kept mounted once opened, so switching tabs does not lose the AI draft. */}
+          <TabsContent value="masked" forceMount={maskedOpened || undefined} className="data-[state=inactive]:hidden">
             <MaskedView transactions={transactions} summary={summary} profile={profile} blockedReasons={result.aiBlockedReasons} />
           </TabsContent>
         </Tabs>

@@ -52,12 +52,47 @@ const fail = (error: NarrativeErrorCode) => json({ ok: false, error }, STATUS[er
 
 /** A cross-site page may not call this route with the user's cookies. */
 function isSameOrigin(request: Request): boolean {
+  // Browsers that send Fetch Metadata say directly whether the call is cross-site.
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin" && site !== "none") return false;
   const origin = request.headers.get("origin");
   if (origin === null) return true; // same-origin fetch from older browsers; cookies are SameSite=Lax
   try {
     return origin === new URL(request.url).origin;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Reads the body as UTF-8, stopping as soon as it passes `maxBytes` (a missing or false
+ * Content-Length cannot make the server buffer more). Returns null if the body cannot be read.
+ */
+async function readBodyCapped(request: Request, maxBytes: number): Promise<string | "too-large" | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        return "too-large";
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const c of chunks) {
+      bytes.set(c, offset);
+      offset += c.byteLength;
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
   }
 }
 
@@ -80,13 +115,10 @@ export async function handleNarrativeRequest(request: Request, deps: NarrativeDe
   if (declared > NARRATIVE_LIMITS.maxBodyBytes) return fail("too-large");
 
   // The exact text the browser sent (safe.body). It is validated, then sent to the model unchanged.
-  let bodyText: string;
-  try {
-    bodyText = await request.text();
-  } catch {
-    return fail("invalid-json");
-  }
-  if (new TextEncoder().encode(bodyText).length > NARRATIVE_LIMITS.maxBodyBytes) return fail("too-large");
+  const body = await readBodyCapped(request, NARRATIVE_LIMITS.maxBodyBytes);
+  if (body === "too-large") return fail("too-large");
+  if (body === null) return fail("invalid-json");
+  const bodyText = body;
 
   let parsed: unknown;
   try {

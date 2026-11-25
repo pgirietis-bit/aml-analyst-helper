@@ -90,6 +90,31 @@ describe("/api/narrative handler", () => {
     expect((await call(post("x".repeat(NARRATIVE_LIMITS.maxBodyBytes + 1)))).status).toBe(413);
   });
 
+  it("rejects a cross-site call by Fetch Metadata even without an Origin header", async () => {
+    const req = new Request(URL_, { method: "POST", body: safeBody(), headers: { "content-type": "application/json", "sec-fetch-site": "cross-site" } });
+    expect((await call(req)).status).toBe(403);
+    const same = new Request(URL_, { method: "POST", body: safeBody(), headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" } });
+    expect((await call(same)).status).toBe(200);
+  });
+
+  it("stops reading a body larger than the limit even when Content-Length is missing", async () => {
+    const big = "x".repeat(NARRATIVE_LIMITS.maxBodyBytes + 1);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(big));
+        controller.close();
+      },
+    });
+    const req = new Request(URL_, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": "application/json", origin: "https://app.example" },
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    expect(req.headers.get("content-length")).toBeNull();
+    expect((await call(req)).status).toBe(413);
+  });
+
   it("rate-limits a user", async () => {
     const d = deps({ limiter: new RateLimiter(1, 60_000) });
     expect((await call(post(safeBody()), d)).status).toBe(200);

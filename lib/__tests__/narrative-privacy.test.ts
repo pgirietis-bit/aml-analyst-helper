@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildAiView } from "../ai-view";
 import { genericCounterpartyNames } from "../mask";
@@ -15,7 +15,8 @@ function sourceFiles(dir = ROOT): string[] {
     if (["node_modules", ".next", ".git", "__tests__"].includes(name)) continue;
     const path = join(dir, name);
     if (statSync(path).isDirectory()) out.push(...sourceFiles(path));
-    else if (/\.(?:ts|tsx)$/.test(name) && !name.endsWith(".d.ts")) out.push(relative(ROOT, path));
+    // Always "/" separators, so the path checks below also work on Windows.
+    else if (/\.(?:ts|tsx)$/.test(name) && !name.endsWith(".d.ts")) out.push(relative(ROOT, path).split(sep).join("/"));
   }
   return out;
 }

@@ -96,6 +96,15 @@ describe("/api/narrative handler", () => {
     expect((await call(post(safeBody()), d)).status).toBe(429);
   });
 
+  it("does not count refused payloads against the rate limit", async () => {
+    const d = deps({ limiter: new RateLimiter(1, 60_000) });
+    expect((await call(post("{not json"), d)).status).toBe(400);
+    const raw = JSON.parse(safeBody());
+    raw.transactions[0].counterpartyName = "Jonas Petraitis";
+    expect((await call(post(JSON.stringify(raw)), d)).status).toBe(422);
+    expect((await call(post(safeBody()), d)).status).toBe(200);
+  });
+
   it("passes on fixed model error codes", async () => {
     const d = deps({ requestDraft: vi.fn(async () => ({ ok: false as const, error: "timeout" as const })) });
     const { status, body } = await call(post(safeBody()), d);

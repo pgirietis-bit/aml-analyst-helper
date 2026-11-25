@@ -79,8 +79,6 @@ export async function handleNarrativeRequest(request: Request, deps: NarrativeDe
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > NARRATIVE_LIMITS.maxBodyBytes) return fail("too-large");
 
-  if (!deps.limiter.allow(userId)) return fail("rate-limited");
-
   // The exact text the browser sent (safe.body). It is validated, then sent to the model unchanged.
   let bodyText: string;
   try {
@@ -98,6 +96,9 @@ export async function handleNarrativeRequest(request: Request, deps: NarrativeDe
   }
   const validation = validateNarrativePayload(parsed);
   if (!validation.ok) return fail("invalid-payload");
+
+  // Counted only for requests that would reach the model: refused payloads cost nothing.
+  if (!deps.limiter.allow(userId)) return fail("rate-limited");
 
   const draft = await deps.requestDraft(bodyText);
   if (!draft.ok) return fail(draft.error);

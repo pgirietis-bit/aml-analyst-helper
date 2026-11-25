@@ -1,0 +1,54 @@
+date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status
+2026-09-01 21:55,IN,240.00,EUR,Julia W.,LV938932879217421809679,LV,transfer,Anavar 10mg x100,accepted
+2026-09-02 16:28,IN,45.00,EUR,Lukas M.,DE5039075793834701746814,DE,transfer,Clenbuterol 40mcg,accepted
+2026-09-03 01:29,IN,45.00,EUR,Greta B.,217683821073,US,transfer,Order #7332,accepted
+2026-09-03 07:30,IN,360.00,EUR,Sofia M.,DE1707666193451450612310,DE,transfer,Order #8976,accepted
+2026-09-03 15:13,IN,240.00,EUR,Julia P.,PL5232661663049403269910237409,PL,transfer,Order #7327,accepted
+2026-09-03 21:17,IN,45.00,EUR,Lina N.,PL2030955972979262243933283679,PL,transfer,for vitamins,accepted
+2026-09-04 03:23,IN,35.00,EUR,Laura M.,876271653179,US,transfer,for vitamins,accepted
+2026-09-04 15:15,IN,290.00,EUR,Karl P.,237734344677,US,transfer,Clenbuterol 40mcg,accepted
+2026-09-05 07:09,IN,290.00,EUR,Marta L.,GB52MONZ4673002458921527,GB,transfer,HGH pen,accepted
+2026-09-05 14:15,OUT (debit),1300.00,EUR,Vitalis Supply s.r.o.,SK3112000000198742637541,SK,transfer,for supplies,accepted
+2026-09-05 21:11,IN,35.00,EUR,Mateo G.,121618897635,US,transfer,gift,accepted
+2026-09-06 09:15,IN,480.00,EUR,Ines S.,PL9111785025517160790966909111,PL,transfer,Growth hormone 36iu,accepted
+2026-09-06 21:01,IN,120.00,EUR,Andrei G.,FR359777818804917031797405429,FR,transfer,HGH pen,accepted
+2026-09-07 14:58,IN,120.00,EUR,Julia W.,GB31MONZ3633639532275014,GB,transfer,Growth hormone 36iu,accepted
+2026-09-08 03:15,IN,75.00,EUR,Nina N.,NL12ABNA751049049549,NL,transfer,Anavar 10mg x100,accepted
+2026-09-08 15:27,IN,35.00,EUR,Elena L.,LV383201718513374207802,LV,transfer,Order #6664,accepted
+2026-09-09 05:11,IN,240.00,EUR,Paulo S.,872200469026,US,transfer,Clenbuterol 40mcg,accepted
+2026-09-09 21:35,IN,60.00,EUR,Julia M.,NL78ABNA857531133614,NL,transfer,Tren 100mg,accepted
+2026-09-10 00:11,OUT (debit),1395.00,EUR,Vitalis Supply s.r.o.,SK3112000000198742637541,SK,transfer,for supplies,accepted
+2026-09-10 14:29,IN,35.00,EUR,Clara B.,FR660758647031602852728877913,FR,transfer,HGH pen,accepted
+2026-09-11 09:15,IN,240.00,EUR,Peter P.,GB87MONZ6934288497368180,GB,transfer,for vitamins,accepted
+2026-09-11 22:17,IN,240.00,EUR,Hugo D.,FR261712187664377256785136904,FR,transfer,Testosterone Enanthate 250mg,accepted
+2026-09-12 06:26,IN,75.00,EUR,Erik L.,DE3055397179189438606689,DE,transfer,HGH pen,accepted
+2026-09-13 01:06,IN,240.00,EUR,Sofia P.,GB59MONZ2352595333123214,GB,transfer,Growth hormone 36iu,accepted
+2026-09-13 19:32,IN,240.00,EUR,Eva M.,HU3660139551858317100898972321,HU,transfer,Anavar 10mg x100,accepted
+2026-09-14 05:31,IN,360.00,EUR,Lina K.,DE5627115676856395003267,DE,transfer,Tren 100mg,accepted
+2026-09-14 17:31,OUT (debit),1490.00,EUR,Vitalis Supply s.r.o.,SK3112000000198742637541,SK,transfer,for supplies,accepted
+2026-09-14 19:41,IN,45.00,EUR,Viktor K.,980832616766,US,transfer,for vitamins,accepted
+2026-09-15 09:18,IN,120.00,EUR,Laura L.,LV911262585626321547105,LV,transfer,gift,accepted
+2026-09-15 17:35,IN,360.00,EUR,Ines M.,PL4369281687316901913476803601,PL,transfer,Order #5516,accepted
+2026-09-16 04:10,IN,240.00,EUR,Oskar P.,211648126497,US,transfer,Order #2248,accepted
+2026-09-16 17:48,IN,360.00,EUR,Lukas T.,LV462672789906764869458,LV,transfer,Order #5419,accepted
+2026-09-17 07:47,IN,90.00,EUR,Zofia G.,GB41MONZ9026605609513674,GB,transfer,Testosterone Enanthate 250mg,accepted
+2026-09-17 16:47,OUT (debit),1215.00,EUR,Vitalis Supply s.r.o.,SK3112000000198742637541,SK,transfer,for supplies,accepted
+2026-09-18 01:33,IN,180.00,EUR,Elena M.,DE9191096713058215726794,DE,transfer,gift,accepted
+2026-09-18 12:22,IN,480.00,EUR,Elena S.,421919116051,US,transfer,Anavar 10mg x100,accepted
+2026-09-19 00:29,IN,240.00,EUR,Viktor P.,PL4595449993433383000446090138,PL,transfer,Growth hormone 36iu,accepted
+2026-09-19 15:39,IN,240.00,EUR,Mia R.,PL9377535572117937646252954826,PL,transfer,Tren 100mg,accepted
+2026-09-20 04:35,IN,120.00,EUR,Hugo B.,DE5669977401439147542355,DE,transfer,Growth hormone 36iu,accepted
+2026-09-20 17:11,IN,290.00,EUR,Laura W.,GB79MONZ3683155056963956,GB,transfer,Anavar 10mg x100,accepted
+2026-09-21 00:16,IN,180.00,EUR,Viktor K.,PL3838082940619848151415102163,PL,transfer,Order #9545,accepted
+2026-09-21 08:35,OUT (debit),1260.00,EUR,Vitalis Supply s.r.o.,SK3112000000198742637541,SK,transfer,for supplies,accepted
+2026-09-21 11:04,IN,180.00,EUR,Mateo R.,FR915277819065061780850166232,FR,transfer,for vitamins,accepted
+2026-09-21 21:17,IN,150.00,EUR,Clara L.,NL35ABNA142207097051,NL,transfer,Anavar 10mg x100,accepted
+2026-09-22 05:54,IN,75.00,EUR,Zofia W.,GB61MONZ2462488747658173,GB,transfer,Testosterone Enanthate 250mg,accepted
+2026-09-22 13:45,IN,150.00,EUR,Viktor P.,403972747686,US,transfer,Testosterone Enanthate 250mg,accepted
+2026-09-22 19:40,IN,180.00,EUR,Julia M.,FR886926252482948802920322154,FR,transfer,HGH pen,accepted
+2026-09-23 12:09,IN,45.00,EUR,Lina P.,CZ698403631730868724546184,CZ,transfer,Growth hormone 36iu,accepted
+2026-09-23 16:40,OUT (debit),1205.00,EUR,Vitalis Supply s.r.o.,SK3112000000198742637541,SK,transfer,for supplies,accepted
+2026-09-23 18:52,IN,60.00,EUR,Erik T.,DE6071706734917039246845,DE,transfer,HGH pen,accepted
+2026-09-24 04:04,IN,75.00,EUR,Andrei B.,FR305449757611291222360791130,FR,transfer,Growth hormone 36iu,accepted
+2026-09-24 15:53,IN,45.00,EUR,Elena T.,FR588232675690695398045354718,FR,transfer,Clenbuterol 40mcg,accepted
+2026-09-25 15:53,OUT,225.00,EUR,Marius Kalnietis,LT603250047812345678,LT,withdrawal_to_card,withdrawal to card,accepted

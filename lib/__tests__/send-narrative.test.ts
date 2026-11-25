@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildAiView } from "../ai-view";
@@ -63,5 +63,15 @@ describe("sendNarrativeRequest", () => {
     const view = cleanView();
     const r = await sendNarrativeRequest(view.safe, vi.fn(async () => { throw new TypeError("offline"); }) as unknown as typeof fetch);
     expect(r).toEqual({ ok: false, message: "The server could not be reached. Check the connection and try again." });
+  });
+});
+
+describe("public sample cases", () => {
+  it("are exact copies of sample-data/", () => {
+    const files = readdirSync(join(ROOT, "public", "samples")).sort();
+    expect(files).toEqual(readdirSync(join(ROOT, "sample-data")).filter((f) => f.endsWith(".csv")).sort());
+    for (const f of files) {
+      expect(readFileSync(join(ROOT, "public", "samples", f), "utf8")).toBe(readFileSync(join(ROOT, "sample-data", f), "utf8"));
+    }
   });
 });

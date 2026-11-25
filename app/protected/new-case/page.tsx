@@ -175,6 +175,11 @@ function downloadCsv(filename: string, content: string) {
 
 // ---------- page ----------
 
+/** Fictional demo files, served from public/samples/ (copies of sample-data/, kept equal by a test). */
+const SAMPLE_CASES = [
+  { file: "demo-case-1-pass-through-uae.csv", label: "Load sample case 1: pass-through" },
+  { file: "demo-case-2-online-pharma-funnel.csv", label: "Load sample case 2: online pharma funnel" },
+] as const;
 
 export default function NewCasePage() {
   const [csvText, setCsvText] = useState("");
@@ -213,6 +218,20 @@ export default function NewCasePage() {
       setFileError(null);
     } catch {
       setFileError("The file could not be read.");
+    }
+  }
+
+  async function loadSample(sample: (typeof SAMPLE_CASES)[number]) {
+    clearResults();
+    try {
+      const response = await fetch(`/samples/${sample.file}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("not found");
+      setCsvText(await response.text());
+      setFileName(sample.file);
+      setFileError(null);
+      setFileInputKey((k) => k + 1);
+    } catch {
+      setFileError("The sample case could not be loaded.");
     }
   }
 
@@ -298,6 +317,14 @@ export default function NewCasePage() {
           <CardTitle>Transactions (CSV)</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">Fictional sample cases:</span>
+            {SAMPLE_CASES.map((sample) => (
+              <Button key={sample.file} variant="outline" size="sm" onClick={() => loadSample(sample)}>
+                {sample.label}
+              </Button>
+            ))}
+          </div>
           <div className="grid gap-2">
             <Label htmlFor="file">Upload a .csv file</Label>
             <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" onChange={onFileChange} />

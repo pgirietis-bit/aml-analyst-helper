@@ -22,3 +22,9 @@ describe("isPublicPath", () => {
     expect(isPublicPath(p)).toBe(false);
   });
 });
+
+describe("API routes are never public", () => {
+  it("/api/narrative requires sign-in at the proxy too", () => {
+    expect(isPublicPath("/api/narrative")).toBe(false);
+  });
+});

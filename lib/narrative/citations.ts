@@ -3,8 +3,10 @@
 // the cited rows under the draft.
 
 import { ANALYST_DECISION_LINE } from "./prompt";
+import { SERVER_TOKEN_KINDS } from "./validate-payload";
 
-const TOKEN_KINDS = "PERSON|COMPANY|PARTY|IBAN|ACCOUNT|ATM|EMAIL|PHONE|CARD|REF";
+/** Token kinds, from the server mirror of lib/mask.ts (kept in sync by narrative-validate.test.ts). */
+const TOKEN_KINDS = SERVER_TOKEN_KINDS.join("|");
 const TOKEN = new RegExp(`^(?:${TOKEN_KINDS})_\\d{1,6}$`);
 const TOKEN_IN_TEXT = new RegExp(`(?<![A-Za-z0-9_])(?:${TOKEN_KINDS})_\\d{1,6}(?![A-Za-z0-9_])`, "g");
 /** A bracket that starts like a citation: "[row", "[rows", "[profile" or "[TOKEN_n". [REDACTED] is not one. */

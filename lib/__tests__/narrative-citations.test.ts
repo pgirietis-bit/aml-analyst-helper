@@ -97,6 +97,12 @@ describe("helpers", () => {
     expect(splitParagraphs("## A\nfirst\nline\n\n- one\n- two\n1. three")).toEqual(["first line", "- one", "- two", "1. three"]);
   });
 
+  it("splitParagraphs treats short labels like \"Incoming:\" as headings, not uncited paragraphs", () => {
+    expect(splitParagraphs("Incoming:\n- one [row 2]\nOutgoing payments:\n- two [row 3]")).toEqual(["- one [row 2]", "- two [row 3]"]);
+    // A real sentence ending with a colon stays a paragraph and still needs a source.
+    expect(splitParagraphs("The account received these four payments:")).toEqual(["The account received these four payments:"]);
+  });
+
   it("citedRows lists every cited row once, sorted", () => {
     expect(citedRows(GOOD)).toEqual([2, 3, 4]);
   });

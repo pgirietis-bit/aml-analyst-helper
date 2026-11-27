@@ -72,7 +72,10 @@ function parseCitationBody(body: string): Citation | null {
 
 const isAnalystLine = (p: string) => p.replace(/[*_]/g, "").trim() === ANALYST_DECISION_LINE;
 
-/** Splits a draft into paragraphs: blank-line blocks, and every list item on its own. Headings are dropped. */
+/** A short sub-heading such as "Incoming:" or "Outgoing payments:" (at most 3 words, ending with a colon). */
+const isLabelLine = (t: string) => /^[\p{L}][\p{L} ]{0,40}:$/u.test(t) && t.split(/\s+/).length <= 3;
+
+/** Splits a draft into paragraphs: blank-line blocks, and every list item on its own. Headings and short labels are dropped. */
 export function splitParagraphs(text: string): string[] {
   const out: string[] = [];
   let current: string[] = [];
@@ -83,7 +86,7 @@ export function splitParagraphs(text: string): string[] {
   };
   for (const line of text.split(/\r?\n/)) {
     const t = line.trim();
-    if (t === "" || /^#{1,6}\s/.test(t) || /^\*\*[^*]+\*\*:?$/.test(t)) {
+    if (t === "" || /^#{1,6}\s/.test(t) || /^\*\*[^*]+\*\*:?$/.test(t) || isLabelLine(t)) {
       flush();
       continue;
     }

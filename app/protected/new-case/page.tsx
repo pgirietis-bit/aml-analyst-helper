@@ -175,6 +175,12 @@ function downloadCsv(filename: string, content: string) {
 
 // ---------- page ----------
 
+/** Fictional demo files, served from public/samples/ (copies of sample-data/, kept equal by a test). */
+const SAMPLE_CASES = [
+  { file: "demo-case-1-pass-through-uae.csv", label: "Load sample case 1: pass-through" },
+  { file: "demo-case-2-online-pharma-funnel.csv", label: "Load sample case 2: online pharma funnel" },
+] as const;
+
 export default function NewCasePage() {
   const [csvText, setCsvText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -215,6 +221,20 @@ export default function NewCasePage() {
     }
   }
 
+  async function loadSample(sample: (typeof SAMPLE_CASES)[number]) {
+    clearResults();
+    try {
+      const response = await fetch(`/samples/${sample.file}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("not found");
+      setCsvText(await response.text());
+      setFileName(sample.file);
+      setFileError(null);
+      setFileInputKey((k) => k + 1);
+    } catch {
+      setFileError("The sample case could not be loaded.");
+    }
+  }
+
   function onTextChange(value: string) {
     setCsvText(value);
     setFileName(null);
@@ -244,7 +264,8 @@ export default function NewCasePage() {
       <div>
         <h1 className="text-2xl font-bold">New case</h1>
         <p className="text-sm text-muted-foreground">
-          The file is processed in this browser only. Nothing is uploaded or stored.
+          The file is analysed in this browser. Only masked data is sent to AI, and only when you click Send to AI.
+          Nothing is stored.
         </p>
       </div>
 
@@ -296,6 +317,14 @@ export default function NewCasePage() {
           <CardTitle>Transactions (CSV)</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">Fictional sample cases:</span>
+            {SAMPLE_CASES.map((sample) => (
+              <Button key={sample.file} variant="outline" size="sm" onClick={() => loadSample(sample)}>
+                {sample.label}
+              </Button>
+            ))}
+          </div>
           <div className="grid gap-2">
             <Label htmlFor="file">Upload a .csv file</Label>
             <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" onChange={onFileChange} />
@@ -331,6 +360,7 @@ export default function NewCasePage() {
 
 function Results({ result, profile }: { result: AnalysisResult; profile: ClientProfile }) {
   const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
+  const [maskedOpened, setMaskedOpened] = useState(false);
 
   const counterparties = useMemo(
     () =>
@@ -379,7 +409,7 @@ function Results({ result, profile }: { result: AnalysisResult; profile: ClientP
       {transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">No valid transactions were found.</p>
       ) : (
-        <Tabs defaultValue="original">
+        <Tabs defaultValue="original" onValueChange={(v) => v === "masked" && setMaskedOpened(true)}>
           <TabsList>
             <TabsTrigger value="original">Original</TabsTrigger>
             <TabsTrigger value="masked">What AI sees</TabsTrigger>
@@ -398,7 +428,8 @@ function Results({ result, profile }: { result: AnalysisResult; profile: ClientP
             <CounterpartyTable counterparties={counterparties} excluded={summary.excluded} />
             <ExcludedTable transactions={summary.excluded} />
           </TabsContent>
-          <TabsContent value="masked">
+          {/* Kept mounted once opened, so switching tabs does not lose the AI draft. */}
+          <TabsContent value="masked" forceMount={maskedOpened || undefined} className="data-[state=inactive]:hidden">
             <MaskedView transactions={transactions} summary={summary} profile={profile} blockedReasons={result.aiBlockedReasons} />
           </TabsContent>
         </Tabs>

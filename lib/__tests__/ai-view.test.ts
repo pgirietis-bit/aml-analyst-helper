@@ -41,10 +41,24 @@ describe("buildAiView", () => {
     expect(() => {
       (view.masked.transactions[0] as { paymentDesc: string }).paymentDesc = "Ivan Petrov";
     }).toThrow(TypeError);
-    // The view holds no token map and no raw value.
-    expect(Object.keys(view)).toEqual(["status", "masked", "safe"]);
+    // The view holds no token map and no raw value: only an unmask closure.
+    expect(Object.keys(view)).toEqual(["status", "masked", "safe", "unmask"]);
+    expect(typeof view.unmask).toBe("function");
+    expect(() => JSON.stringify(view)).not.toThrow();
     expect(isSafeToSend(view.safe)).toBe(true);
     expect(view.safe.payload).toBe(view.masked);
+    expect(isRawFree(view)).toBe(true);
+  });
+
+  it("unmask puts the original values back into a text, without exposing the map", () => {
+    const { transactions, summary } = demo();
+    const view = buildAiView(transactions, summary, PROFILE);
+    if (view.status !== "clean") throw new Error("expected clean");
+    const token = view.masked.transactions[0].counterpartyName;
+    const original = transactions[0].counterpartyName.trim();
+    expect(view.unmask(`Paid to ${token} [row 2].`)).toBe(`Paid to ${original} [row 2].`);
+    // An unknown token stays as it is; [REDACTED] cannot be restored.
+    expect(view.unmask("PERSON_999 [REDACTED]")).toBe("PERSON_999 [REDACTED]");
     expect(isRawFree(view)).toBe(true);
   });
 

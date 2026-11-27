@@ -2,7 +2,7 @@
 import "client-only";
 
 import { computeFlags } from "./flags";
-import { maskCase, type LeakKind, type AiPayload, type PayloadPath } from "./mask";
+import { maskCase, unmask, type LeakKind, type AiPayload, type PayloadPath } from "./mask";
 import { createSafeToSend, errorTypeOf, logMaskingError, type SafeToSend } from "./safe-to-send";
 import type { ClientProfile, Summary, Transaction } from "./types";
 
@@ -15,8 +15,12 @@ export { errorTypeOf, logMaskingError };
 export type LeakPlace = { rows: number[]; field: string; kinds: LeakKind[] };
 
 export type AiView =
-  /** Masked and checked: the only state with a payload. The payload is deep-frozen; `masked` is `safe.payload`. */
-  | { status: "clean"; masked: AiPayload; safe: SafeToSend<AiPayload> }
+  /**
+   * Masked and checked: the only state with a payload. The payload is deep-frozen; `masked` is
+   * `safe.payload`. `unmask` puts the original values back into a text (e.g. the AI draft); it holds
+   * the token map in a closure and never exposes it.
+   */
+  | { status: "clean"; masked: AiPayload; safe: SafeToSend<AiPayload>; unmask: (text: string) => string }
   /** The leak check found original values: no payload, only where and of what type. */
   | { status: "leaks"; leakCount: number; places: LeakPlace[] }
   /** Masking or the check threw: only the error type (e.g. "TypeError"), never its message. */
@@ -109,7 +113,7 @@ export function buildAiView(
 ): AiView {
   if (blockedReasons.length > 0) return { status: "blocked", reasons: [...blockedReasons] };
   try {
-    const { masked } = testSteps.maskCase(transactions, summary, testSteps.computeFlags(transactions), profile);
+    const { masked, tokenMap } = testSteps.maskCase(transactions, summary, testSteps.computeFlags(transactions), profile);
     const result = createSafeToSend(masked);
     if (!result.ok) {
       if (result.reason === "error") return { status: "error", errorType: result.errorType };
@@ -124,7 +128,7 @@ export function buildAiView(
       }
       return { status: "leaks", leakCount: result.leakCount, places: [...places.values()] };
     }
-    return { status: "clean", masked: result.value.payload, safe: result.value };
+    return { status: "clean", masked: result.value.payload, safe: result.value, unmask: (text: string) => unmask(text, tokenMap) };
   } catch (error) {
     logMaskingError(error);
     return { status: "error", errorType: errorTypeOf(error) };

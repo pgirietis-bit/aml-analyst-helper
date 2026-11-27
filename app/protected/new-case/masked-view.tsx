@@ -1,8 +1,8 @@
 "use client";
 
-// Shows exactly what would be sent to AI later: the masked case. Masking and the leak check run
-// in lib/ai-view.ts; the token map (token -> real value) never leaves it. This component makes no
-// network calls and stores nothing.
+// Shows exactly what is sent to AI: the masked case. Masking and the leak check run in
+// lib/ai-view.ts; the token map (token -> real value) never leaves it. Only the clean state shows the
+// "Send to AI" panel (narrative-panel.tsx), which sends safe.body and nothing else. Nothing is stored.
 
 import { Component, useMemo, useState, type ReactNode } from "react";
 
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { buildAiView, errorTypeOf, logMaskingError, type LeakPlace } from "@/lib/ai-view";
 import { flagLabel } from "@/lib/flags";
+import { NarrativePanel } from "./narrative-panel";
 import { genericCounterpartyNames, REDACTED, type AiPayload, type MaskedFlag, type TokenKind } from "@/lib/mask";
 import type { ClientProfile, CurrencyTotals, Severity, Summary, Transaction } from "@/lib/types";
 
@@ -127,8 +128,8 @@ function MaskedViewContent({ transactions, summary, profile, blockedReasons }: M
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-muted-foreground">
-        This is the masked data that would be sent to AI. Names, account numbers and other identifiers are replaced
-        with tokens in this browser; the real values never leave it.
+        This is the masked data that is sent to AI when you click Send to AI below. Names, account numbers and other
+        identifiers are replaced with tokens in this browser; the real values never leave it.
       </p>
 
       {view.status === "blocked" ? (
@@ -177,6 +178,7 @@ function MaskedViewContent({ transactions, summary, profile, blockedReasons }: M
           ) : (
             <MaskedTables masked={view.masked} />
           )}
+          <NarrativePanel view={view} transactions={transactions} />
         </>
       )}
     </div>

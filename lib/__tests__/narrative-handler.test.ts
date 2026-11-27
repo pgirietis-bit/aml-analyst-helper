@@ -1,0 +1,155 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { computeFlags } from "../flags";
+import { maskCase } from "../mask";
+import { parseTransactionsCsv } from "../parse-csv";
+import { createSafeToSend } from "../safe-to-send";
+import { buildCounterpartySummary } from "../summary";
+import { ANALYST_DECISION_LINE } from "../narrative/prompt";
+import { RateLimiter } from "../narrative/rate-limit";
+import { NARRATIVE_LIMITS } from "../narrative/validate-payload";
+
+vi.mock("server-only", () => ({}));
+const { handleNarrativeRequest } = await import("../narrative/handler");
+type Deps = Parameters<typeof handleNarrativeRequest>[1];
+
+const URL_ = "https://app.example/api/narrative";
+
+/** The exact body the browser sends: safe.body of a real masked demo case. */
+function safeBody(): string {
+  const csv = readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
+  const transactions = parseTransactionsCsv(csv).transactions;
+  const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), computeFlags(transactions), {
+    businessActivity: "Online shop",
+    riskLevel: "medium",
+    country: "LT",
+  });
+  const safe = createSafeToSend(masked);
+  if (!safe.ok) throw new Error("demo payload did not pass");
+  return safe.value.body;
+}
+
+const GOOD_DRAFT = `## Client profile\nMedium risk client [row 2].\n\n## Draft conclusion\nIndicators suggest further review [rows 2, 3].\n${ANALYST_DECISION_LINE}`;
+
+function deps(over: Partial<Deps> = {}): Deps & { requestDraft: ReturnType<typeof vi.fn> } {
+  return {
+    getUserId: async () => "user-1",
+    requestDraft: vi.fn(async () => ({ ok: true as const, text: GOOD_DRAFT, model: "vendor/model" })),
+    limiter: new RateLimiter(10, 60_000),
+    ...over,
+  } as Deps & { requestDraft: ReturnType<typeof vi.fn> };
+}
+
+const post = (body: string, headers: Record<string, string> = {}) =>
+  new Request(URL_, { method: "POST", body, headers: { "content-type": "application/json", origin: "https://app.example", ...headers } });
+
+async function call(req: Request, d = deps()) {
+  const res = await handleNarrativeRequest(req, d);
+  return { status: res.status, body: await res.json(), d };
+}
+
+describe("/api/narrative handler", () => {
+  it("returns the draft and citation warnings for a valid masked case", async () => {
+    const body = safeBody();
+    const { status, body: out, d } = await call(post(body));
+    expect(status).toBe(200);
+    expect(out.ok).toBe(true);
+    expect(out.draft).toBe(GOOD_DRAFT);
+    expect(Array.isArray(out.warnings)).toBe(true);
+    // The model gets the exact text the browser sent, not a re-serialised copy.
+    expect(d.requestDraft).toHaveBeenCalledWith(body);
+  });
+
+  it("rejects an unauthenticated request without calling the model", async () => {
+    const { status, body, d } = await call(post(safeBody()), deps({ getUserId: async () => null }));
+    expect(status).toBe(401);
+    expect(body).toEqual({ ok: false, error: "unauthenticated" });
+    expect(d.requestDraft).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when auth cannot be checked", async () => {
+    const { status } = await call(post(safeBody()), deps({ getUserId: async () => { throw new Error("no env"); } }));
+    expect(status).toBe(503);
+  });
+
+  it("rejects an unmasked payload without calling the model", async () => {
+    const raw = JSON.parse(safeBody());
+    raw.transactions[0].counterpartyName = "Jonas Petraitis";
+    const { status, body, d } = await call(post(JSON.stringify(raw)));
+    expect(status).toBe(422);
+    expect(body).toEqual({ ok: false, error: "invalid-payload" });
+    expect(JSON.stringify(body)).not.toContain("Jonas");
+    expect(d.requestDraft).not.toHaveBeenCalled();
+  });
+
+  it("rejects a cross-site origin, a wrong content type, bad JSON and a too-large body", async () => {
+    expect((await call(post(safeBody(), { origin: "https://evil.example" }))).status).toBe(403);
+    expect((await call(post(safeBody(), { "content-type": "text/plain" }))).status).toBe(415);
+    expect((await call(post("{not json"))).status).toBe(400);
+    expect((await call(post("x".repeat(NARRATIVE_LIMITS.maxBodyBytes + 1)))).status).toBe(413);
+  });
+
+  it("rejects a cross-site call by Fetch Metadata even without an Origin header", async () => {
+    const req = new Request(URL_, { method: "POST", body: safeBody(), headers: { "content-type": "application/json", "sec-fetch-site": "cross-site" } });
+    expect((await call(req)).status).toBe(403);
+    const same = new Request(URL_, { method: "POST", body: safeBody(), headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" } });
+    expect((await call(same)).status).toBe(200);
+  });
+
+  it("stops reading a body larger than the limit even when Content-Length is missing", async () => {
+    const big = "x".repeat(NARRATIVE_LIMITS.maxBodyBytes + 1);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(big));
+        controller.close();
+      },
+    });
+    const req = new Request(URL_, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": "application/json", origin: "https://app.example" },
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    expect(req.headers.get("content-length")).toBeNull();
+    expect((await call(req)).status).toBe(413);
+  });
+
+  it("rate-limits a user", async () => {
+    const d = deps({ limiter: new RateLimiter(1, 60_000) });
+    expect((await call(post(safeBody()), d)).status).toBe(200);
+    expect((await call(post(safeBody()), d)).status).toBe(429);
+  });
+
+  it("does not count refused payloads against the rate limit", async () => {
+    const d = deps({ limiter: new RateLimiter(1, 60_000) });
+    expect((await call(post("{not json"), d)).status).toBe(400);
+    const raw = JSON.parse(safeBody());
+    raw.transactions[0].counterpartyName = "Jonas Petraitis";
+    expect((await call(post(JSON.stringify(raw)), d)).status).toBe(422);
+    expect((await call(post(safeBody()), d)).status).toBe(200);
+  });
+
+  it("passes on fixed model error codes", async () => {
+    const d = deps({ requestDraft: vi.fn(async () => ({ ok: false as const, error: "timeout" as const })) });
+    const { status, body } = await call(post(safeBody()), d);
+    expect(status).toBe(504);
+    expect(body).toEqual({ ok: false, error: "timeout" });
+  });
+
+  it("returns warnings for a draft with a made-up row", async () => {
+    const d = deps({ requestDraft: vi.fn(async () => ({ ok: true as const, text: GOOD_DRAFT.replace("[row 2]", "[row 999]"), model: "m/m" })) });
+    const { body } = await call(post(safeBody()), d);
+    expect(body.warnings).toContainEqual({ kind: "unknown-row", row: 999 });
+  });
+});
+
+describe("RateLimiter", () => {
+  it("allows again after the window", () => {
+    const l = new RateLimiter(1, 1_000);
+    expect(l.allow("u", 0)).toBe(true);
+    expect(l.allow("u", 500)).toBe(false);
+    expect(l.allow("u", 1_500)).toBe(true);
+    expect(l.allow("other", 500)).toBe(true);
+  });
+});

@@ -1165,7 +1165,7 @@ describe("findLeaks / checkLeaks", () => {
 
   describe("flag reasons", () => {
     const params = {
-      outAmount: 12_000_000, currency: "EUR", outRow: 22315, percent: 12000, inAmount: 100_000, windowDays: 3,
+      outAmount: 12_000_000, currency: "EUR", outRow: 22315, inAmount: 100_000, windowDays: 3,
       inRows: [22314, 22316, 22317, 22318, 22319, 22320, 22321, 22322, 22323, 22324, 22325, 22326], country: "AE", risk: "red",
     } as const;
     const flag = (over: Record<string, unknown> = {}) => {
@@ -1214,13 +1214,13 @@ describe("findLeaks / checkLeaks", () => {
       expect(report.values).toEqual(expect.arrayContaining(["38001011234", "39001011235"]));
     });
 
-    it("lets a large pass-through flag through: its percentage is not an identifier", () => {
+    it("lets a large pass-through flag through: its amounts are not identifiers", () => {
       const transactions = [
         tx({ counterpartyName: "Alpha Trading", direction: "IN", amount: 500, date: new Date(Date.UTC(2026, 7, 1)) }),
         tx({ counterpartyName: "Beta Trading", direction: "OUT", amount: 60_000, date: new Date(Date.UTC(2026, 7, 2)) }),
       ];
       const flags = computeFlags(transactions);
-      expect(flags.find((f) => f.id === "F2")?.reason).toContain("12000%");
+      expect(flags.find((f) => f.id === "F2")?.reason).toContain("More was sent than received");
       const { masked, tokenMap } = maskCase(transactions, buildCounterpartySummary(transactions), flags);
       expect(checkLeaks(masked, tokenMap).kinds).toEqual([]);
     });
@@ -1300,7 +1300,7 @@ describe("performance", () => {
         const r = {
           reasonTemplate: "pass-through" as const,
           reasonParams: {
-            outAmount: 100, currency: "EUR", outRow: t.rowNumber, percent: 100, inAmount: 100, windowDays: 3,
+            outAmount: 100, currency: "EUR", outRow: t.rowNumber, inAmount: 100, windowDays: 3,
             inRows: [t.rowNumber - 1], country: null, risk: null,
           },
         };

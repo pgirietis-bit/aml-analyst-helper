@@ -998,7 +998,6 @@
               "outAmount": 1300,
               "currency": "EUR",
               "outRow": 11,
-              "percent": 96,
               "inAmount": 1350,
               "windowDays": 3,
               "inRows": [
@@ -1014,7 +1013,7 @@
               "country": null,
               "risk": null
             },
-            "reason": "OUT 1,300.00 EUR (row 11) is 96% of IN 1,350.00 EUR received in the previous 3 days (rows 3, 4, 5, 6, 7, 8, 9, 10).",
+            "reason": "Sent 1,300.00 EUR (row 11) within 3 days after receiving 1,350.00 EUR (rows 3, 4, 5, 6, 7, 8, 9, 10).",
             "rowNumbers": [
               11,
               3,
@@ -1036,7 +1035,6 @@
               "outAmount": 1395,
               "currency": "EUR",
               "outRow": 20,
-              "percent": 263,
               "inAmount": 530,
               "windowDays": 3,
               "inRows": [
@@ -1049,7 +1047,7 @@
               "country": null,
               "risk": null
             },
-            "reason": "OUT 1,395.00 EUR (row 20) is 263% of IN 530.00 EUR received in the previous 3 days (rows 15, 16, 17, 18, 19).",
+            "reason": "Sent 1,395.00 EUR (row 20) within 3 days after receiving 530.00 EUR (rows 15, 16, 17, 18, 19). More was sent than received in those 3 days.",
             "rowNumbers": [
               20,
               15,
@@ -1068,7 +1066,6 @@
               "outAmount": 1490,
               "currency": "EUR",
               "outRow": 28,
-              "percent": 129,
               "inAmount": 1155,
               "windowDays": 3,
               "inRows": [
@@ -1081,7 +1078,7 @@
               "country": null,
               "risk": null
             },
-            "reason": "OUT 1,490.00 EUR (row 28) is 129% of IN 1,155.00 EUR received in the previous 3 days (rows 23, 24, 25, 26, 27).",
+            "reason": "Sent 1,490.00 EUR (row 28) within 3 days after receiving 1,155.00 EUR (rows 23, 24, 25, 26, 27). More was sent than received in those 3 days.",
             "rowNumbers": [
               28,
               23,
@@ -1100,7 +1097,6 @@
               "outAmount": 1215,
               "currency": "EUR",
               "outRow": 35,
-              "percent": 100,
               "inAmount": 1215,
               "windowDays": 3,
               "inRows": [
@@ -1114,7 +1110,7 @@
               "country": null,
               "risk": null
             },
-            "reason": "OUT 1,215.00 EUR (row 35) is 100% of IN 1,215.00 EUR received in the previous 3 days (rows 29, 30, 31, 32, 33, 34).",
+            "reason": "Sent 1,215.00 EUR (row 35) within 3 days after receiving 1,215.00 EUR (rows 29, 30, 31, 32, 33, 34).",
             "rowNumbers": [
               35,
               29,
@@ -1134,7 +1130,6 @@
               "outAmount": 1205,
               "currency": "EUR",
               "outRow": 50,
-              "percent": 96,
               "inAmount": 1250,
               "windowDays": 3,
               "inRows": [
@@ -1150,7 +1145,7 @@
               "country": null,
               "risk": null
             },
-            "reason": "OUT 1,205.00 EUR (row 50) is 96% of IN 1,250.00 EUR received in the previous 3 days (rows 41, 42, 44, 45, 46, 47, 48, 49).",
+            "reason": "Sent 1,205.00 EUR (row 50) within 3 days after receiving 1,250.00 EUR (rows 41, 42, 44, 45, 46, 47, 48, 49).",
             "rowNumbers": [
               50,
               41,
@@ -2391,7 +2386,6 @@
         "outAmount": 1300,
         "currency": "EUR",
         "outRow": 11,
-        "percent": 96,
         "inAmount": 1350,
         "windowDays": 3,
         "inRows": [
@@ -2407,7 +2401,7 @@
         "country": null,
         "risk": null
       },
-      "reason": "OUT 1,300.00 EUR (row 11) is 96% of IN 1,350.00 EUR received in the previous 3 days (rows 3, 4, 5, 6, 7, 8, 9, 10).",
+      "reason": "Sent 1,300.00 EUR (row 11) within 3 days after receiving 1,350.00 EUR (rows 3, 4, 5, 6, 7, 8, 9, 10).",
       "rowNumbers": [
         11,
         3,
@@ -2429,7 +2423,6 @@
         "outAmount": 1395,
         "currency": "EUR",
         "outRow": 20,
-        "percent": 263,
         "inAmount": 530,
         "windowDays": 3,
         "inRows": [
@@ -2442,7 +2435,7 @@
         "country": null,
         "risk": null
       },
-      "reason": "OUT 1,395.00 EUR (row 20) is 263% of IN 530.00 EUR received in the previous 3 days (rows 15, 16, 17, 18, 19).",
+      "reason": "Sent 1,395.00 EUR (row 20) within 3 days after receiving 530.00 EUR (rows 15, 16, 17, 18, 19). More was sent than received in those 3 days.",
       "rowNumbers": [
         20,
         15,
@@ -2461,7 +2454,6 @@
         "outAmount": 1490,
         "currency": "EUR",
         "outRow": 28,
-        "percent": 129,
         "inAmount": 1155,
         "windowDays": 3,
         "inRows": [
@@ -2474,7 +2466,7 @@
         "country": null,
         "risk": null
       },
-      "reason": "OUT 1,490.00 EUR (row 28) is 129% of IN 1,155.00 EUR received in the previous 3 days (rows 23, 24, 25, 26, 27).",
+      "reason": "Sent 1,490.00 EUR (row 28) within 3 days after receiving 1,155.00 EUR (rows 23, 24, 25, 26, 27). More was sent than received in those 3 days.",
       "rowNumbers": [
         28,
         23,
@@ -2493,7 +2485,6 @@
         "outAmount": 1215,
         "currency": "EUR",
         "outRow": 35,
-        "percent": 100,
         "inAmount": 1215,
         "windowDays": 3,
         "inRows": [
@@ -2507,7 +2498,7 @@
         "country": null,
         "risk": null
       },
-      "reason": "OUT 1,215.00 EUR (row 35) is 100% of IN 1,215.00 EUR received in the previous 3 days (rows 29, 30, 31, 32, 33, 34).",
+      "reason": "Sent 1,215.00 EUR (row 35) within 3 days after receiving 1,215.00 EUR (rows 29, 30, 31, 32, 33, 34).",
       "rowNumbers": [
         35,
         29,
@@ -2527,7 +2518,6 @@
         "outAmount": 1205,
         "currency": "EUR",
         "outRow": 50,
-        "percent": 96,
         "inAmount": 1250,
         "windowDays": 3,
         "inRows": [
@@ -2543,7 +2533,7 @@
         "country": null,
         "risk": null
       },
-      "reason": "OUT 1,205.00 EUR (row 50) is 96% of IN 1,250.00 EUR received in the previous 3 days (rows 41, 42, 44, 45, 46, 47, 48, 49).",
+      "reason": "Sent 1,205.00 EUR (row 50) within 3 days after receiving 1,250.00 EUR (rows 41, 42, 44, 45, 46, 47, 48, 49).",
       "rowNumbers": [
         50,
         41,

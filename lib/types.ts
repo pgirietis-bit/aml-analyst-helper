@@ -40,7 +40,6 @@ export type ReasonParamsByTemplate = {
     outAmount: number;
     currency: string;
     outRow: number;
-    percent: number;
     inAmount: number;
     windowDays: number;
     inRows: number[];

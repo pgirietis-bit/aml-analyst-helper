@@ -93,6 +93,17 @@ describe("server-side Supabase access goes through one data-access module", () =
     expect(offenders).toEqual([]);
   });
 
+  it("every route handler (including app/auth/**) loads Supabase only through the data-access module", () => {
+    const routes = files.filter((f) => /^app\/.+\/route\.ts$/.test(f));
+    expect(routes.length).toBeGreaterThan(1);
+    for (const f of routes) {
+      const mods = importedModules(f, read(f));
+      if (mods.some((m) => m.startsWith("@supabase/") || m.startsWith("lib/supabase/"))) {
+        expect(mods.filter((m) => m.startsWith("@supabase/") || m.startsWith("lib/supabase/")), f).toEqual(["lib/supabase/require-user"]);
+      }
+    }
+  });
+
   it("every API route handler and server action checks the user through the data-access module", () => {
     const entryPoints = files.filter((f) => /^app\/api\/.+\/route\.ts$/.test(f) || isDirective(read(f), "use server"));
     expect(entryPoints.length).toBeGreaterThan(0);
@@ -138,6 +149,36 @@ describe("detection helpers", () => {
 
   it("stripComments keeps URLs inside strings", () => {
     expect(stripComments('const u = "https://example.com"; // note')).toBe('const u = "https://example.com"; ');
+  });
+});
+
+describe("getUser", () => {
+  async function load(createClient: () => Promise<unknown>) {
+    vi.resetModules();
+    vi.doMock("server-only", () => ({}));
+    vi.doMock("../supabase/server", () => ({ createClient }));
+    const mod = await import("../supabase/require-user");
+    vi.doUnmock("../supabase/server");
+    vi.doUnmock("server-only");
+    return mod.getUser;
+  }
+
+  it("returns the user verified by the Auth server", async () => {
+    const getUser = await load(async () => ({ auth: { getUser: async () => ({ data: { user: { id: "u1" } }, error: null }) } }));
+    expect(await getUser()).toEqual({ id: "u1" });
+  });
+
+  it("returns null (signed out) on an Auth error, a thrown error or missing configuration, with a fixed log line", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const withError = await load(async () => ({ auth: { getUser: async () => ({ data: { user: { id: "u1" } }, error: { message: "bad jwt" } }) } }));
+    expect(await withError()).toBeNull();
+    const throwing = await load(async () => {
+      throw new Error("supabaseUrl is required. secret-ish detail");
+    });
+    expect(await throwing()).toBeNull();
+    expect(log).toHaveBeenCalledWith("[auth] Could not check the user with Supabase (configuration or network).");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("secret-ish");
+    log.mockRestore();
   });
 });
 

@@ -1,6 +1,6 @@
 import { parseOtpType, safeNextPath } from "@/lib/auth-redirect";
 import { type AuthErrorCode } from "@/lib/auth-error";
-import { createClient } from "@/lib/supabase/server";
+import { verifyEmailLink } from "@/lib/supabase/require-user";
 import { redirect } from "next/navigation";
 import { type NextRequest } from "next/server";
 
@@ -13,19 +13,9 @@ export async function GET(request: NextRequest) {
   const next = safeNextPath(searchParams.get("next"));
 
   if (token_hash && type) {
-    const supabase = await createClient();
-
-    const { error } = await supabase.auth.verifyOtp({
-      type,
-      token_hash,
-    });
-    if (!error) {
-      // redirect user to a relative path inside the app, or to the root
-      redirect(next);
-    } else {
-      // redirect the user to an error page with some instructions
-      redirect(errorUrl(error.code === "otp_expired" ? "otp_expired" : "unknown"));
-    }
+    const result = await verifyEmailLink(type, token_hash);
+    // On success: a relative path inside the app, or the root. On failure: a fixed error code.
+    redirect(result === "ok" ? next : errorUrl(result));
   }
 
   // redirect the user to an error page with some instructions

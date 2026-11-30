@@ -1,5 +1,11 @@
 import "server-only";
 
+// The one data-access module for server code. Only this file creates the server Supabase client
+// (lib/supabase/server.ts); pages, route handlers, server actions and future data functions call
+// the functions below. lib/__tests__/data-access.test.ts fails if anything else talks to Supabase
+// on the server. The proxy (lib/supabase/proxy.ts) has its own client and only refreshes sessions.
+
+import type { EmailOtpType } from "@supabase/supabase-js";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "./server";
@@ -20,4 +26,19 @@ export async function requireUser() {
   const user = await getUser();
   if (!user) redirect("/auth/login");
   return user;
+}
+
+/** Result of checking an email link (sign-up confirmation, password reset). Fixed codes only. */
+export type EmailLinkResult = "ok" | "otp_expired" | "unknown";
+
+/** Verifies the token from an email link and starts the session. Never throws. */
+export async function verifyEmailLink(type: EmailOtpType, tokenHash: string): Promise<EmailLinkResult> {
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+    if (!error) return "ok";
+    return error.code === "otp_expired" ? "otp_expired" : "unknown";
+  } catch {
+    return "unknown";
+  }
 }

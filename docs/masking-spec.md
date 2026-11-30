@@ -62,7 +62,7 @@ Test: `mask.test.ts › payment_desc (allow-list) › masks the payment type wit
 | All column values are registered before any text is masked, in row order, so token numbers follow row order and are stable, and an earlier row's description gets the token of a later row's counterparty. | Same input, same tokens; a name is masked even before its own row. | `mask.test.ts › payment_desc (allow-list) › registers every name first: an earlier row's description gets a later row's token, numbered in row order` |
 | A counterparty with only an IBAN keeps its IBAN token everywhere, never a `PARTY` token. | The summary uses the IBAN as its name. | `mask.test.ts › tokens › gives an IBAN-only counterparty its IBAN token everywhere, never a PARTY token` |
 | Token-shaped text that is already in the input (`PERSON_1`, `ID_123`, any case) becomes `[REDACTED]`. | The leak check never has to trust anything that looks like a token. | `mask.test.ts › token-shaped text in the input › is redacted by the masker` |
-| `unmask` puts originals back. A single name word that was masked comes back as the full name. `[REDACTED]` cannot be restored. | Tokens map to the first-seen full value. | `mask.test.ts › unmask` (all tests) |
+| `unmask` puts originals back. A single name word that was masked comes back as the full name. `[REDACTED]` cannot be restored. When the original ends with a full stop and the token is followed by one ("COMPANY_1." for "… s.r.o."), only one full stop is kept. | Tokens map to the first-seen full value; the AI ends sentences after tokens, which would otherwise read "s.r.o..". | `mask.test.ts › unmask` (all tests) |
 
 ## 4. Names
 

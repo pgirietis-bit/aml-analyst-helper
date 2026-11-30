@@ -1075,6 +1075,13 @@ describe("unmask", () => {
     );
   });
 
+  it("keeps one full stop when a value ending in a full stop is followed by one", () => {
+    const { tokenMap } = maskTransactions([tx({ counterpartyName: "Vitalis Supply s.r.o." })]);
+    expect(unmask("Sent to COMPANY_1. Then COMPANY_1, again COMPANY_1.", tokenMap)).toBe(
+      "Sent to Vitalis Supply s.r.o. Then Vitalis Supply s.r.o., again Vitalis Supply s.r.o.",
+    );
+  });
+
   it("restores a whole demo file's names and IBANs", () => {
     const transactions = demo(DEMOS[1]);
     const { masked, tokenMap } = maskTransactions(transactions);

@@ -578,11 +578,18 @@ function FlagSectionView({ section }: { section: FlagSection }) {
   );
 }
 
-/** One transaction with all of its flag reasons, colored by its highest severity. */
+/**
+ * One transaction with its flags, colored by its highest severity. Shows the essentials (row, date,
+ * amount, counterparty, flag names); "More info" adds each flag's reason and the transaction details.
+ */
 function FlagRowCard({ row: { rowNumber, flags, tx } }: { row: FlagRow }) {
+  const [open, setOpen] = useState(false);
+  const sorted = [...flags].sort(
+    (a, b) => severityRank(a.severity) - severityRank(b.severity) || a.id.localeCompare(b.id),
+  );
   return (
     <div className={`rounded-md p-3 text-sm ${SEVERITY_ROW[highestSeverity(flags)]}`}>
-      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
         <span>Row {rowNumber}</span>
         {tx && (
           <>
@@ -590,22 +597,49 @@ function FlagRowCard({ row: { rowNumber, flags, tx } }: { row: FlagRow }) {
             <span>
               {tx.direction} {formatAmount(tx.amount)} {tx.currency}
             </span>
-            <span>{tx.counterpartyName || counterpartyKey(tx)}</span>
+            <span className="break-all">{tx.counterpartyName || counterpartyKey(tx)}</span>
           </>
         )}
       </div>
-      <ul className="space-y-1">
-        {[...flags]
-          .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.id.localeCompare(b.id))
-          .map((f, i) => (
-            <li key={i} className="flex items-start gap-2">
-              <SeverityBadge severity={f.severity} title={f.id}>
-                {flagLabel(f)}
-              </SeverityBadge>
-              <span>{f.reason}</span>
-            </li>
-          ))}
-      </ul>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {sorted.map((f, i) => (
+          <SeverityBadge key={i} severity={f.severity} title={f.id}>
+            {flagLabel(f)}
+          </SeverityBadge>
+        ))}
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto px-1 py-0"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Less info" : "More info"}
+        </Button>
+      </div>
+      {open && (
+        <div className="mt-2 flex flex-col gap-2 border-t pt-2">
+          <ul className="space-y-1">
+            {sorted.map((f, i) => (
+              <li key={i}>
+                <span className="font-medium">{flagLabel(f)}:</span> {f.reason}
+              </li>
+            ))}
+          </ul>
+          {tx && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+              <dt>Country</dt>
+              <dd>{tx.counterpartyCountry || "-"}</dd>
+              <dt>Payment type</dt>
+              <dd className="break-words">{tx.paymentType || "-"}</dd>
+              <dt>Description</dt>
+              <dd className="break-words">{tx.paymentDesc || "-"}</dd>
+              <dt>Status</dt>
+              <dd>{tx.paymentStatus.replace("_", " ")}</dd>
+            </dl>
+          )}
+        </div>
+      )}
     </div>
   );
 }

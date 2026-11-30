@@ -58,6 +58,7 @@ Rules are specified in docs/masking-spec.md. When changing masking, update the s
 - Before changing masking, read docs/masking-spec.md. Any change to masking must update the spec and tests in the same commit.
 - All LLM calls are server-side only. Keys only in env vars.
 - Never rely on the proxy alone for auth. Every route handler and server action must verify the user server-side (supabase.auth.getUser(), not only getClaims) through one server-only data-access module (`import "server-only"`), and scope every query to that user's ID.
+- That module is `lib/supabase/require-user.ts`: it is the only file that imports `lib/supabase/server.ts`, and all server-side Supabase calls live in it. `getClaims()` is used only in the proxy. Every page, route handler, server action and data function that reads or writes user data calls `requireUser()`/`getUser()` itself; never rely on the layout alone. `lib/__tests__/data-access.test.ts` enforces this.
 - Every table has RLS: users see only their own rows. Every schema change is committed as a SQL migration in `supabase/migrations/` (RLS enabled, policies using auth.uid() with USING and WITH CHECK pinned to the owner).
 - Auth must fail closed: if Supabase env vars are missing, block access instead of skipping the check.
 - Redirects only to relative paths starting with "/" (never "//" or full URLs).

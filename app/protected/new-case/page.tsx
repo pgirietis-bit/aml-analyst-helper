@@ -39,6 +39,7 @@ import {
   highestSeverity,
   overallRisk,
   severityRank,
+  topCounterparties,
 } from "@/lib/summary";
 import type {
   ClientProfile,
@@ -103,7 +104,7 @@ const RISK_NOTE: Record<DisplayRisk, string> = {
   Incomplete: "No flags were raised, but some data could not be checked.",
 };
 
-const COUNTERPARTY_LIMIT = 15;
+const TOP_COUNTERPARTIES = 3;
 const SECTION_LIMIT = 5;
 const BREAKDOWN_LIMIT = 8;
 
@@ -673,7 +674,8 @@ function CounterpartyTable({
   excluded: Transaction[];
 }) {
   const [showAll, setShowAll] = useState(false);
-  const visible = showAll ? counterparties : counterparties.slice(0, COUNTERPARTY_LIMIT);
+  const topIn = useMemo(() => topCounterparties(counterparties, "IN", TOP_COUNTERPARTIES), [counterparties]);
+  const topOut = useMemo(() => topCounterparties(counterparties, "OUT", TOP_COUNTERPARTIES), [counterparties]);
   const excludedCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const t of excluded) {
@@ -682,12 +684,67 @@ function CounterpartyTable({
     }
     return counts;
   }, [excluded]);
+  const hiddenCount = counterparties.length - new Set([...topIn, ...topOut].map((c) => c.key)).size;
+
+  const table = (list: CounterpartySummary[]) => (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Counterparty</TableHead>
+          <TableHead>Country</TableHead>
+          <TableHead>In</TableHead>
+          <TableHead>Out</TableHead>
+          <TableHead>First / last</TableHead>
+          <TableHead>Flags</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {list.map((cp) => (
+          <TableRow key={cp.key}>
+            <TableCell>
+              <div className="font-medium">{cp.name}</div>
+              <div className="text-xs text-muted-foreground">{cp.paymentTypes.join(", ")}</div>
+            </TableCell>
+            <TableCell>{cp.country && !isCountryCode(cp.country) ? `${cp.country} (invalid)` : cp.country || "-"}</TableCell>
+            {cp.inCount + cp.outCount === 0 ? (
+              <TableCell colSpan={3} className="text-sm text-muted-foreground">
+                {excludedCounts.get(cp.key) ?? 0} rejected / in progress
+              </TableCell>
+            ) : (
+              <>
+            <TableCell>
+              <div>{cp.inCount} ×</div>
+              {formatTotals(cp.inTotals).map((l) => (
+                <div key={l}>{l}</div>
+              ))}
+            </TableCell>
+            <TableCell>
+              <div>{cp.outCount} ×</div>
+              {formatTotals(cp.outTotals).map((l) => (
+                <div key={l}>{l}</div>
+              ))}
+            </TableCell>
+            <TableCell className="whitespace-nowrap text-xs">
+              {formatDate(cp.firstDate)}
+              <br />
+              {formatDate(cp.lastDate)}
+            </TableCell>
+              </>
+            )}
+            <TableCell>
+              <FlagBadges flags={cp.flags} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold">Counterparties</h2>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <p className="text-xs text-muted-foreground">
             The export contains unmasked data and stays on this computer.
           </p>
@@ -701,61 +758,20 @@ function CounterpartyTable({
           </Button>
         </div>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Counterparty</TableHead>
-            <TableHead>Country</TableHead>
-            <TableHead>In</TableHead>
-            <TableHead>Out</TableHead>
-            <TableHead>First / last</TableHead>
-            <TableHead>Flags</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {visible.map((cp) => (
-            <TableRow key={cp.key}>
-              <TableCell>
-                <div className="font-medium">{cp.name}</div>
-                <div className="text-xs text-muted-foreground">{cp.paymentTypes.join(", ")}</div>
-              </TableCell>
-              <TableCell>{cp.country && !isCountryCode(cp.country) ? `${cp.country} (invalid)` : cp.country || "-"}</TableCell>
-              {cp.inCount + cp.outCount === 0 ? (
-                <TableCell colSpan={3} className="text-sm text-muted-foreground">
-                  {excludedCounts.get(cp.key) ?? 0} rejected / in progress
-                </TableCell>
-              ) : (
-                <>
-              <TableCell>
-                <div>{cp.inCount} ×</div>
-                {formatTotals(cp.inTotals).map((l) => (
-                  <div key={l}>{l}</div>
-                ))}
-              </TableCell>
-              <TableCell>
-                <div>{cp.outCount} ×</div>
-                {formatTotals(cp.outTotals).map((l) => (
-                  <div key={l}>{l}</div>
-                ))}
-              </TableCell>
-              <TableCell className="whitespace-nowrap text-xs">
-                {formatDate(cp.firstDate)}
-                <br />
-                {formatDate(cp.lastDate)}
-              </TableCell>
-                </>
-              )}
-              <TableCell>
-                <FlagBadges flags={cp.flags} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {counterparties.length > COUNTERPARTY_LIMIT && (
+      {showAll ? (
+        table(counterparties)
+      ) : (
+        <>
+          <h3 className="font-semibold">Top incoming (by amount)</h3>
+          {topIn.length > 0 ? table(topIn) : <p className="text-sm text-muted-foreground">No accepted incoming payments.</p>}
+          <h3 className="font-semibold">Top outgoing (by amount)</h3>
+          {topOut.length > 0 ? table(topOut) : <p className="text-sm text-muted-foreground">No accepted outgoing payments.</p>}
+        </>
+      )}
+      {(showAll || hiddenCount > 0) && (
         <div>
           <Button variant="outline" size="sm" onClick={() => setShowAll(!showAll)}>
-            {showAll ? `Show top ${COUNTERPARTY_LIMIT}` : `Show all (${counterparties.length})`}
+            {showAll ? "Show top incoming / outgoing" : `Show all (${counterparties.length})`}
           </Button>
         </div>
       )}

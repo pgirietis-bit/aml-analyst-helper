@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseTransactionsCsv } from "../parse-csv";
-import { buildCounterpartySummary, buildFlagRows, buildFlagSections, overallRisk } from "../summary";
+import { buildCounterpartySummary, buildFlagRows, buildFlagSections, overallRisk, topCounterparties } from "../summary";
 import type { Transaction } from "../types";
 
 let nextRow = 2;
@@ -159,6 +159,29 @@ describe("demo files", () => {
     const s = buildCounterpartySummary(load("demo-case-2-online-pharma-funnel.csv"));
     expect(s.accountFlags.map((f) => [f.id, f.severity])).toEqual([["F3", "red"]]);
     expect(s.totals.inCount + s.totals.outCount).toBe(53);
+  });
+});
+
+describe("topCounterparties", () => {
+  const load = (name: string) =>
+    parseTransactionsCsv(readFileSync(join(__dirname, "..", "..", "sample-data", name), "utf8")).transactions;
+
+  it("returns the largest payers and payees, at most the limit, largest first", () => {
+    const s = buildCounterpartySummary(load("demo-case-2-online-pharma-funnel.csv"));
+    const inTop = topCounterparties(s.counterparties, "IN", 3);
+    const outTop = topCounterparties(s.counterparties, "OUT", 3);
+    expect(inTop).toHaveLength(3);
+    expect(outTop[0].name).toBe("Vitalis Supply s.r.o.");
+    const inSum = (c: (typeof inTop)[number]) => Object.values(c.inTotals).reduce((a, b) => a + b, 0);
+    expect(inSum(inTop[0])).toBeGreaterThanOrEqual(inSum(inTop[1]));
+    expect(inSum(inTop[1])).toBeGreaterThanOrEqual(inSum(inTop[2]));
+    expect(inTop.every((c) => c.inCount > 0)).toBe(true);
+  });
+
+  it("leaves out counterparties with no accepted payments in that direction", () => {
+    const s = buildCounterpartySummary([tx({ rowNumber: 2 }), tx({ rowNumber: 3, paymentStatus: "rejected", direction: "OUT", counterpartyName: "Other" })]);
+    expect(topCounterparties(s.counterparties, "OUT", 3)).toEqual([]);
+    expect(topCounterparties(s.counterparties, "IN", 3)).toHaveLength(1);
   });
 });
 

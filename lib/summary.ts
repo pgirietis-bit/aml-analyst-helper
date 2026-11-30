@@ -190,3 +190,23 @@ export function buildFlagSections(rows: FlagRow[], config: FlagsConfig = flagsCo
       a.label.localeCompare(b.label),
   );
 }
+
+/**
+ * The counterparties with the largest accepted totals in one direction, largest first, at most
+ * `limit`. Totals in different currencies are added without conversion (one account usually has
+ * one currency). Counterparties without accepted payments in that direction are left out.
+ */
+export function topCounterparties(
+  counterparties: CounterpartySummary[],
+  direction: "IN" | "OUT",
+  limit: number,
+): CounterpartySummary[] {
+  const total = (c: CounterpartySummary) =>
+    Object.values(direction === "IN" ? c.inTotals : c.outTotals).reduce((a, b) => a + b, 0);
+  return counterparties
+    .filter((c) => (direction === "IN" ? c.inCount : c.outCount) > 0)
+    .map((c) => ({ c, t: total(c) }))
+    .sort((a, b) => b.t - a.t || a.c.key.localeCompare(b.c.key))
+    .slice(0, limit)
+    .map(({ c }) => c);
+}

@@ -3,15 +3,15 @@ import { Suspense } from "react";
 
 import { LogoutButton } from "@/components/logout-button";
 import { Button } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/supabase/require-user";
 
 // Temporary home page. The full landing page will come later from the design.
 
 async function HomeActions() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
+  // Verified with the Supabase Auth server, so a revoked session shows "Sign in".
+  const user = await getUser();
 
-  if (!data?.claims) {
+  if (!user) {
     return (
       <Button asChild>
         <Link href="/auth/login">Sign in</Link>

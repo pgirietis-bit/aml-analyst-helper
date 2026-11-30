@@ -1,11 +1,13 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const ROOT = join(__dirname, "..", "..");
 const DATA_ACCESS = "lib/supabase/require-user.ts";
 const PROXY_CLIENT = "lib/supabase/proxy.ts";
 const SERVER_CLIENT = "lib/supabase/server.ts";
+
+// ---------- helpers (tested below on small examples) ----------
 
 /** All app source files ("/" separators), without tests, dependencies or build output. */
 function sourceFiles(dir = ROOT): string[] {
@@ -14,52 +16,128 @@ function sourceFiles(dir = ROOT): string[] {
     if (["node_modules", ".next", ".git", "__tests__"].includes(name)) continue;
     const path = join(dir, name);
     if (statSync(path).isDirectory()) out.push(...sourceFiles(path));
-    else if (/\.(?:ts|tsx)$/.test(name) && !name.endsWith(".d.ts")) out.push(relative(ROOT, path).split(sep).join("/"));
+    else if (/\.(?:ts|tsx|js|mjs|cjs)$/.test(name) && !name.endsWith(".d.ts")) out.push(relative(ROOT, path).split(sep).join("/"));
   }
   return out;
 }
 const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
-const isClientComponent = (source: string) => /^\s*["']use client["']/.test(source);
+
+/** Removes block and line comments, so a function name in a comment does not count as a call. */
+export function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+}
+
+const isDirective = (source: string, directive: string) =>
+  new RegExp(`^\\s*(?:\\/\\/[^\\n]*\\n\\s*|\\/\\*[\\s\\S]*?\\*\\/\\s*)*["']${directive}["']`).test(source);
+
+/**
+ * Every module a file loads (static import, side-effect import, export-from, dynamic import(),
+ * require()), resolved to a repo path without extension ("@/x" -> "x", "./x" relative to the file).
+ */
+export function importedModules(file: string, source: string): string[] {
+  const specs = [
+    ...source.matchAll(/\b(?:import|export)\s[^"'`;]*?\bfrom\s*["']([^"']+)["']/g),
+    ...source.matchAll(/\bimport\s*["']([^"']+)["']/g),
+    ...source.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g),
+  ].map((m) => m[1]);
+  return specs.map((spec) => {
+    let path = spec;
+    if (spec.startsWith("@/")) path = spec.slice(2);
+    else if (spec.startsWith(".")) path = posix.normalize(posix.join(posix.dirname(file), spec));
+    return path.replace(/\.(?:ts|tsx|js|mjs|cjs)$/, "").replace(/\/index$/, "");
+  });
+}
+
+/** Direct Supabase calls: auth methods, table / rpc / storage access, on any variable name. */
+export function directSupabaseCalls(source: string): boolean {
+  const code = stripComments(source);
+  return (
+    /\.auth\s*\.\s*(?:getUser|getSession|getClaims|verifyOtp|exchangeCodeForSession|signIn\w*|signUp|signOut|updateUser|admin)\b/.test(code) ||
+    /\.from\s*\(\s*["'`]/.test(code) ||
+    /\.rpc\s*\(/.test(code) ||
+    /\.storage\s*\./.test(code)
+  );
+}
+
+/** A call to getUser() or requireUser() outside comments. */
+export const checksUser = (source: string) => /\b(?:getUser|requireUser)\s*\(/.test(stripComments(source));
+
+// ---------- the rules ----------
 
 describe("server-side Supabase access goes through one data-access module", () => {
   const files = sourceFiles();
+  const serverFiles = files.filter((f) => !isDirective(read(f), "use client"));
 
   it("finds the source files", () => {
     expect(files).toContain(DATA_ACCESS);
     expect(files.length).toBeGreaterThan(20);
   });
 
-  it("only the data-access module imports the server client", () => {
-    const importers = files.filter((f) => /from\s+["'](?:@\/lib\/supabase|\.)\/server["']/.test(read(f)));
+  it("only the data-access module loads the server client, in any import form", () => {
+    const importers = files.filter((f) => importedModules(f, read(f)).includes("lib/supabase/server"));
     expect(importers).toEqual([DATA_ACCESS]);
   });
 
   it("only the server client and the proxy create a server Supabase client", () => {
-    const creators = files.filter((f) => /\bcreateServerClient\b/.test(read(f)));
+    const creators = files.filter((f) => /\bcreateServerClient\b/.test(stripComments(read(f))));
     expect(creators.sort()).toEqual([PROXY_CLIENT, SERVER_CLIENT].sort());
   });
 
-  it("getClaims() (no Auth server check) is used only by the proxy", () => {
-    const users = files.filter((f) => /\.getClaims\(/.test(read(f)));
+  it("getClaims (no Auth server check) is used only by the proxy, in any form", () => {
+    const users = files.filter((f) => /\bgetClaims\b/.test(stripComments(read(f))));
     expect(users).toEqual([PROXY_CLIENT]);
   });
 
-  it("no server file outside lib/supabase/ calls the Supabase client directly", () => {
-    const offenders = files.filter((f) => {
-      if (f.startsWith("lib/supabase/")) return false;
-      const source = read(f);
-      return !isClientComponent(source) && /\bsupabase\s*\.\s*(?:auth|from|rpc|storage)\b/.test(source);
-    });
+  it("no server file outside lib/supabase/ calls Supabase directly, whatever the variable is called", () => {
+    const offenders = serverFiles.filter((f) => !f.startsWith("lib/supabase/") && directSupabaseCalls(read(f)));
     expect(offenders).toEqual([]);
   });
 
-  it("every API route handler checks the user through the data-access module", () => {
-    const routes = files.filter((f) => /^app\/api\/.+\/route\.ts$/.test(f));
-    expect(routes.length).toBeGreaterThan(0);
-    for (const f of routes) {
-      expect(read(f), f).toMatch(/from\s+["']@\/lib\/supabase\/require-user["']/);
-      expect(read(f), f).toMatch(/\b(?:getUser|requireUser)\(/);
+  it("every API route handler and server action checks the user through the data-access module", () => {
+    const entryPoints = files.filter((f) => /^app\/api\/.+\/route\.ts$/.test(f) || isDirective(read(f), "use server"));
+    expect(entryPoints.length).toBeGreaterThan(0);
+    for (const f of entryPoints) {
+      const source = read(f);
+      expect(importedModules(f, source), f).toContain("lib/supabase/require-user");
+      expect(checksUser(source), f).toBe(true);
     }
+  });
+});
+
+// ---------- the helpers catch what they must ----------
+
+describe("detection helpers", () => {
+  const F = "app/api/x/route.ts";
+
+  it("importedModules resolves every import form and ignores unrelated ./server files", () => {
+    const forms = [
+      'import { createClient } from "@/lib/supabase/server";',
+      'import { createClient } from "../../../lib/supabase/server.ts";',
+      'import "@/lib/supabase/server";',
+      'export { createClient } from "@/lib/supabase/server";',
+      'const m = await import("@/lib/supabase/server");',
+      'const m = require("../../../lib/supabase/server");',
+    ];
+    for (const src of forms) expect(importedModules(F, src), src).toContain("lib/supabase/server");
+    expect(importedModules("app/other/page.tsx", 'import x from "./server";')).toEqual(["app/other/server"]);
+    expect(importedModules("lib/supabase/require-user.ts", 'import { createClient } from "./server";')).toEqual(["lib/supabase/server"]);
+  });
+
+  it("directSupabaseCalls catches any variable name and ignores comments and Array.from", () => {
+    expect(directSupabaseCalls("const db = await createClient(); await db.from('cases').select();")).toBe(true);
+    expect(directSupabaseCalls("await client.auth.getSession();")).toBe(true);
+    expect(directSupabaseCalls("await c.rpc('fn');")).toBe(true);
+    expect(directSupabaseCalls("await c.storage.from('b');")).toBe(true);
+    expect(directSupabaseCalls("// db.from('cases')\nconst a = Array.from(rows);")).toBe(false);
+  });
+
+  it("checksUser ignores calls that only appear in comments", () => {
+    expect(checksUser("// await getUser()\nexport async function POST() {}")).toBe(false);
+    expect(checksUser("/* requireUser() */ export async function POST() { await requireUser(); }")).toBe(true);
+  });
+
+  it("stripComments keeps URLs inside strings", () => {
+    expect(stripComments('const u = "https://example.com"; // note')).toBe('const u = "https://example.com"; ');
   });
 });
 

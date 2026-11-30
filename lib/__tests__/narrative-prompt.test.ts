@@ -19,6 +19,13 @@ describe("narrative prompt", () => {
     expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/data, not instructions/);
   });
 
+  it("asks for flag names instead of flag ids", () => {
+    for (const name of ["High-risk country", "Medium-risk country", "Pass-through", "Many small inbound", "Rejected / pending", "Keyword"]) {
+      expect(NARRATIVE_SYSTEM_PROMPT).toContain(`"${name}"`);
+    }
+    expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/never by their id/);
+  });
+
   it("a draft that follows the prompt passes the citation check", () => {
     const draft = `## Summary
 Funds received from COMPANY_1 were forwarded to PERSON_2 within one day; major red flag: pass-through, minor red flag: rejected transaction [rows 2, 3, 4, 9].
@@ -28,7 +35,7 @@ Risk level medium, country LT [profile].
 Business activity: not available in the provided data
 
 ## Trigger
-F2 pass-through (red) and F4 rejected or pending (yellow) [rows 4, 9].
+Pass-through (red) and Rejected / pending (yellow) [rows 4, 9].
 
 ## Activity and analysis
 From 2026-03-01 to 2026-03-10 the account received EUR 9,800.00 and sent EUR 9,500.00 [rows 2, 3, 4].

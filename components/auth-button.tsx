@@ -8,8 +8,8 @@ export async function AuthButton() {
   const user = await getUser();
 
   return user ? (
-    <div className="flex items-center gap-4">
-      Hey, {user.email}!
+    <div className="flex min-w-0 items-center gap-4">
+      <span className="hidden truncate sm:inline">Hey, {user.email}!</span>
       <LogoutButton />
     </div>
   ) : (

@@ -855,7 +855,12 @@ const TOKEN_RE = new RegExp(`(?<![${WORD_CHAR}])(?:${TOKEN_KINDS.join("|")})_\\d
  * [REDACTED] words cannot be restored.
  */
 export function unmask(text: string, tokenMap: TokenMap): string {
-  return text.replace(TOKEN_RE, (token) => tokenMap.get(token) ?? token);
+  return text.replace(TOKEN_RE, (token: string, offset: number) => {
+    const value = tokenMap.get(token);
+    if (value === undefined) return token;
+    // "COMPANY_1." with "Vitalis Supply s.r.o." would read "s.r.o..": keep one full stop.
+    return value.endsWith(".") && text[offset + token.length] === "." ? value.slice(0, -1) : value;
+  });
 }
 
 // ---------- leak check ----------

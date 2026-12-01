@@ -24,7 +24,7 @@ export default function ProtectedLayout({
     <main className="min-h-screen flex flex-col items-center">
       <div className="flex-1 w-full flex flex-col gap-20 items-center">
         <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
-          <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
+          <div className="w-full max-w-5xl flex justify-between items-center gap-3 p-3 px-5 text-sm">
             <div className="flex gap-5 items-center font-semibold">
               <Link
                 href={"/protected/new-case"}
@@ -42,7 +42,8 @@ export default function ProtectedLayout({
             )}
           </div>
         </nav>
-        <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
+        {/* w-full + min-w-0: without them a wide table sets the page width and it overflows a phone screen. */}
+        <div className="flex-1 flex flex-col gap-20 w-full min-w-0 max-w-5xl p-5">
           <Suspense>
             <AuthGate>{children}</AuthGate>
           </Suspense>

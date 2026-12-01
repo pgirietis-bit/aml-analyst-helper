@@ -8,18 +8,13 @@ export async function AuthButton() {
   const user = await getUser();
 
   return user ? (
-    <div className="flex items-center gap-4">
-      Hey, {user.email}!
+    <div className="flex min-w-0 items-center gap-4">
+      <span className="hidden truncate sm:inline">Hey, {user.email}!</span>
       <LogoutButton />
     </div>
   ) : (
-    <div className="flex gap-2">
-      <Button asChild size="sm" variant={"outline"}>
-        <Link href="/auth/login">Sign in</Link>
-      </Button>
-      <Button asChild size="sm" variant={"default"}>
-        <Link href="/auth/sign-up">Sign up</Link>
-      </Button>
-    </div>
+    <Button asChild size="sm" variant={"outline"}>
+      <Link href="/auth/login">Sign in</Link>
+    </Button>
   );
 }

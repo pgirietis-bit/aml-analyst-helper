@@ -75,7 +75,6 @@
       "outAmount": 4300,
       "currency": "EUR",
       "outRow": 3,
-      "percent": 96,
       "inAmount": 4500,
       "windowDays": 3,
       "inRows": [
@@ -84,7 +83,7 @@
       "country": "AE",
       "risk": "yellow"
     },
-    "reason": "OUT 4,300.00 EUR (row 3) is 96% of IN 4,500.00 EUR received in the previous 3 days (row 2), sent to United Arab Emirates (AE), a medium-risk country.",
+    "reason": "Sent 4,300.00 EUR (row 3) to United Arab Emirates (AE), a medium-risk country, within 3 days after receiving 4,500.00 EUR (row 2).",
     "rowNumbers": [
       3,
       2
@@ -99,7 +98,6 @@
       "outAmount": 4850,
       "currency": "EUR",
       "outRow": 9,
-      "percent": 97,
       "inAmount": 5000,
       "windowDays": 3,
       "inRows": [
@@ -108,7 +106,7 @@
       "country": "AE",
       "risk": "yellow"
     },
-    "reason": "OUT 4,850.00 EUR (row 9) is 97% of IN 5,000.00 EUR received in the previous 3 days (row 8), sent to United Arab Emirates (AE), a medium-risk country.",
+    "reason": "Sent 4,850.00 EUR (row 9) to United Arab Emirates (AE), a medium-risk country, within 3 days after receiving 5,000.00 EUR (row 8).",
     "rowNumbers": [
       9,
       8

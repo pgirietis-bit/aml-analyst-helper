@@ -61,6 +61,8 @@ export function countryLabel(code: string, config: FlagsConfig): string {
   return name ? `${name} (${code})` : code;
 }
 
+const toCents = (amount: number) => Math.round(amount * 100);
+
 const riskWord = (risk: Severity) => (risk === "red" ? "high-risk" : "medium-risk");
 
 /**
@@ -76,8 +78,11 @@ export function renderReason(r: FlagReason, config: FlagsConfig = flagsConfig): 
     case "pass-through": {
       const p = r.reasonParams;
       return (
-        `OUT ${money(p.outAmount, p.currency)} (row ${p.outRow}) is ${p.percent}% of IN ${money(p.inAmount, p.currency)} received in the previous ${p.windowDays} days (${rowsLabel(p.inRows)})` +
-        (p.country !== null && p.risk !== null ? `, sent to ${countryLabel(p.country, config)}, a ${riskWord(p.risk)} country.` : ".")
+        `Sent ${money(p.outAmount, p.currency)} (row ${p.outRow})` +
+        (p.country !== null && p.risk !== null ? ` to ${countryLabel(p.country, config)}, a ${riskWord(p.risk)} country,` : "") +
+        ` within ${p.windowDays} days after receiving ${money(p.inAmount, p.currency)} (${rowsLabel(p.inRows)}).` +
+        // Whole cents: 1.44 + 64.07 adds up to 65.50999…, which must still equal an OUT of 65.51.
+        (toCents(p.outAmount) > toCents(p.inAmount) ? ` More was sent than received in those ${p.windowDays} days.` : "")
       );
     }
     case "many-small-inbound": {
@@ -96,7 +101,7 @@ export function renderReason(r: FlagReason, config: FlagsConfig = flagsConfig): 
 /** The parameter names of each template. */
 const REASON_PARAM_KEYS: { [T in ReasonTemplate]: (keyof ReasonParamsByTemplate[T])[] } = {
   "country-risk": ["kind", "amount", "currency", "country", "risk"],
-  "pass-through": ["outAmount", "currency", "outRow", "percent", "inAmount", "windowDays", "inRows", "country", "risk"],
+  "pass-through": ["outAmount", "currency", "outRow", "inAmount", "windowDays", "inRows", "country", "risk"],
   "many-small-inbound": ["payers", "maxAmount", "currency", "windowDays"],
   "not-accepted": ["direction", "amount", "currency", "status"],
   keyword: ["keywords"],
@@ -137,7 +142,7 @@ export function isValidReason(r: unknown, config: FlagsConfig = flagsConfig): r 
       return typeof p.kind === "string" && KINDS.includes(p.kind) && isAmount(p.amount) && isCurrency(p.currency) && isCountry(p.country) && isRisk(p.risk);
     case "pass-through":
       return (
-        isAmount(p.outAmount) && isCurrency(p.currency) && isRow(p.outRow) && isWhole(p.percent) && isAmount(p.inAmount) &&
+        isAmount(p.outAmount) && isCurrency(p.currency) && isRow(p.outRow) && isAmount(p.inAmount) &&
         isAmount(p.windowDays) && isRows(p.inRows) &&
         ((p.country === null && p.risk === null) || (isCountry(p.country) && isRisk(p.risk)))
       );
@@ -222,7 +227,6 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
     if (out.amount < minRatio * sum - 1e-9) continue;
 
     const risk = countryRisk(out.counterpartyCountry, config);
-    const percent = Math.round((out.amount / sum) * 100);
     flags.push({
       id: "F2",
       severity: risk ? "red" : "yellow",
@@ -233,7 +237,6 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
             outAmount: out.amount,
             currency: currencyOf(out.currency),
             outRow: out.rowNumber,
-            percent,
             inAmount: sum,
             windowDays,
             inRows: related.map((t) => t.rowNumber),

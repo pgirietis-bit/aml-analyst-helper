@@ -135,7 +135,7 @@ describe("F2 pass-through", () => {
       "F2",
     );
     expect(f.reason).toBe(
-      "OUT 4,300.00 EUR (row 3) is 96% of IN 4,500.00 EUR received in the previous 3 days (row 2).",
+      "Sent 4,300.00 EUR (row 3) within 3 days after receiving 4,500.00 EUR (row 2).",
     );
   });
   it("reason lists several IN rows and the risk country", () => {
@@ -148,8 +148,28 @@ describe("F2 pass-through", () => {
       "F2",
     );
     expect(f.reason).toBe(
-      "OUT 1,000.00 EUR (row 9) is 100% of IN 1,000.50 EUR received in the previous 3 days (rows 2, 5), sent to United Arab Emirates (AE), a medium-risk country.",
+      "Sent 1,000.00 EUR (row 9) to United Arab Emirates (AE), a medium-risk country, within 3 days after receiving 1,000.50 EUR (rows 2, 5).",
     );
+  });
+  it("reason says when more was sent than received, without a percentage", () => {
+    const [f] = ids(
+      [
+        tx({ rowNumber: 2, amount: 530, day: 1 }),
+        tx({ rowNumber: 3, direction: "OUT", amount: 1395, day: 3 }),
+      ],
+      "F2",
+    );
+    expect(f.reason).toBe(
+      "Sent 1,395.00 EUR (row 3) within 3 days after receiving 530.00 EUR (row 2). More was sent than received in those 3 days.",
+    );
+    expect(f.reason).not.toContain("%");
+  });
+  it("compares amounts in whole cents, so float sums equal to the OUT do not say more was sent", () => {
+    const ins = [tx({ rowNumber: 2, amount: 1.44, day: 1 }), tx({ rowNumber: 3, amount: 64.07, day: 1 })];
+    expect(1.44 + 64.07).toBeLessThan(65.51);
+    const params = { outAmount: 65.51, currency: "EUR", outRow: 4, inAmount: ins[0].amount + ins[1].amount, windowDays: 3, inRows: [2, 3], country: null, risk: null };
+    expect(renderReason({ reasonTemplate: "pass-through", reasonParams: params })).not.toContain("More was sent");
+    expect(renderReason({ reasonTemplate: "pass-through", reasonParams: { ...params, outAmount: 65.52 } })).toContain("More was sent");
   });
   it("reason shortens a long list of IN rows", () => {
     const ins = Array.from({ length: 13 }, (_, i) => tx({ rowNumber: 100 + i, amount: 100, day: 1 }));
@@ -389,8 +409,8 @@ describe("reason templates", () => {
       { reasonTemplate: "keyword", reasonParams: { keywords: ["Ivan Petrov"] } },
       { reasonTemplate: "keyword", reasonParams: { keywords: [] } },
       { reasonTemplate: "country-risk", reasonParams: { kind: "IN transfer", amount: 1, currency: "EUR", country: "Vilnius", risk: "red" } },
-      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 0, percent: 1, inAmount: 1, windowDays: 3, inRows: [2], country: null, risk: null } },
-      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 3, percent: 1, inAmount: 1, windowDays: 3, inRows: [2], country: "AE", risk: null } },
+      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 0, inAmount: 1, windowDays: 3, inRows: [2], country: null, risk: null } },
+      { reasonTemplate: "pass-through", reasonParams: { outAmount: 1, currency: "EUR", outRow: 3, inAmount: 1, windowDays: 3, inRows: [2], country: "AE", risk: null } },
     ];
     for (const [i, r] of bad.entries()) expect(isValidReason(r), `case ${i}`).toBe(false);
   });
@@ -398,7 +418,7 @@ describe("reason templates", () => {
   it("caps row numbers and counts at the input limits", () => {
     const pass = (outRow: number, inRows: number[]) => ({
       reasonTemplate: "pass-through",
-      reasonParams: { outAmount: 1, currency: "EUR", outRow, percent: 12000, inAmount: 1, windowDays: 3, inRows, country: null, risk: null },
+      reasonParams: { outAmount: 1, currency: "EUR", outRow, inAmount: 1, windowDays: 3, inRows, country: null, risk: null },
     });
     const many = (payers: number) => ({ reasonTemplate: "many-small-inbound", reasonParams: { payers, maxAmount: 50, currency: "EUR", windowDays: 3 } });
     // The last possible row: MAX_INPUT_ROWS data lines after the header.

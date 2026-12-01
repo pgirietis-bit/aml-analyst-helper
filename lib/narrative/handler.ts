@@ -115,6 +115,7 @@ export async function handleNarrativeRequest(request: Request, deps: NarrativeDe
   if (declared > NARRATIVE_LIMITS.maxBodyBytes) return fail("too-large");
 
   // The exact text the browser sent (safe.body). It is validated, then sent to the model unchanged.
+  // It must be canonical JSON (see below), so the text holds nothing the validator did not see.
   const body = await readBodyCapped(request, NARRATIVE_LIMITS.maxBodyBytes);
   if (body === "too-large") return fail("too-large");
   if (body === null) return fail("invalid-json");
@@ -128,6 +129,8 @@ export async function handleNarrativeRequest(request: Request, deps: NarrativeDe
   }
   const validation = validateNarrativePayload(parsed);
   if (!validation.ok) return fail("invalid-payload");
+  // Rejects duplicate keys (JSON.parse keeps only the last value), extra whitespace and other spellings.
+  if (bodyText !== JSON.stringify(parsed)) return fail("invalid-payload");
 
   // Counted only for requests that would reach the model: refused payloads cost nothing.
   if (!deps.limiter.allow(userId)) return fail("rate-limited");

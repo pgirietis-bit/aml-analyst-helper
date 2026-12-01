@@ -164,6 +164,13 @@ describe("F2 pass-through", () => {
     );
     expect(f.reason).not.toContain("%");
   });
+  it("compares amounts in whole cents, so float sums equal to the OUT do not say more was sent", () => {
+    const ins = [tx({ rowNumber: 2, amount: 1.44, day: 1 }), tx({ rowNumber: 3, amount: 64.07, day: 1 })];
+    expect(1.44 + 64.07).toBeLessThan(65.51);
+    const params = { outAmount: 65.51, currency: "EUR", outRow: 4, inAmount: ins[0].amount + ins[1].amount, windowDays: 3, inRows: [2, 3], country: null, risk: null };
+    expect(renderReason({ reasonTemplate: "pass-through", reasonParams: params })).not.toContain("More was sent");
+    expect(renderReason({ reasonTemplate: "pass-through", reasonParams: { ...params, outAmount: 65.52 } })).toContain("More was sent");
+  });
   it("reason shortens a long list of IN rows", () => {
     const ins = Array.from({ length: 13 }, (_, i) => tx({ rowNumber: 100 + i, amount: 100, day: 1 }));
     const [f] = ids([...ins, tx({ rowNumber: 200, direction: "OUT", amount: 1300, day: 2 })], "F2");

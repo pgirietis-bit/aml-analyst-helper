@@ -61,6 +61,8 @@ export function countryLabel(code: string, config: FlagsConfig): string {
   return name ? `${name} (${code})` : code;
 }
 
+const toCents = (amount: number) => Math.round(amount * 100);
+
 const riskWord = (risk: Severity) => (risk === "red" ? "high-risk" : "medium-risk");
 
 /**
@@ -79,7 +81,8 @@ export function renderReason(r: FlagReason, config: FlagsConfig = flagsConfig): 
         `Sent ${money(p.outAmount, p.currency)} (row ${p.outRow})` +
         (p.country !== null && p.risk !== null ? ` to ${countryLabel(p.country, config)}, a ${riskWord(p.risk)} country,` : "") +
         ` within ${p.windowDays} days after receiving ${money(p.inAmount, p.currency)} (${rowsLabel(p.inRows)}).` +
-        (p.outAmount > p.inAmount ? ` More was sent than received in those ${p.windowDays} days.` : "")
+        // Whole cents: 1.44 + 64.07 adds up to 65.50999…, which must still equal an OUT of 65.51.
+        (toCents(p.outAmount) > toCents(p.inAmount) ? ` More was sent than received in those ${p.windowDays} days.` : "")
       );
     }
     case "many-small-inbound": {

@@ -225,7 +225,7 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
     const related = ins.filter(
       (t) => t.currency === out.currency && t.date.getTime() >= from && t.date.getTime() <= to,
     );
-    const sumCents = cents(related.reduce((acc, t) => acc + t.amount, 0));
+    const sumCents = related.reduce((acc, t) => acc + cents(t.amount), 0);
     // A small total inflow is not a meaningful source for the OUT (e.g. IN 50, OUT 800 rent).
     if (sumCents < minOutCents) continue;
     if (cents(out.amount) * 10_000 < ratioBasisPoints * sumCents) continue;

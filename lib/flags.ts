@@ -213,18 +213,22 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
   const { windowDays, minOutAmount, minRatio } = config.passThrough;
   const ins = accepted.filter((t) => t.direction === "IN");
   const flags: Flag[] = [];
+  // Whole cents (and the ratio in basis points) keep float drift out of the comparisons below.
+  const cents = (amount: number) => Math.round(amount * 100);
+  const minOutCents = cents(minOutAmount);
+  const ratioBasisPoints = Math.round(minRatio * 10_000);
 
   for (const out of accepted) {
-    if (out.direction !== "OUT" || out.amount < minOutAmount) continue;
+    if (out.direction !== "OUT" || cents(out.amount) < minOutCents) continue;
     const to = out.date.getTime();
     const from = to - windowDays * DAY_MS;
     const related = ins.filter(
       (t) => t.currency === out.currency && t.date.getTime() >= from && t.date.getTime() <= to,
     );
-    const sum = related.reduce((acc, t) => acc + t.amount, 0);
+    const sumCents = cents(related.reduce((acc, t) => acc + t.amount, 0));
     // A small total inflow is not a meaningful source for the OUT (e.g. IN 50, OUT 800 rent).
-    if (sum < minOutAmount) continue;
-    if (out.amount < minRatio * sum - 1e-9) continue;
+    if (sumCents < minOutCents) continue;
+    if (cents(out.amount) * 10_000 < ratioBasisPoints * sumCents) continue;
 
     const risk = countryRisk(out.counterpartyCountry, config);
     flags.push({
@@ -237,7 +241,7 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
             outAmount: out.amount,
             currency: currencyOf(out.currency),
             outRow: out.rowNumber,
-            inAmount: sum,
+            inAmount: sumCents / 100,
             windowDays,
             inRows: related.map((t) => t.rowNumber),
             country: risk ? out.counterpartyCountry : null,

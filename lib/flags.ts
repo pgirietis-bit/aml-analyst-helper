@@ -61,7 +61,8 @@ export function countryLabel(code: string, config: FlagsConfig): string {
   return name ? `${name} (${code})` : code;
 }
 
-const toCents = (amount: number) => Math.round(amount * 100);
+/** Integer thousandths: exact for 2-decimal currencies (EUR) and for 3-decimal ones (KWD, BHD, JOD, OMR, TND). */
+const toThousandths = (amount: number) => Math.round(amount * 1000);
 
 const riskWord = (risk: Severity) => (risk === "red" ? "high-risk" : "medium-risk");
 
@@ -81,8 +82,8 @@ export function renderReason(r: FlagReason, config: FlagsConfig = flagsConfig): 
         `Sent ${money(p.outAmount, p.currency)} (row ${p.outRow})` +
         (p.country !== null && p.risk !== null ? ` to ${countryLabel(p.country, config)}, a ${riskWord(p.risk)} country,` : "") +
         ` within ${p.windowDays} days after receiving ${money(p.inAmount, p.currency)} (${rowsLabel(p.inRows)}).` +
-        // Whole cents: 1.44 + 64.07 adds up to 65.50999…, which must still equal an OUT of 65.51.
-        (toCents(p.outAmount) > toCents(p.inAmount) ? ` More was sent than received in those ${p.windowDays} days.` : "")
+        // Whole thousandths: 1.44 + 64.07 adds up to 65.50999…, which must still equal an OUT of 65.51.
+        (toThousandths(p.outAmount) > toThousandths(p.inAmount) ? ` More was sent than received in those ${p.windowDays} days.` : "")
       );
     }
     case "many-small-inbound": {
@@ -213,18 +214,22 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
   const { windowDays, minOutAmount, minRatio } = config.passThrough;
   const ins = accepted.filter((t) => t.direction === "IN");
   const flags: Flag[] = [];
+  // Whole thousandths (and the ratio in basis points) keep float drift out of the comparisons below,
+  // without losing the third decimal of KWD, BHD, JOD, OMR and TND amounts.
+  const minOut = toThousandths(minOutAmount);
+  const ratioBasisPoints = Math.round(minRatio * 10_000);
 
   for (const out of accepted) {
-    if (out.direction !== "OUT" || out.amount < minOutAmount) continue;
+    if (out.direction !== "OUT" || toThousandths(out.amount) < minOut) continue;
     const to = out.date.getTime();
     const from = to - windowDays * DAY_MS;
     const related = ins.filter(
       (t) => t.currency === out.currency && t.date.getTime() >= from && t.date.getTime() <= to,
     );
-    const sum = related.reduce((acc, t) => acc + t.amount, 0);
+    const sum = related.reduce((acc, t) => acc + toThousandths(t.amount), 0);
     // A small total inflow is not a meaningful source for the OUT (e.g. IN 50, OUT 800 rent).
-    if (sum < minOutAmount) continue;
-    if (out.amount < minRatio * sum - 1e-9) continue;
+    if (sum < minOut) continue;
+    if (toThousandths(out.amount) * 10_000 < ratioBasisPoints * sum) continue;
 
     const risk = countryRisk(out.counterpartyCountry, config);
     flags.push({
@@ -237,7 +242,7 @@ function flagPassThrough(accepted: Transaction[], config: FlagsConfig): Flag[] {
             outAmount: out.amount,
             currency: currencyOf(out.currency),
             outRow: out.rowNumber,
-            inAmount: sum,
+            inAmount: sum / 1000,
             windowDays,
             inRows: related.map((t) => t.rowNumber),
             country: risk ? out.counterpartyCountry : null,

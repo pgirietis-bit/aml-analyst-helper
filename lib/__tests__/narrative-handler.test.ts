@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { buildAiView } from "../ai-view";
 import { computeFlags } from "../flags";
 import { maskCase } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
@@ -12,6 +13,7 @@ import { NARRATIVE_LIMITS } from "../narrative/validate-payload";
 
 vi.mock("server-only", () => ({}));
 const { handleNarrativeRequest } = await import("../narrative/handler");
+const { sendNarrativeRequest } = await import("../send-narrative");
 type Deps = Parameters<typeof handleNarrativeRequest>[1];
 
 const URL_ = "https://app.example/api/narrative";
@@ -61,6 +63,40 @@ describe("/api/narrative handler", () => {
     expect(d.requestDraft).toHaveBeenCalledWith(body);
   });
 
+  it.each(["demo-case-1-pass-through-uae.csv", "demo-case-2-online-pharma-funnel.csv"])(
+    "accepts the body the real client sends for %s",
+    async (file) => {
+      const csv = readFileSync(join(__dirname, "..", "..", "sample-data", file), "utf8");
+      const parsed = parseTransactionsCsv(csv);
+      const view = buildAiView(
+        parsed.transactions,
+        buildCounterpartySummary(parsed.transactions),
+        { businessActivity: "Online shop", riskLevel: "medium", country: "LT" },
+        parsed.aiBlockedReasons,
+      );
+      if (view.status !== "clean") throw new Error(`demo case is not clean: ${view.status}`);
+
+      const d = deps();
+      const sent: string[] = [];
+      let status = 0;
+      // sendNarrativeRequest chooses the body and headers; only the browser's Origin header is added.
+      const fetchImpl = (async (_url: string, init: RequestInit) => {
+        sent.push(init.body as string);
+        const headers = { ...(init.headers as Record<string, string>), origin: "https://app.example" };
+        const response = await handleNarrativeRequest(new Request(URL_, { method: "POST", body: init.body, headers }), d);
+        status = response.status;
+        return response;
+      }) as unknown as typeof fetch;
+      const result = await sendNarrativeRequest(view.safe, fetchImpl);
+
+      expect(sent).toEqual([view.safe.body]);
+      expect(view.safe.body).toBe(JSON.stringify(JSON.parse(view.safe.body)));
+      expect(status).toBe(200);
+      expect(result.ok).toBe(true);
+      expect(d.requestDraft).toHaveBeenCalledWith(view.safe.body);
+    },
+  );
+
   it("rejects an unauthenticated request without calling the model", async () => {
     const { status, body, d } = await call(post(safeBody()), deps({ getUserId: async () => null }));
     expect(status).toBe(401);
@@ -81,6 +117,30 @@ describe("/api/narrative handler", () => {
     expect(body).toEqual({ ok: false, error: "invalid-payload" });
     expect(JSON.stringify(body)).not.toContain("Jonas");
     expect(d.requestDraft).not.toHaveBeenCalled();
+  });
+
+  it("rejects a body with a duplicate key without calling the model", async () => {
+    const valid = safeBody();
+    const [head, tail] = valid.split('"transactions":[');
+    // The validator would see only the last (masked) value; the raw text also holds the first one.
+    const body = `${head}"transactions":[${tail.replace('"counterpartyName":', '"counterpartyName":"Ivan Petrov","counterpartyName":')}`;
+    expect(body).toContain("Ivan Petrov");
+    expect(JSON.parse(body)).toEqual(JSON.parse(valid));
+    const { status, body: out, d } = await call(post(body));
+    expect(status).toBe(422);
+    expect(out).toEqual({ ok: false, error: "invalid-payload" });
+    expect(d.requestDraft).not.toHaveBeenCalled();
+  });
+
+  it("rejects a valid payload with extra whitespace without calling the model", async () => {
+    const valid = safeBody();
+    for (const body of [JSON.stringify(JSON.parse(valid), null, 2), ` ${valid}`, `${valid}
+`]) {
+      const { status, body: out, d } = await call(post(body));
+      expect(status).toBe(422);
+      expect(out).toEqual({ ok: false, error: "invalid-payload" });
+      expect(d.requestDraft).not.toHaveBeenCalled();
+    }
   });
 
   it("rejects a cross-site origin, a wrong content type, bad JSON and a too-large body", async () => {

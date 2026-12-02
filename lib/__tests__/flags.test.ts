@@ -171,6 +171,35 @@ describe("F2 pass-through", () => {
     expect(renderReason({ reasonTemplate: "pass-through", reasonParams: params })).not.toContain("More was sent");
     expect(renderReason({ reasonTemplate: "pass-through", reasonParams: { ...params, outAmount: 65.52 } })).toContain("More was sent");
   });
+  // As floats, 1.44 + 64.07 + 500.69 + 0.1 = 566.3000000000001. In cents it is 56630; 90% is exactly 509.67.
+  const centIns = () => [1.44, 64.07, 500.69, 0.1].map((amount) => tx({ amount, day: 1 }));
+  it("flags an OUT exactly at the ratio in cents and stores inAmount rounded to cents", () => {
+    const [f] = ids([...centIns(), tx({ direction: "OUT", amount: 509.67, day: 2 })], "F2");
+    if (f?.reasonTemplate !== "pass-through") throw new Error("expected a pass-through flag");
+    const { inAmount } = f.reasonParams;
+    expect(inAmount).toBe(566.3);
+    expect(String(inAmount)).toMatch(/^\d+(\.\d{1,2})?$/);
+  });
+  it("no flag for an OUT one cent below the ratio", () => {
+    expect(ids([...centIns(), tx({ direction: "OUT", amount: 509.66, day: 2 })], "F2")).toHaveLength(0);
+  });
+  // KWD has 3 decimals: 4 x 150.004 = 600.016 really came in, and 90% of that is 540.0144.
+  describe("3-decimal currencies (KWD)", () => {
+    const kwdIns = () => Array.from({ length: 4 }, () => tx({ amount: 150.004, currency: "KWD", day: 1 }));
+    it("no flag for an OUT of 540.000, which is below 90% of the 600.016 received", () => {
+      expect(ids([...kwdIns(), tx({ direction: "OUT", amount: 540, currency: "KWD", day: 2 })], "F2")).toHaveLength(0);
+    });
+    it("flags an OUT of 540.015 and keeps the third decimal in inAmount", () => {
+      const [f] = ids([...kwdIns(), tx({ direction: "OUT", amount: 540.015, currency: "KWD", day: 2 })], "F2");
+      if (f?.reasonTemplate !== "pass-through") throw new Error("expected a pass-through flag");
+      expect(f.reasonParams.inAmount).toBe(600.016);
+    });
+  });
+  it("applies the minimum OUT amount in whole cents: 499.99 does not flag, 500.00 does", () => {
+    const run = (amount: number) => ids([tx({ amount: 500, day: 1 }), tx({ direction: "OUT", amount, day: 2 })], "F2");
+    expect(run(499.99)).toHaveLength(0);
+    expect(run(500)).toHaveLength(1);
+  });
   it("reason shortens a long list of IN rows", () => {
     const ins = Array.from({ length: 13 }, (_, i) => tx({ rowNumber: 100 + i, amount: 100, day: 1 }));
     const [f] = ids([...ins, tx({ rowNumber: 200, direction: "OUT", amount: 1300, day: 2 })], "F2");

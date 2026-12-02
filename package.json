@@ -1,5 +1,8 @@
 {
+  "name": "aml-case-assistant",
+  "description": "Helps AML analysts document alert investigations: counterparty summary, flags and AI narrative drafts",
   "private": true,
+  "license": "UNLICENSED",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

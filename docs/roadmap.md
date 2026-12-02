@@ -1,0 +1,39 @@
+# Roadmap
+
+Built in small stages: each stage is one or more small pull requests, each reviewed and merged by a human.
+
+## Principles that never change
+
+- Raw customer data never leaves the analyst's browser; only masked data reaches the server or AI.
+- The token map (token → real value) stays in browser memory and is never stored or sent.
+- API keys live on the server only.
+- Every AI output is labelled "AI-generated draft – review required".
+- Every statement in an AI narrative cites its source rows; the server checks the citations.
+- AI drafts, the analyst decides. No automatic closing, escalating or reporting of cases.
+- Every database table has row-level security (users see only their own rows).
+- Fictional demo data only in this repository.
+
+## Done
+
+- **Counterparty summary and risk flags** – tolerant CSV parsing, per-counterparty totals and activity dates, rule-based flags (high-risk country, pass-through, many small inbound payments, rejected or pending payments, keywords). Thresholds and lists live in one config file.
+- **Browser-side masking** – allow-list masking of descriptions, consistent tokens across all columns, leak check, fail closed. Specification: [`masking-spec.md`](masking-spec.md).
+- **Safe sending** – only payloads produced by the masking step can be sent; the token map cannot be serialized or copied.
+- **AI narrative draft** – structured narrative with row citations, server-side re-validation of the payload, citation checks, rate limiting, zero-data-retention models only.
+- **Security foundations** – nonce-based Content Security Policy, authentication that fails closed, one server-only data-access module enforced by tests, invite-only access.
+- **Engineering guardrails** – CI on every pull request (tests, typecheck, lint, build); push and merge always need human approval; a hook blocks the coding agent from finishing while tests or typecheck fail.
+
+## Next
+
+1. **Narrative v2** – code-computed country statistics and payment frequency; "Major / Minor red flag" summary; Incoming and Outgoing sections; possible typology hints based only on flags and keywords; citations as small numbered references that don't get in the way of reading.
+2. **Synthetic test generator** – thousands of fictional cases with an answer key (which flags must fire, which identifiers must never reach AI), run on every pull request; browser tests in CI; harder pass-through cases; measuring the known limitation of company names made only of dictionary words.
+3. **Investigation log** – saved cases (masked only) with row-level security and SQL migrations, case history, an audit trail of who did what, "Delete my data", and a shared rate limit.
+4. **Analyst's own narrative template** – each analyst uploads their template once; AI follows its structure, with the same citation rules. Templates are checked for identifiers before saving.
+5. **Large files** – parsing and masking in a background worker for big exports.
+6. **Design and landing page.**
+
+## Later
+
+- Column mapping, so exports from different AML / back-office systems work without reformatting.
+- Adverse media search support.
+- Model comparison across zero-data-retention providers, including EU-based options.
+- Compliance documentation for customers: data processing agreement, list of subprocessors, AI Act transparency assessment, security overview.

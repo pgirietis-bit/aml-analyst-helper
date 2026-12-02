@@ -1,110 +1,86 @@
-<a href="https://demo-nextjs-with-supabase.vercel.app/">
-  <img alt="Next.js and Supabase Starter Kit - the fastest way to build apps with Next.js and Supabase" src="https://demo-nextjs-with-supabase.vercel.app/opengraph-image.png">
-  <h1 align="center">Next.js and Supabase Starter Kit</h1>
-</a>
+# AML Case Assistant
 
-<p align="center">
- The fastest way to build apps with Next.js and Supabase
-</p>
+**Does the paperwork for AML analysts, so they can spend their time on real cases.**
 
-<p align="center">
-  <a href="#features"><strong>Features</strong></a> ·
-  <a href="#demo"><strong>Demo</strong></a> ·
-  <a href="#deploy-to-vercel"><strong>Deploy to Vercel</strong></a> ·
-  <a href="#clone-and-run-locally"><strong>Clone and run locally</strong></a> ·
-  <a href="#feedback-and-issues"><strong>Feedback and issues</strong></a>
-  <a href="#more-supabase-examples"><strong>More Examples</strong></a>
-</p>
-<br/>
+AML analysts at e-money and payment institutions spend a large part of their day on manual documentation: copying transactions into spreadsheets, sorting counterparties, writing the investigation narrative and keeping the investigation log. In our interviews with practitioners, analysts said this manual work can take up to half of their working time.
 
-## Features
+AML Case Assistant takes a customer's transaction export and turns it into audit-ready documentation:
 
-- Works across the entire [Next.js](https://nextjs.org) stack
-  - App Router
-  - Pages Router
-  - Proxy
-  - Client
-  - Server
-  - It just works!
-- supabase-ssr. A package to configure Supabase Auth to use cookies
-- Password-based authentication block installed via the [Supabase UI Library](https://supabase.com/ui/docs/nextjs/password-based-auth)
-- Styling with [Tailwind CSS](https://tailwindcss.com)
-- Components with [shadcn/ui](https://ui.shadcn.com/)
-- Optional deployment with [Supabase Vercel Integration and Vercel deploy](#deploy-your-own)
-  - Environment variables automatically assigned to Vercel project
+1. **Counterparty summary with risk flags** – deterministic code, no AI. Who sent and received money, how much, how often, first and last activity, and rule-based flags (high-risk countries, pass-through, many small inbound payments, rejected or pending payments, keywords).
+2. **AI narrative draft** – a structured draft (Summary → Customer → Trigger → Activity and analysis → Counterparty review → Draft conclusion) where **every statement cites its source rows**, so quality control can check it.
+3. **Investigation log** *(next stage)* – saved cases with an audit trail of who did what.
 
-## Demo
+> **AI drafts, the analyst decides.** The app never closes, escalates or reports a case on its own.
 
-You can view a fully working demo at [demo-nextjs-with-supabase.vercel.app](https://demo-nextjs-with-supabase.vercel.app/).
+**Status:** working MVP, invite-only demo at [aml-analyst-helper.vercel.app](https://aml-analyst-helper.vercel.app). Demo data only – all names, IBANs and companies in this repository are fictional.
 
-## Deploy to Vercel
+---
 
-Vercel deployment will guide you through creating a Supabase account and project.
+## How it works
 
-After installation of the Supabase integration, all relevant environment variables will be assigned to the project so the deployment is fully functioning.
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&project-name=nextjs-with-supabase&repository-name=nextjs-with-supabase&demo-title=nextjs-with-supabase&demo-description=This+starter+configures+Supabase+Auth+to+use+cookies%2C+making+the+user%27s+session+available+throughout+the+entire+Next.js+app+-+Client+Components%2C+Server+Components%2C+Route+Handlers%2C+Server+Actions+and+Middleware.&demo-url=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2F&external-id=https%3A%2F%2Fgithub.com%2Fvercel%2Fnext.js%2Ftree%2Fcanary%2Fexamples%2Fwith-supabase&demo-image=https%3A%2F%2Fdemo-nextjs-with-supabase.vercel.app%2Fopengraph-image.png)
-
-The above will also clone the Starter kit to your GitHub, you can clone that locally and develop locally.
-
-If you wish to just develop locally and not deploy to Vercel, [follow the steps below](#clone-and-run-locally).
-
-## Clone and run locally
-
-1. You'll first need a Supabase project which can be made [via the Supabase dashboard](https://database.new)
-
-2. Create a Next.js app using the Supabase Starter template npx command
-
-   ```bash
-   npx create-next-app --example with-supabase with-supabase-app
-   ```
-
-   ```bash
-   yarn create next-app --example with-supabase with-supabase-app
-   ```
-
-   ```bash
-   pnpm create next-app --example with-supabase with-supabase-app
-   ```
-
-3. Use `cd` to change into the app's directory
-
-   ```bash
-   cd with-supabase-app
-   ```
-
-4. Rename `.env.example` to `.env.local` and update the following:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=[INSERT SUPABASE PROJECT URL]
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=[INSERT SUPABASE PROJECT API PUBLISHABLE OR ANON KEY]
+```
+CSV export ──► parse + validate ──► counterparty summary + risk flags      (browser, no AI)
+                                          │
+                                          ▼
+                                 mask identifiers in the browser
+                                 ("What AI sees" tab – analyst reviews)
+                                          │  masked data only
+                                          ▼
+                          /api/narrative (server re-validates everything)
+                                          │
+                                          ▼
+                           LLM via OpenRouter (zero-data-retention only)
+                                          │
+                                          ▼
+              draft with [row] citations ──► citation check ──► names restored in the browser
 ```
 
-> [!NOTE]
-> This example uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, which refers to Supabase's new **publishable** key format.
-> Both legacy **anon** keys and new **publishable** keys can be used with this variable name during the transition period. Supabase's dashboard may show `NEXT_PUBLIC_SUPABASE_ANON_KEY`; its value can be used in this example.
-> See the [full announcement](https://github.com/orgs/supabase/discussions/29260) for more information.
+## Privacy by design
 
-Both `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` can be found in [your Supabase project's API settings](https://supabase.com/dashboard/project/_?showConnect=true)
+Compliance teams cannot send customer data to an AI provider, so the design starts there:
 
-5. You can now run the Next.js local development server:
+- **Raw data never leaves the browser.** Names, IBANs and account numbers, ATM IDs, personal codes, emails, phones and reference numbers are replaced with tokens (`PERSON_1`, `IBAN_2`, …) before anything is sent – including inside free-text payment descriptions.
+- **Allow-list masking, fail closed.** In descriptions only known dictionary words, AML keywords, dates and amounts survive; everything else becomes `[REDACTED]`. If masking or the leak check fails, nothing is sent to AI (the summary still works).
+- **The token map stays in browser memory.** It cannot be serialized or copied, and is used only to restore names in the AI draft locally.
+- **The server trusts nothing.** `/api/narrative` re-validates the payload without the token map (schema, size, token formats, masked text) and sends only the exact checked body to the model.
+- **Zero-data-retention models only**, requested on every call; no models from providers that keep prompts.
+- **Analyst sees exactly what AI sees** and must confirm it before sending.
 
-   ```bash
-   npm run dev
-   ```
+Full rules, test links and known limitations: [`docs/masking-spec.md`](docs/masking-spec.md).
 
-   The starter kit should now be running on [localhost:3000](http://localhost:3000/).
+## Traceability
 
-6. This template comes with the default shadcn/ui style initialized. If you instead want other ui.shadcn styles, delete `components.json` and [re-install shadcn/ui](https://ui.shadcn.com/docs/installation/next)
+Every factual statement in the AI narrative must end with its source – row numbers (`[rows 4, 7]`), a counterparty token or the customer profile. The server checks every citation and warns about non-existent rows, paragraphs without a source, missing analyst-decision wording and decision-like phrases ("should be closed", "file a SAR"). The model is not allowed to compute new numbers – totals, statistics and flag reasons come from code.
 
-> Check out [the docs for Local Development](https://supabase.com/docs/guides/getting-started/local-development) to also run Supabase locally.
+## Tech stack
 
-## Feedback and issues
+Next.js (App Router, TypeScript) · Supabase (Auth; row-level security arrives with the investigation log – no database tables yet) · OpenRouter · Vercel · Vitest · GitHub Actions
 
-Please file feedback and issues over on the [Supabase GitHub org](https://github.com/supabase/supabase/issues/new/choose).
+## Run locally
 
-## More Supabase examples
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npx vitest run       # tests
+npx tsc --noEmit     # typecheck
+```
 
-- [Next.js Subscription Payments Starter](https://github.com/vercel/nextjs-subscription-payments)
-- [Cookie-based Auth and the Next.js 13 App Router (free course)](https://youtube.com/playlist?list=PL5S4mPUpp4OtMhpnp93EFSo42iQ40XjbF)
-- [Supabase Auth and the Next.js App Router](https://github.com/supabase/supabase/tree/master/examples/auth/nextjs)
+Requires your own Supabase project and OpenRouter API key in `.env.local` (never committed). Without Supabase configuration the app blocks access instead of skipping authentication.
+
+## How this is built
+
+We are two co-founders: one builds the product, the other brings hands-on AML analyst experience from e-money and crypto companies and leads the conversations with analysts. We shape the product together from those conversations. The code is written with [Claude Code](https://claude.com/claude-code) as the coding agent, under strict guardrails:
+
+- **[`CLAUDE.md`](CLAUDE.md)** – the non-negotiable product and security rules the agent works by.
+- **Small branches and PRs** – one feature per branch; every PR runs CI (tests, typecheck, lint, build).
+- **Independent review** – a fresh session with a separate reviewer agent and security scanners reviews each change before merge.
+- **Hard guardrails, not just instructions** – pushing and merging always require explicit human approval, and a hook blocks the agent from finishing while tests or typecheck fail.
+- **A human merges.** Nothing reaches `main` without the maintainer's approval.
+
+## Roadmap
+
+See [`docs/roadmap.md`](docs/roadmap.md).
+
+## License
+
+Copyright © 2026 the authors. All rights reserved. The code is published for reference and review; no permission is granted to use, copy, modify or distribute it without written consent.

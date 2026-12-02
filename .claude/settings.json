@@ -35,6 +35,31 @@
       "Bash(git rebase*)",
       "Bash(git push*--force*)",
       "Bash(git push* -f*)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe",
+            "args": [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-check.ps1"
+            ],
+            "timeout": 600
+          }
+        ]
+      }
     ]
   }
 }

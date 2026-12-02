@@ -45,3 +45,6 @@ AGENTS.md
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Claude Code Stop hook fingerprint
+.claude/hooks/.last-pass

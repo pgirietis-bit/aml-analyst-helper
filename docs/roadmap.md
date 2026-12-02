@@ -19,12 +19,12 @@ Built in small stages: each stage is one or more small pull requests, each revie
 - **Browser-side masking** – allow-list masking of descriptions, consistent tokens across all columns, leak check, fail closed. Specification: [`masking-spec.md`](masking-spec.md).
 - **Safe sending** – only payloads produced by the masking step can be sent; the token map cannot be serialized or copied.
 - **AI narrative draft** – structured narrative with row citations, server-side re-validation of the payload, citation checks, rate limiting, zero-data-retention models only.
-- **Security foundations** – nonce-based Content Security Policy, authentication that fails closed, one server-only data-access module enforced by tests, invite-only access.
+- **Security foundations** – nonce-based Content Security Policy, authentication that fails closed, one server-only data-access module enforced by tests, invite-only access (public sign-up disabled in Supabase; the app has no sign-up form).
 - **Engineering guardrails** – CI on every pull request (tests, typecheck, lint, build); push and merge always need human approval; a hook blocks the coding agent from finishing while tests or typecheck fail.
 
 ## Next
 
-1. **Narrative v2** – code-computed country statistics and payment frequency; "Major / Minor red flag" summary; Incoming and Outgoing sections; possible typology hints based only on flags and keywords; citations as small numbered references that don't get in the way of reading.
+1. **Narrative v2** – code-computed country statistics and payment frequency; Trigger rewritten as one-sentence "Major / Minor red flag"; Activity split into Incoming and Outgoing; possible typology hints based only on flags and keywords; citations as small numbered references that don't get in the way of reading.
 2. **Synthetic test generator** – thousands of fictional cases with an answer key (which flags must fire, which identifiers must never reach AI), run on every pull request; browser tests in CI; harder pass-through cases; measuring the known limitation of company names made only of dictionary words.
 3. **Investigation log** – saved cases (masked only) with row-level security and SQL migrations, case history, an audit trail of who did what, "Delete my data", and a shared rate limit.
 4. **Analyst's own narrative template** – each analyst uploads their template once; AI follows its structure, with the same citation rules. Templates are checked for identifiers before saving.

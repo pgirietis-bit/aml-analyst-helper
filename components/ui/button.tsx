@@ -9,16 +9,19 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // The primary action: one per screen, in the footer. Daylight's lime needs its ink border
+        // (1.15:1 against the page otherwise); in the other colourways the border matches the fill.
         default:
-          "bg-primary text-primary-foreground shadow hover:bg-primary/90",
+          "border-[1.5px] border-primary-border bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
+        // Destructive actions are ink, never red: red only ever means high risk.
         destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
-          "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
+          "border border-input bg-card hover:bg-accent hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-link underline underline-offset-[3px] hover:text-foreground",
       },
       size: {
         default: "h-9 px-4 py-2",

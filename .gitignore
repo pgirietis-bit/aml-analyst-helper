@@ -51,3 +51,7 @@ next-env.d.ts
 
 # local decision notes (not committed)
 docs/decisions.md
+
+# local design handoff notes (not committed)
+docs/design/handoff.md
+docs/design/website-handoff.md

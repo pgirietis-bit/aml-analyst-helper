@@ -22,6 +22,7 @@ const MESSAGES: Record<string, string> = {
   timeout: "The AI model did not answer in time. Try again.",
   upstream: "The AI service returned an error. Try again later.",
   empty: "The AI model returned an empty draft. Try again.",
+  "cut-off": "Draft was cut off – send again",
 };
 const GENERIC = "The draft could not be created. Try again.";
 

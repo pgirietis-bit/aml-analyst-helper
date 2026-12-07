@@ -14,6 +14,7 @@ import { NARRATIVE_LIMITS } from "../narrative/validate-payload";
 vi.mock("server-only", () => ({}));
 const { handleNarrativeRequest } = await import("../narrative/handler");
 const { sendNarrativeRequest } = await import("../send-narrative");
+const { requestNarrativeDraft } = await import("../narrative/openrouter");
 type Deps = Parameters<typeof handleNarrativeRequest>[1];
 
 const URL_ = "https://app.example/api/narrative";
@@ -195,6 +196,15 @@ describe("/api/narrative handler", () => {
     const { status, body } = await call(post(safeBody()), d);
     expect(status).toBe(504);
     expect(body).toEqual({ ok: false, error: "timeout" });
+  });
+
+  it("answers a cut-off model reply with an error and none of the partial text", async () => {
+    const modelReply = { choices: [{ finish_reason: "length", message: { content: "## Summary\nPayments each within" } }] };
+    const fetchImpl = (async () => new Response(JSON.stringify(modelReply))) as unknown as typeof fetch;
+    const d = deps({ requestDraft: (body) => requestNarrativeDraft(body, { apiKey: "test-key", model: "vendor/model" }, fetchImpl) });
+    const { status, body } = await call(post(safeBody()), d);
+    expect(status).toBe(502);
+    expect(body).toEqual({ ok: false, error: "cut-off" });
   });
 
   it("returns warnings for a draft with a made-up row", async () => {

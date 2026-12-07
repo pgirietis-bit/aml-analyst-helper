@@ -48,6 +48,7 @@ describe("sendNarrativeRequest", () => {
       ok: false,
       message: "Too many requests. Wait a few minutes and try again.",
     });
+    expect(await call(jsonResponse({ ok: false, error: "cut-off" }, 502))).toEqual({ ok: false, message: "Draft was cut off – send again" });
     expect(await call(jsonResponse({ ok: false, error: "constructor" }, 400))).toEqual({
       ok: false,
       message: "The draft could not be created. Try again.",

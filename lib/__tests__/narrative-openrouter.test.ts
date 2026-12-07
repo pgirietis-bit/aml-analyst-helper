@@ -7,8 +7,8 @@ const { buildOpenRouterRequest, requestNarrativeDraft, MAX_DRAFT_LENGTH } = awai
 const ENV = { apiKey: "test-key", model: "vendor/model-1.0" };
 const BODY = '{"profile":{}}';
 
-const reply = (content: unknown, status = 200) =>
-  vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status }));
+const reply = (content: unknown, finish_reason: unknown = "stop") =>
+  vi.fn(async () => new Response(JSON.stringify({ choices: [{ finish_reason, message: { content } }] })));
 
 describe("buildOpenRouterRequest", () => {
   it("always asks for zero data retention and no data collection", () => {
@@ -63,8 +63,41 @@ describe("requestNarrativeDraft", () => {
     expect(await requestNarrativeDraft(BODY, ENV, throwing as unknown as typeof fetch)).toEqual({ ok: false, error: "upstream" });
   });
 
-  it("cuts a very long reply", async () => {
-    const r = await requestNarrativeDraft(BODY, ENV, reply("a".repeat(MAX_DRAFT_LENGTH + 50)) as unknown as typeof fetch);
-    expect(r.ok && r.text.length).toBe(MAX_DRAFT_LENGTH);
+  it.each<[string, unknown]>([
+    ["length", "## Summary\nPayments each within"],
+    ["length", ""],
+    ["length", null],
+    ["content_filter", "## Summary\nPayments each within"],
+    ["error", "## Summary\nPayments each within"],
+    ["tool_calls", "## Summary\nPayments each within"],
+  ])("returns cut-off and no text for finish_reason %s with content %j", async (finishReason, content) => {
+    const r = await requestNarrativeDraft(BODY, ENV, reply(content, finishReason) as unknown as typeof fetch);
+    expect(r).toEqual({ ok: false, error: "cut-off" });
+  });
+
+  it("returns cut-off when finish_reason is missing", async () => {
+    const noReason = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: "Text" } }] })));
+    expect(await requestNarrativeDraft(BODY, ENV, noReason as unknown as typeof fetch)).toEqual({ ok: false, error: "cut-off" });
+  });
+
+  it("returns empty for a reply without choices", async () => {
+    const none = vi.fn(async () => new Response(JSON.stringify({ error: { code: 502 } })));
+    expect(await requestNarrativeDraft(BODY, ENV, none as unknown as typeof fetch)).toEqual({ ok: false, error: "empty" });
+  });
+
+  it("accepts a reply of the maximum length and refuses a longer one", async () => {
+    const call = (length: number) => requestNarrativeDraft(BODY, ENV, reply("a".repeat(length)) as unknown as typeof fetch);
+    expect((await call(MAX_DRAFT_LENGTH)).ok).toBe(true);
+    expect(await call(MAX_DRAFT_LENGTH + 1)).toEqual({ ok: false, error: "cut-off" });
+  });
+
+  it("reports a timeout that happens while the reply is read", async () => {
+    const slow = vi.fn(async () => ({
+      ok: true,
+      json: async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      },
+    }));
+    expect(await requestNarrativeDraft(BODY, ENV, slow as unknown as typeof fetch)).toEqual({ ok: false, error: "timeout" });
   });
 });

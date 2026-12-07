@@ -35,5 +35,6 @@ Built in small stages: each stage is one or more small pull requests, each revie
 
 - Column mapping, so exports from different AML / back-office systems work without reformatting.
 - Adverse media search support.
+- Mixed-currency ranking: top counterparties are ranked by totals summed across currencies without conversion.
 - Model comparison across zero-data-retention providers, including EU-based options.
 - Compliance documentation for customers: data processing agreement, list of subprocessors, AI Act transparency assessment, security overview.

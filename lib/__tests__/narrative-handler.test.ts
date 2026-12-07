@@ -203,10 +203,13 @@ describe("/api/narrative handler", () => {
     const fetchImpl = (async () => new Response(JSON.stringify(modelReply))) as unknown as typeof fetch;
     const d = deps({ requestDraft: (body) => requestNarrativeDraft(body, { apiKey: "test-key", model: "vendor/model" }, fetchImpl) });
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    const { status, body } = await call(post(safeBody()), d);
-    info.mockRestore();
-    expect(status).toBe(502);
-    expect(body).toEqual({ ok: false, error: "cut-off" });
+    try {
+      const { status, body } = await call(post(safeBody()), d);
+      expect(status).toBe(502);
+      expect(body).toEqual({ ok: false, error: "cut-off" });
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it("returns warnings for a draft with a made-up row", async () => {

@@ -175,7 +175,7 @@ Updated in the same commit as the payload change:
 
 - §1: `AiPayload` includes `insights`.
 - §2: new group "Derived from the masked payload": what `insights` holds and why it cannot carry an original value.
-- §7: leak check walks `insights`. `redFlags.*.label` must equal the config string for its id and severity (anything else is a leak), handled like flag reasons. New field names (including `byCurrency`, `total`, `rowCount`) in `KNOWN_FIELDS` (`lib/safe-to-send.ts`) and `FIELD_LABELS` (`lib/ai-view.ts`).
+- §7: leak check walks `insights`. `redFlags.*.label` must equal the config string for its id and severity (anything else is a leak), handled like flag reasons. New field names (including `byCurrency`, `total`, `rowCount`) in `KNOWN_FIELDS` (`lib/mask.ts`) and `FIELD_LABELS` (`lib/ai-view.ts`).
 - §9: golden files include `insights`.
 - §11: the server recomputes `insights`.
 

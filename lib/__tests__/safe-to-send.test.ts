@@ -369,7 +369,7 @@ describe("payees named like our own field names and flag labels", () => {
     return result.locations.map((l) => `${l.path.join(".")} ${l.kinds.join(",")}`);
   };
 
-  it.each(["John Major", "Anna Minor", "Label"])("%s does not block the case", (name) => {
+  it.each(["John Major", "Minor", "Label"])("%s does not block the case", (name) => {
     const { masked } = caseWith(name);
     expect(masked.insights.redFlags.minor).not.toBeNull();
     expect(createSafeToSend(masked).ok).toBe(true);

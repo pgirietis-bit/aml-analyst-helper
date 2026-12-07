@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { computeInsights } from "../case-insights";
 import { computeFlags } from "../flags";
-import { checkLeaks, maskCase, TokenMap, type AiPayload } from "../mask";
+import { checkLeaks, isPayloadField, KNOWN_FIELDS, maskCase, TokenMap, type AiPayload, type PayloadPath } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { assertSafeToSend, createSafeToSend, isSafeToSend } from "../safe-to-send";
 import { buildCounterpartySummary } from "../summary";
@@ -397,6 +397,35 @@ describe("payees named like our own field names and flag labels", () => {
       (masked.insights as unknown as Record<string, unknown>)[key] = 1;
       expect(leaksOf(masked)).toEqual(["insights.(data key).(key) PERSON"]);
     }
+  });
+
+  it.each(["Label", "Minor"])("still finds %s as a field-named key at an unexpected path", (name) => {
+    const key = name.toLowerCase();
+    const places: [(p: AiPayload) => object, string][] = [
+      [(p) => p.profile, `profile.${key}.(key)`],
+      [(p) => p.transactions[0], `transactions.0.${key}.(key)`],
+      [(p) => p.summary.totals.inTotals, `summary.totals.inTotals.${key}.(key)`],
+      [(p) => p.insights, `insights.${key}.(key)`],
+    ];
+    for (const [target, path] of places) {
+      const { masked } = caseWith(name);
+      (target(masked) as Record<string, unknown>)[key] = 1;
+      expect(leaksOf(masked)).toEqual([`${path} PERSON`]);
+    }
+  });
+
+  it.each(DEMO_FILES)("lists every field of the %s payload at its place", (file) => {
+    const misplaced: string[] = [];
+    const walk = (value: unknown, path: PayloadPath) => {
+      if (value === null || typeof value !== "object") return;
+      for (const [k, v] of Object.entries(value)) {
+        const step = Array.isArray(value) ? Number(k) : k;
+        if (typeof step === "string" && KNOWN_FIELDS.has(step) && !isPayloadField(path, step)) misplaced.push([...path, step].join("."));
+        walk(v, [...path, step]);
+      }
+    };
+    walk(demo(file).masked, []);
+    expect(misplaced).toEqual([]);
   });
 
   it("still finds a name in a tampered label", () => {

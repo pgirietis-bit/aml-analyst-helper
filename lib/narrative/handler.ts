@@ -19,7 +19,8 @@ export type NarrativeErrorCode =
   | "not-configured"
   | "timeout"
   | "upstream"
-  | "empty";
+  | "empty"
+  | "cut-off";
 
 export type NarrativeResponse =
   | { ok: true; draft: string; warnings: CitationWarning[]; model: string }
@@ -44,6 +45,7 @@ const STATUS: Record<NarrativeErrorCode, number> = {
   timeout: 504,
   upstream: 502,
   empty: 502,
+  "cut-off": 502,
 };
 
 const json = (body: NarrativeResponse, status = 200) =>

@@ -75,12 +75,19 @@ describe("requestNarrativeDraft", () => {
     ["length", "## Summary\nPayments each within"],
     ["length", ""],
     ["length", null],
-    ["content_filter", "## Summary\nPayments each within"],
-    ["error", "## Summary\nPayments each within"],
-    ["tool_calls", "## Summary\nPayments each within"],
+    ["something_new", "## Summary\nPayments each within"],
   ])("returns cut-off and no text for finish_reason %s with content %j", async (finishReason, content) => {
     const r = await requestNarrativeDraft(BODY, ENV, reply(content, finishReason) as unknown as typeof fetch);
     expect(r).toEqual({ ok: false, error: "cut-off" });
+  });
+
+  it.each<[string, unknown]>([
+    ["content_filter", "## Summary\nPayments each within"],
+    ["error", "## Summary\nPayments each within"],
+    ["tool_calls", "## Summary\nPayments each within"],
+  ])("returns upstream and no text for finish_reason %s with content %j", async (finishReason, content) => {
+    const r = await requestNarrativeDraft(BODY, ENV, reply(content, finishReason) as unknown as typeof fetch);
+    expect(r).toEqual({ ok: false, error: "upstream" });
   });
 
   it("returns cut-off when finish_reason is missing", async () => {

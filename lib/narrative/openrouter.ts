@@ -44,10 +44,14 @@ function logCall(reply: Reply | undefined): void {
   );
 }
 
+/** Finish reasons where sending again is not the answer to a cut-off: reported as a service error. */
+const FAILED_REASONS: readonly unknown[] = ["content_filter", "error", "tool_calls"];
+
 /** Only a reply the model finished by itself ("stop") is a draft; partial text is never passed on. */
 function toDraft(data: Reply, model: string): DraftResult {
   const choice = data.choices?.[0];
   if (!choice) return { ok: false, error: "empty" };
+  if (FAILED_REASONS.includes(choice.finish_reason)) return { ok: false, error: "upstream" };
   if (choice.finish_reason !== "stop") return { ok: false, error: "cut-off" };
   const text = choice.message?.content;
   if (typeof text !== "string" || text.trim() === "") return { ok: false, error: "empty" };

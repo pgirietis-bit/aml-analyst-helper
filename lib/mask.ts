@@ -2,6 +2,7 @@
 // sent to a server to be masked.
 import "client-only";
 
+import { computeInsights, type CaseInsights } from "./case-insights";
 import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { copyReason, counterpartyKey, isUnknownCounterparty, isValidReason, renderReason } from "./flags";
@@ -149,7 +150,8 @@ export type MaskedProfile = {
 };
 
 /**
- * Everything that is sent to AI: the masked profile, summary, flags and transactions. It is
+ * Everything that is sent to AI: the masked profile, summary, flags, transactions and the
+ * statistics computed from the masked transactions and flags (lib/case-insights.ts). It is
  * built only by maskCase and only becomes sendable through createSafeToSend (lib/safe-to-send.ts).
  */
 export type AiPayload = {
@@ -157,6 +159,7 @@ export type AiPayload = {
   summary: MaskedSummary;
   flags: MaskedFlag[];
   transactions: MaskedTransaction[];
+  insights: CaseInsights;
 };
 
 // ---------- text normalisation ----------
@@ -792,7 +795,7 @@ export function maskCase(
     ...(f.keywords ? { keywords: f.keywords.filter((k) => AML_KEYWORD_PHRASES.has(k.toLowerCase())) } : {}),
   });
 
-  const masked: AiPayload = {
+  const payload: Omit<AiPayload, "insights"> = {
     transactions: transactions.map(maskTx),
     summary: {
       counterparties: summary.counterparties.map((cp) => ({
@@ -826,6 +829,8 @@ export function maskCase(
       businessActivity: m.maskText(profile.businessActivity),
     },
   };
+  // From the masked rows and flags only, and before the payload is issued, so the leak check covers it.
+  const masked: AiPayload = { ...payload, insights: computeInsights(payload.transactions, payload.flags) };
 
   issuedPayloads.set(masked, m.tokenMap);
   return { masked, tokenMap: m.tokenMap };
@@ -864,6 +869,68 @@ export function unmask(text: string, tokenMap: TokenMap): string {
 }
 
 // ---------- leak check ----------
+
+const TRANSACTION_FIELDS = [
+  "rowNumber", "date", "direction", "amount", "currency", "counterpartyName", "counterpartyIban",
+  "counterpartyCountry", "paymentType", "paymentDesc", "paymentStatus", "isAtm",
+];
+const FLAG_FIELDS = ["id", "severity", "reason", "reasonTemplate", "reasonParams", "rowNumbers", "counterpartyKey", "keywords"];
+const COUNTRY_STATS_FIELDS = ["countryCount", "byCurrency", "unknownCount", "invalidCount"];
+const RED_FLAG_FIELDS = ["id", "severity", "label", "rowNumbers"];
+
+/** The flags are in three places; some of their reason parameters share a name with a payload field. */
+const flagPaths = (path: string): [string, string[]][] => [
+  [path, FLAG_FIELDS],
+  [`${path}.reasonParams`, ["amount", "currency", "country", "direction", "keywords"]],
+];
+
+/** The field names of the masked payload by the path of their object (array indexes written as `#`). */
+const FIELD_PATHS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  (
+    [
+      ["", ["profile", "summary", "flags", "transactions", "insights"]],
+      ["profile", ["riskLevel", "country", "businessActivity"]],
+      ["transactions.#", TRANSACTION_FIELDS],
+      ["summary", ["counterparties", "totals", "excluded", "accountFlags"]],
+      ["summary.excluded.#", TRANSACTION_FIELDS],
+      ["summary.totals", ["inCount", "inTotals", "outCount", "outTotals"]],
+      ["summary.counterparties.#", [
+        "key", "name", "country", "paymentTypes", "inCount", "inTotals", "outCount", "outTotals", "firstDate", "lastDate", "flags",
+      ]],
+      ...flagPaths("flags.#"),
+      ...flagPaths("summary.accountFlags.#"),
+      ...flagPaths("summary.counterparties.#.flags.#"),
+      ["insights", ["countries", "frequency", "topCounterparties", "redFlags", "cardWithdrawalRows"]],
+      ["insights.countries", ["in", "out"]],
+      ...["in", "out"].flatMap((direction): [string, string[]][] => [
+        [`insights.countries.${direction}`, COUNTRY_STATS_FIELDS],
+        [`insights.countries.${direction}.byCurrency.#`, ["currency", "countries", "moreCountries"]],
+        [`insights.countries.${direction}.byCurrency.#.countries.#`, ["country", "total", "rowCount", "rowNumbers"]],
+      ]),
+      ["insights.frequency.#", [
+        "counterpartyKey", "direction", "shortestDays", "medianDays", "longestDays", "rowCount", "rowNumbers",
+      ]],
+      ["insights.topCounterparties", ["in", "out"]],
+      ["insights.redFlags", ["major", "minor"]],
+      ["insights.redFlags.major", RED_FLAG_FIELDS],
+      ["insights.redFlags.minor", RED_FLAG_FIELDS],
+    ] as [string, string[]][]
+  ).map(([path, fields]) => [path, new Set(fields)]),
+);
+
+/** Names of all fields of the masked payload. Any other key in a path could be a leaked value (lib/safe-to-send.ts). */
+export const KNOWN_FIELDS: ReadonlySet<string> = new Set([...FIELD_PATHS.values()].flatMap((fields) => [...fields]));
+
+const pathShape = (path: PayloadPath) => path.map((step) => (typeof step === "number" ? "#" : step)).join(".");
+
+/**
+ * True when `key` is a field of the object at `path`. Only then is the key our own word, in which
+ * names are not searched; the same word anywhere else could be a value used as a key.
+ */
+export const isPayloadField = (path: PayloadPath, key: string) => FIELD_PATHS.get(pathShape(path))?.has(key) ?? false;
+
+/** The token types that are names. */
+const NAME_KINDS = new Set<TokenKind>(["PERSON", "COMPANY", "PARTY"]);
 
 /** Aho-Corasick matcher: finds all needles in a text in one pass over its characters. */
 class MultiMatcher {
@@ -979,11 +1046,26 @@ const isRenderedReason = (o: object) => {
   return typeof reason === "string" && isValidReason(o) && renderReason(o) === reason;
 };
 
+/** The two objects in `insights` that carry a flag label. */
+const isRedFlagPath = (path: PayloadPath) =>
+  path.length === 3 && path[0] === "insights" && path[1] === "redFlags" && (path[2] === "major" || path[2] === "minor");
+
+/** True when a red flag's `label` is exactly the configured string for its id and severity. */
+const isConfiguredLabel = (o: object) => {
+  const { id, severity, label } = o as { id?: unknown; severity?: unknown; label?: unknown };
+  return (
+    typeof id === "string" && Object.prototype.hasOwnProperty.call(flagsConfig.flagLabels, id) &&
+    (severity === "red" || severity === "yellow") && label === flagsConfig.flagLabels[id as FlagId][severity]
+  );
+};
+
 /**
- * How a string is checked: "text" for everything; "reason" for a verified flag reason (no digit
- * counting, names are still searched); "bad-reason" marks a flag whose reason is not its rendered template.
+ * How a string is checked: "text" for everything; "fixed" for a field name as a key at its place or a
+ * verified red flag label (our own words: names are not searched); "reason" for a verified flag
+ * reason (no digit counting, names are still searched); "bad-reason" marks a reason or label that is
+ * not its rendered template or configured string.
  */
-type StringMode = "text" | "reason" | "bad-reason" | "date" | "bad-date";
+type StringMode = "text" | "fixed" | "reason" | "bad-reason" | "date" | "bad-date";
 
 /**
  * The payload fields that hold a date, by their full path (array indexes written as `#`), and
@@ -997,7 +1079,7 @@ const DATE_PATHS: ReadonlyMap<string, "required" | "nullable"> = new Map([
   ["summary.counterparties.#.firstDate", "nullable"],
   ["summary.counterparties.#.lastDate", "nullable"],
 ]);
-const datePathKind = (path: PayloadPath) => DATE_PATHS.get(path.map((step) => (typeof step === "number" ? "#" : step)).join("."));
+const datePathKind = (path: PayloadPath) => DATE_PATHS.get(pathShape(path));
 
 /** Exactly `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, a real calendar day, nothing else (upper-case T, no seconds, no zone). */
 const STRICT_PAYLOAD_DATE = /^((?:19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:T([01]\d|2[0-3]):[0-5]\d)?$/;
@@ -1049,15 +1131,17 @@ function walkStrings(
     let i = 0;
     for (const item of payload) child(i++, item);
   } else {
-    const flag = isFlagLike(payload);
-    const rendered = flag && isRenderedReason(payload);
+    // The field of this object that must be our own fixed text, and whether it is.
+    const fixedField = isRedFlagPath(path) ? "label" : isFlagLike(payload) ? "reason" : null;
+    const verified = fixedField !== null && (fixedField === "label" ? isConfiguredLabel(payload) : isRenderedReason(payload));
     for (const [k, v] of Object.entries(payload)) {
+      const keyMode = isPayloadField(path, k) ? "fixed" : "text";
       path.push(k, "(key)");
-      visit(k, path, "text");
+      visit(k, path, keyMode);
       path.length -= 2;
-      if (flag && k === "reason") {
+      if (k === fixedField) {
         path.push(k);
-        if (rendered) visit(v as string, path, "reason");
+        if (verified) visit(v as string, path, fixedField === "label" ? "fixed" : "reason");
         else {
           visit("", path, "bad-reason");
           walkStrings(v, visit, path, seen);
@@ -1097,6 +1181,9 @@ export type LeakReport = {
  * Independently of the token map, any number (digit groups joined across anything that is not a
  * letter or digit) with at least `minLeakPlainDigits` digits is a leak of type NUMBER, unless it is
  * a standalone strict date (own pattern, see LEAK_CHECK_DATE): for example a personal code.
+ *
+ * Field names used as keys at their place in the payload, and verified red flag labels, are not
+ * searched for names.
  *
  * Flag reasons: each must equal the text rendered from its template id and validated parameters
  * (lib/flags.ts). Then its digits are not counted (names are still searched); otherwise it is a
@@ -1178,6 +1265,8 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     if (mode === "reason") folded = folded.replace(/\d/g, " ");
     words.search(wordForm(folded), (id) => ids.add(id));
     compact.search(compactForm(folded), (id) => ids.add(id));
+    // "Major" or "Label" as a payee must not match our own field name or flag label.
+    if (mode === "fixed") for (const id of ids) if (NAME_KINDS.has(needles[id].kind)) ids.delete(id);
     if (mode === "text") {
       for (const run of folded.replace(LEAK_CHECK_DATE, " x ").match(LEAK_CHECK_NUMBER) ?? []) {
         const digits = digitsOnly(run);

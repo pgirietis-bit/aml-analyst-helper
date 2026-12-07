@@ -7,12 +7,14 @@
 //   - every identifier field holds only a token (PERSON_1, IBAN_2, ...), a placeholder or nothing;
 //   - every free-text field (descriptions, payment types, business activity) contains only tokens,
 //     [REDACTED], allowed words, numbers of at most 4 digits and strict standalone dates;
-//   - every flag reason is exactly the text rendered from its template and parameters.
+//   - every flag reason is exactly the text rendered from its template and parameters;
+//   - `insights` is exactly what lib/case-insights.ts computes from the transactions and flags.
 // Error messages hold only paths and fixed words, never a value from the payload.
 //
 // The word lists, the date pattern and the token kinds mirror lib/mask.ts and lib/mask-config.ts
 // (which are browser-only). lib/__tests__/narrative-validate.test.ts fails if they drift apart.
 
+import { computeInsights, firstDifferencePath } from "../case-insights";
 import { isCountryCode } from "../country-codes";
 import { isCurrencyCode, CURRENCY_CODES } from "../currency-codes";
 import { isValidReason, renderReason } from "../flags";
@@ -161,7 +163,10 @@ export type ValidPayload = {
   transactionCount: number;
 };
 
-export type ValidationResult = { ok: true; value: ValidPayload } | { ok: false; errors: string[] };
+export type ValidationResult =
+  | { ok: true; value: ValidPayload }
+  /** `insightsMismatch`: the first differing field of `insights` (field names and indexes only). */
+  | { ok: false; errors: string[]; insightsMismatch?: string };
 
 /** Stops collecting after this many errors: one is enough to refuse, a few help debugging. */
 const MAX_ERRORS = 20;
@@ -360,7 +365,7 @@ class Checker {
   }
 
   payload(v: unknown) {
-    if (!this.object(v, "payload", ["profile", "summary", "flags", "transactions"])) return;
+    if (!this.object(v, "payload", ["profile", "summary", "flags", "transactions", "insights"])) return;
 
     if (this.object(v.profile, "profile", ["riskLevel", "country", "businessActivity"])) {
       this.oneOf(v.profile.riskLevel, ["", "low", "medium", "high", REDACTED], "profile.riskLevel");
@@ -412,5 +417,21 @@ export function validateNarrativePayload(body: unknown): ValidationResult {
     return { ok: false, errors: ["payload: could not be checked"] };
   }
   if (c.errors.length > 0) return { ok: false, errors: c.errors };
+  // Only now, when the transactions and flags have the right shape: the statistics are computed
+  // again and must be the same text, so no number, token, field or order can differ.
+  try {
+    const { transactions, flags, insights } = body as Record<"transactions" | "flags" | "insights", unknown>;
+    const [rows, raised] = [transactions, flags] as Parameters<typeof computeInsights>;
+    const computed = computeInsights(rows, raised);
+    if (JSON.stringify(insights) !== JSON.stringify(computed)) {
+      return {
+        ok: false,
+        errors: ["insights: does not match the transactions and flags"],
+        insightsMismatch: firstDifferencePath(insights, computed) ?? "(root)",
+      };
+    }
+  } catch {
+    return { ok: false, errors: ["insights: could not be checked"] };
+  }
   return { ok: true, value: { rowNumbers: c.rowNumbers, tokens: c.tokens, transactionCount: total } };
 }

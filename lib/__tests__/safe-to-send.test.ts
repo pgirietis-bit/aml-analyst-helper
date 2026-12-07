@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { computeInsights } from "../case-insights";
 import { computeFlags } from "../flags";
-import { checkLeaks, maskCase, TokenMap, type AiPayload } from "../mask";
+import { checkLeaks, isPayloadField, KNOWN_FIELDS, maskCase, TokenMap, type AiPayload, type PayloadPath } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { assertSafeToSend, createSafeToSend, isSafeToSend } from "../safe-to-send";
 import { buildCounterpartySummary } from "../summary";
@@ -97,6 +98,7 @@ describe("createSafeToSend", () => {
       summary: { counterparties: [], totals: { inCount: 0, inTotals: {}, outCount: 0, outTotals: {} }, excluded: [], accountFlags: [] },
       flags: [],
       transactions: [],
+      insights: computeInsights([], []),
     };
     // A leaking hand-built payload, with names in it, must never become a SafeToSend either.
     const leaking: AiPayload = { ...handBuilt, profile: { ...handBuilt.profile, businessActivity: "Ivan Petrov, LT121000011101001000" } };
@@ -243,7 +245,7 @@ describe("the masked profile", () => {
 
   it("has no account holder name field: only the fixed profile fields are sent", () => {
     expect(Object.keys(demo().masked.profile)).toEqual(["riskLevel", "country", "businessActivity"]);
-    expect(Object.keys(demo().masked).sort()).toEqual(["flags", "profile", "summary", "transactions"]);
+    expect(Object.keys(demo().masked).sort()).toEqual(["flags", "insights", "profile", "summary", "transactions"]);
   });
 });
 
@@ -311,5 +313,124 @@ describe("the strict date check in the leak check", () => {
     // A valid date at a date path is clean.
     expect(run((m) => { m.summary.counterparties[0].lastDate = "2026-08-02T08:30"; })).toEqual([]);
     expect(run((m) => { m.summary.excluded.push({ ...m.transactions[0], date: "2026-08-02" }); })).toEqual([]);
+  });
+});
+
+describe("insights in the leak check", () => {
+  it("covers insights, and reports locations with the insight field names", () => {
+    const { masked } = demo();
+    masked.insights.topCounterparties.in[0] = "Ivan Petrov";
+    masked.insights.countries.in.byCurrency[0].countries[0].country = "Ivan Petrov";
+    const result = createSafeToSend(masked);
+    if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+    expect(result.locations.map((l) => l.path)).toEqual([
+      ["insights", "countries", "in", "byCurrency", 0, "countries", 0, "country"],
+      ["insights", "topCounterparties", "in", 0],
+    ]);
+    expect(hasRaw(result)).toBe(false);
+  });
+
+  it("accepts the configured red flag labels and reports any other as a REASON leak", () => {
+    expect(createSafeToSend(demo().masked).ok).toBe(true);
+    for (const change of [{ label: "Pass-through of funds" }, { id: "F9" as never }, { severity: "green" as never }]) {
+      const { masked } = demo();
+      Object.assign(masked.insights.redFlags.major!, change);
+      const result = createSafeToSend(masked);
+      if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+      expect(result.locations).toEqual([{ path: ["insights", "redFlags", "major", "label"], kinds: ["REASON"] }]);
+    }
+  });
+
+  it("still searches an altered label for names", () => {
+    const { masked } = demo();
+    masked.insights.redFlags.minor!.label = "Ivan Petrov";
+    const result = createSafeToSend(masked);
+    if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+    expect(result.locations.flatMap((l) => l.kinds)).toEqual(["REASON", "PERSON"]);
+    expect(hasRaw(result)).toBe(false);
+  });
+});
+
+describe("payees named like our own field names and flag labels", () => {
+  const HEADER = "date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status";
+  /** A pass-through to a medium-risk country, so both red flags and their labels are in the payload. */
+  function caseWith(name: string, description = "x") {
+    const csv = [
+      HEADER,
+      `2026-03-01,IN,900,EUR,${name},-,LT,transfer,x,accepted`,
+      `2026-03-02,OUT,900,EUR,${name},-,AE,transfer,${description},accepted`,
+    ].join("\n");
+    const transactions = parseTransactionsCsv(csv).transactions;
+    return maskCase(transactions, buildCounterpartySummary(transactions), computeFlags(transactions), PROFILE);
+  }
+  const leaksOf = (masked: AiPayload) => {
+    const result = createSafeToSend(masked);
+    if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+    return result.locations.map((l) => `${l.path.join(".")} ${l.kinds.join(",")}`);
+  };
+
+  it.each(["John Major", "Minor", "Label"])("%s does not block the case", (name) => {
+    const { masked } = caseWith(name);
+    expect(masked.insights.redFlags.minor).not.toBeNull();
+    expect(createSafeToSend(masked).ok).toBe(true);
+  });
+
+  // Known limitation, present before insights (masking spec §11): other fixed text is still searched.
+  it.each([
+    ["Medium", ["flags.0.reason PERSON", "profile.riskLevel PERSON"]],
+    ["Through", ["flags.1.reasonTemplate PERSON"]],
+  ])("%s is still blocked by other fixed text, not by a label or field name", (name, expected) => {
+    const found = leaksOf(caseWith(name).masked);
+    expect(found).toEqual(expect.arrayContaining(expected));
+    expect(found.filter((f) => f.startsWith("insights") || f.includes("(key)"))).toEqual([]);
+  });
+
+  it("still finds such a name in a value", () => {
+    const { masked } = caseWith("Label");
+    masked.transactions[0].paymentDesc = "Label";
+    expect(leaksOf(masked)).toEqual(["transactions.0.paymentDesc PERSON"]);
+  });
+
+  it("still finds a name in an unknown key", () => {
+    for (const [name, key] of [["John Major", "John Major"], ["Label", "my label"]]) {
+      const { masked } = caseWith(name);
+      (masked.insights as unknown as Record<string, unknown>)[key] = 1;
+      expect(leaksOf(masked)).toEqual(["insights.(data key).(key) PERSON"]);
+    }
+  });
+
+  it.each(["Label", "Minor"])("still finds %s as a field-named key at an unexpected path", (name) => {
+    const key = name.toLowerCase();
+    const places: [(p: AiPayload) => object, string][] = [
+      [(p) => p.profile, `profile.${key}.(key)`],
+      [(p) => p.transactions[0], `transactions.0.${key}.(key)`],
+      [(p) => p.summary.totals.inTotals, `summary.totals.inTotals.${key}.(key)`],
+      [(p) => p.insights, `insights.${key}.(key)`],
+    ];
+    for (const [target, path] of places) {
+      const { masked } = caseWith(name);
+      (target(masked) as Record<string, unknown>)[key] = 1;
+      expect(leaksOf(masked)).toEqual([`${path} PERSON`]);
+    }
+  });
+
+  it.each(DEMO_FILES)("lists every field of the %s payload at its place", (file) => {
+    const misplaced: string[] = [];
+    const walk = (value: unknown, path: PayloadPath) => {
+      if (value === null || typeof value !== "object") return;
+      for (const [k, v] of Object.entries(value)) {
+        const step = Array.isArray(value) ? Number(k) : k;
+        if (typeof step === "string" && KNOWN_FIELDS.has(step) && !isPayloadField(path, step)) misplaced.push([...path, step].join("."));
+        walk(v, [...path, step]);
+      }
+    };
+    walk(demo(file).masked, []);
+    expect(misplaced).toEqual([]);
+  });
+
+  it("still finds a name in a tampered label", () => {
+    const { masked } = caseWith("Label");
+    masked.insights.redFlags.major!.label = "Label";
+    expect(leaksOf(masked)).toEqual(["insights.redFlags.major.label REASON", "insights.redFlags.major.label PERSON"]);
   });
 });

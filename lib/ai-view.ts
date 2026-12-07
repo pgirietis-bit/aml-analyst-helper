@@ -67,6 +67,16 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   paymentTypes: "payment types",
   inTotals: "IN totals",
   outTotals: "OUT totals",
+  insights: "statistics",
+  countries: "country statistics",
+  byCurrency: "country totals by currency",
+  total: "total",
+  rowCount: "payment count",
+  frequency: "payment frequency",
+  topCounterparties: "top counterparties",
+  redFlags: "red flags",
+  label: "flag label",
+  cardWithdrawalRows: "card withdrawal rows",
 };
 
 /** Row numbers and a readable field name for a payload path, e.g. ["transactions", 3, "paymentDesc"]. */

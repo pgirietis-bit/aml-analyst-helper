@@ -264,3 +264,20 @@ describe("error type and logging", () => {
     }
   });
 });
+
+describe("describePath for insights", () => {
+  it("names the statistics fields and their rows", () => {
+    const { transactions, summary } = demo();
+    const { masked } = maskCase(transactions, summary, computeFlags(transactions), PROFILE);
+    expect(describePath(["insights", "topCounterparties", "in", 0], masked).field).toBe("top counterparties");
+    expect(describePath(["insights", "redFlags", "major", "label"], masked)).toEqual({
+      rows: masked.insights.redFlags.major!.rowNumbers,
+      field: "flag label",
+    });
+    expect(describePath(["insights", "countries", "in", "byCurrency", 0, "countries", 0, "total"], masked)).toEqual({
+      rows: masked.insights.countries.in.byCurrency[0].countries[0].rowNumbers,
+      field: "total",
+    });
+    expect(describePath(["insights", "cardWithdrawalRows"], masked).field).toBe("card withdrawal rows");
+  });
+});

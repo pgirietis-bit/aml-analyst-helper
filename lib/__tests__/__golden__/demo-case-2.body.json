@@ -3153,5 +3153,259 @@
     "riskLevel": "medium",
     "country": "LT",
     "businessActivity": "Online shop"
+  },
+  "insights": {
+    "countries": {
+      "in": {
+        "countryCount": 9,
+        "byCurrency": [
+          {
+            "currency": "EUR",
+            "countries": [
+              {
+                "country": "PL",
+                "total": 1785,
+                "rowCount": 7,
+                "rowNumbers": [
+                  6,
+                  7,
+                  13,
+                  31,
+                  38,
+                  39,
+                  42
+                ]
+              },
+              {
+                "country": "US",
+                "total": 1560,
+                "rowCount": 9,
+                "rowNumbers": [
+                  4,
+                  8,
+                  9,
+                  12,
+                  18,
+                  29,
+                  32,
+                  37,
+                  47
+                ]
+              },
+              {
+                "country": "GB",
+                "total": 1345,
+                "rowCount": 7,
+                "rowNumbers": [
+                  10,
+                  15,
+                  22,
+                  25,
+                  34,
+                  41,
+                  46
+                ]
+              },
+              {
+                "country": "DE",
+                "total": 1200,
+                "rowCount": 7,
+                "rowNumbers": [
+                  3,
+                  5,
+                  24,
+                  27,
+                  36,
+                  40,
+                  51
+                ]
+              },
+              {
+                "country": "FR",
+                "total": 875,
+                "rowCount": 7,
+                "rowNumbers": [
+                  14,
+                  21,
+                  23,
+                  44,
+                  48,
+                  52,
+                  53
+                ]
+              }
+            ],
+            "moreCountries": 4
+          }
+        ],
+        "unknownCount": 0,
+        "invalidCount": 0
+      },
+      "out": {
+        "countryCount": 2,
+        "byCurrency": [
+          {
+            "currency": "EUR",
+            "countries": [
+              {
+                "country": "SK",
+                "total": 7865,
+                "rowCount": 6,
+                "rowNumbers": [
+                  11,
+                  20,
+                  28,
+                  35,
+                  43,
+                  50
+                ]
+              },
+              {
+                "country": "LT",
+                "total": 225,
+                "rowCount": 1,
+                "rowNumbers": [
+                  54
+                ]
+              }
+            ],
+            "moreCountries": 0
+          }
+        ],
+        "unknownCount": 0,
+        "invalidCount": 0
+      }
+    },
+    "frequency": [
+      {
+        "counterpartyKey": "IBAN_7",
+        "direction": "OUT",
+        "shortestDays": 2,
+        "medianDays": 4,
+        "longestDays": 5,
+        "rowCount": 6,
+        "rowNumbers": [
+          11,
+          20,
+          28,
+          35,
+          43,
+          50
+        ]
+      }
+    ],
+    "topCounterparties": {
+      "in": [
+        "ACCOUNT_8",
+        "IBAN_8",
+        "IBAN_20"
+      ],
+      "out": [
+        "IBAN_7",
+        "IBAN_39"
+      ]
+    },
+    "redFlags": {
+      "major": {
+        "id": "F3",
+        "severity": "red",
+        "label": "Many small inbound",
+        "rowNumbers": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          51,
+          52,
+          53
+        ]
+      },
+      "minor": {
+        "id": "F2",
+        "severity": "yellow",
+        "label": "Pass-through",
+        "rowNumbers": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          41,
+          42,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50
+        ]
+      }
+    },
+    "cardWithdrawalRows": [
+      54
+    ]
   }
 }

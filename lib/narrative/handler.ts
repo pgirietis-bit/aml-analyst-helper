@@ -128,7 +128,11 @@ export async function handleNarrativeRequest(request: Request, deps: NarrativeDe
     return fail("invalid-json");
   }
   const validation = validateNarrativePayload(parsed);
-  if (!validation.ok) return fail("invalid-payload");
+  if (!validation.ok) {
+    // A field path only, never a value: tells apart a stale or changed client from other refusals.
+    if (validation.insightsMismatch) console.warn(`insights mismatch ${validation.insightsMismatch}`);
+    return fail("invalid-payload");
+  }
   // Rejects duplicate keys (JSON.parse keeps only the last value), extra whitespace and other spellings.
   if (bodyText !== JSON.stringify(parsed)) return fail("invalid-payload");
 

@@ -22,18 +22,9 @@ export function counterpartyKey(t: Transaction): string {
   return name === "" ? `(unknown, row ${t.rowNumber})` : name;
 }
 
-const FLAG_LABELS: Record<Flag["id"], string> = {
-  F1: "High-risk country",
-  F2: "Pass-through",
-  F3: "Many small inbound",
-  F4: "Rejected / pending",
-  F5: "Keyword",
-};
-
 /** Short human-readable name of a flag. F1 follows its severity: red = high-risk, yellow = medium-risk. */
 export function flagLabel(flag: Pick<Flag, "id" | "severity">): string {
-  if (flag.id === "F1" && flag.severity === "yellow") return "Medium-risk country";
-  return FLAG_LABELS[flag.id];
+  return flagsConfig.flagLabels[flag.id][flag.severity];
 }
 
 /** "4,300.00 EUR": same format as the amounts shown in the UI. */

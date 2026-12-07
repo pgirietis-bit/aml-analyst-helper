@@ -25,6 +25,8 @@ Built in small stages: each stage is one or more small pull requests, each revie
 ## Next
 
 1. **Narrative v2** – code-computed country statistics and payment frequency; Trigger rewritten as one-sentence "Major / Minor red flag"; Activity split into Incoming and Outgoing; possible typology hints based only on flags and keywords; citations as small numbered references that don't get in the way of reading.
+   - Follow-up pull request: "Leak check: false positives on fixed reason/template/risk-level text".
+   - Rate limit refused narrative requests (before first real clients).
 2. **Synthetic test generator** – thousands of fictional cases with an answer key (which flags must fire, which identifiers must never reach AI), run on every pull request; browser tests in CI; harder pass-through cases; measuring the known limitation of company names made only of dictionary words.
 3. **Investigation log** – saved cases (masked only) with row-level security and SQL migrations, case history, an audit trail of who did what, "Delete my data", and a shared rate limit.
 4. **Analyst's own narrative template** – each analyst uploads their template once; AI follows its structure, with the same citation rules. Templates are checked for identifiers before saving.
@@ -35,5 +37,6 @@ Built in small stages: each stage is one or more small pull requests, each revie
 
 - Column mapping, so exports from different AML / back-office systems work without reformatting.
 - Adverse media search support.
+- Mixed-currency ranking: top counterparties are ranked by totals summed across currencies without conversion.
 - Model comparison across zero-data-retention providers, including EU-based options.
 - Compliance documentation for customers: data processing agreement, list of subprocessors, AI Act transparency assessment, security overview.

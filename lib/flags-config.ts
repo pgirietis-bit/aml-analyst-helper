@@ -2,6 +2,7 @@
 // changed without touching the flag logic in lib/flags.ts.
 
 import { deepFreeze } from "./deep-freeze";
+import type { FlagId } from "./types";
 
 /** Frozen: country names and keywords end up in flag reasons, so nothing may change them at runtime. */
 export const flagsConfig = deepFreeze({
@@ -26,6 +27,21 @@ export const flagsConfig = deepFreeze({
     yellowPayers: 10,
     redPayers: 20,
   },
+
+  /** Short human-readable name of each flag, by id and severity. */
+  flagLabels: {
+    F1: { red: "High-risk country", yellow: "Medium-risk country" },
+    F2: { red: "Pass-through", yellow: "Pass-through" },
+    F3: { red: "Many small inbound", yellow: "Many small inbound" },
+    F4: { red: "Rejected / pending", yellow: "Rejected / pending" },
+    F5: { red: "Keyword", yellow: "Keyword" },
+  },
+
+  /** Tie-break order when picking the major and minor red flag (lib/case-insights.ts). */
+  majorFlagOrder: ["F2", "F1", "F3", "F5", "F4"] as FlagId[],
+
+  /** OUT payment types that are a withdrawal to a card: lower case, words separated by one space. */
+  cardWithdrawalTypes: ["withdrawal to card"],
 
   /** Country code -> name, used only to make flag reasons readable. Unknown codes are shown as the code. */
   countryNames: {

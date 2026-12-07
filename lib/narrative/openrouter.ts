@@ -5,7 +5,8 @@ import { NARRATIVE_SYSTEM_PROMPT, narrativeUserMessage } from "./prompt";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const TIMEOUT_MS = 90_000;
-const MAX_OUTPUT_TOKENS = 3_000;
+/** Reasoning tokens count against this too, so it is far above what the draft itself needs. */
+const MAX_OUTPUT_TOKENS = 8_000;
 /** Longest draft passed on to the browser, in characters. */
 export const MAX_DRAFT_LENGTH = 20_000;
 /** An OpenRouter model id: "vendor/model" with letters, digits and . _ - : only. */
@@ -33,6 +34,8 @@ export function buildOpenRouterRequest(model: string, checkedBody: string) {
     ],
     temperature: 0.1,
     max_tokens: MAX_OUTPUT_TOKENS,
+    // A model without reasoning support ignores this, as long as provider.require_parameters is unset.
+    reasoning: { effort: "low" },
     provider: { zdr: true, data_collection: "deny" },
   };
 }

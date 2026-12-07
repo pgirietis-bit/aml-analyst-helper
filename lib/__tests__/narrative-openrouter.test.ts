@@ -16,6 +16,19 @@ describe("buildOpenRouterRequest", () => {
     expect(req.provider).toEqual({ zdr: true, data_collection: "deny" });
   });
 
+  it("limits reasoning and leaves room for the draft", () => {
+    const req = buildOpenRouterRequest("vendor/model", BODY);
+    expect(req.reasoning).toEqual({ effort: "low" });
+    expect(req.max_tokens).toBe(8_000);
+  });
+
+  // With require_parameters, OpenRouter would refuse to route to a model without reasoning support.
+  it("does not require providers to support every parameter", () => {
+    for (const model of ["anthropic/claude-sonnet-5.5", "mistralai/mistral-medium-3-5", "vendor/no-reasoning"]) {
+      expect(buildOpenRouterRequest(model, BODY).provider).not.toHaveProperty("require_parameters");
+    }
+  });
+
   it("sends the checked body text unchanged in the user message", () => {
     const req = buildOpenRouterRequest("vendor/model", BODY);
     expect(req.messages[1].content.endsWith(BODY)).toBe(true);

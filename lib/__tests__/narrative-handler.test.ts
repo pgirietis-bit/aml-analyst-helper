@@ -202,7 +202,9 @@ describe("/api/narrative handler", () => {
     const modelReply = { choices: [{ finish_reason: "length", message: { content: "## Summary\nPayments each within" } }] };
     const fetchImpl = (async () => new Response(JSON.stringify(modelReply))) as unknown as typeof fetch;
     const d = deps({ requestDraft: (body) => requestNarrativeDraft(body, { apiKey: "test-key", model: "vendor/model" }, fetchImpl) });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const { status, body } = await call(post(safeBody()), d);
+    info.mockRestore();
     expect(status).toBe(502);
     expect(body).toEqual({ ok: false, error: "cut-off" });
   });

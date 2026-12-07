@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -9,6 +9,14 @@ const BODY = '{"profile":{}}';
 
 const reply = (content: unknown, finish_reason: unknown = "stop") =>
   vi.fn(async () => new Response(JSON.stringify({ choices: [{ finish_reason, message: { content } }] })));
+
+let info: MockInstance<typeof console.info>;
+beforeEach(() => {
+  info = vi.spyOn(console, "info").mockImplementation(() => {});
+});
+afterEach(() => {
+  info.mockRestore();
+});
 
 describe("buildOpenRouterRequest", () => {
   it("always asks for zero data retention and no data collection", () => {
@@ -99,5 +107,51 @@ describe("requestNarrativeDraft", () => {
       },
     }));
     expect(await requestNarrativeDraft(BODY, ENV, slow as unknown as typeof fetch)).toEqual({ ok: false, error: "timeout" });
+  });
+});
+
+describe("requestNarrativeDraft logging", () => {
+  const respond = (data: unknown, status = 200) =>
+    vi.fn(async () => new Response(JSON.stringify(data), { status })) as unknown as typeof fetch;
+  const lines = () => info.mock.calls.map((args) => args.join(" "));
+
+  it.each(["stop", "length"])("logs finish_reason %s and the token counts, never content", async (finishReason) => {
+    const data = {
+      choices: [{ finish_reason: finishReason, message: { content: "Draft SECRET_TEXT", reasoning: "SECRET_REASONING" } }],
+      usage: { prompt_tokens: 900, completion_tokens: 3000, completion_tokens_details: { reasoning_tokens: 2708 } },
+    };
+    await requestNarrativeDraft('{"profile":"SECRET_BODY"}', ENV, respond(data));
+    expect(lines()).toEqual([`narrative call finish_reason=${finishReason} reasoning_tokens=2708 completion_tokens=3000`]);
+  });
+
+  // A model without reasoning support sends no reasoning count.
+  it("accepts a reply without reasoning token details", async () => {
+    const data = { choices: [{ finish_reason: "stop", message: { content: "Text" } }], usage: { completion_tokens: 600 } };
+    expect((await requestNarrativeDraft(BODY, ENV, respond(data))).ok).toBe(true);
+    expect(lines()).toEqual(["narrative call finish_reason=stop reasoning_tokens=unknown completion_tokens=600"]);
+  });
+
+  it("never logs unexpected values as received", async () => {
+    const data = {
+      choices: [{ finish_reason: "SECRET_REASON", message: { content: "Text" } }],
+      usage: { completion_tokens: "SECRET_COUNT", completion_tokens_details: { reasoning_tokens: { SECRET: 1 } } },
+    };
+    await requestNarrativeDraft(BODY, ENV, respond(data));
+    expect(lines()).toEqual(["narrative call finish_reason=other reasoning_tokens=unknown completion_tokens=unknown"]);
+  });
+
+  it("logs one line for a failed call too", async () => {
+    const throwing = vi.fn(async () => {
+      throw new TypeError("SECRET network detail");
+    }) as unknown as typeof fetch;
+    await requestNarrativeDraft(BODY, ENV, throwing);
+    await requestNarrativeDraft(BODY, ENV, respond({ error: { message: "SECRET" } }, 500));
+    const failed = "narrative call finish_reason=none reasoning_tokens=unknown completion_tokens=unknown";
+    expect(lines()).toEqual([failed, failed]);
+  });
+
+  it("logs nothing when no call is made", async () => {
+    await requestNarrativeDraft(BODY, { ...ENV, apiKey: undefined }, respond({}));
+    expect(info).not.toHaveBeenCalled();
   });
 });

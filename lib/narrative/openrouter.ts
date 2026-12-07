@@ -24,7 +24,25 @@ export const readOpenRouterEnv = (): OpenRouterEnv => ({
   model: process.env.OPENROUTER_MODEL,
 });
 
-type Reply = { choices?: { finish_reason?: unknown; message?: { content?: unknown } }[] };
+type Reply = {
+  choices?: { finish_reason?: unknown; message?: { content?: unknown } }[];
+  usage?: { completion_tokens?: unknown; completion_tokens_details?: { reasoning_tokens?: unknown } };
+};
+
+/** OpenRouter's normalised values. Anything else is logged as "other", never as received. */
+const FINISH_REASONS: readonly unknown[] = ["stop", "length", "content_filter", "tool_calls", "error"];
+
+/** One line per model call: why it ended and the token counts. Fixed words and numbers only, no content. */
+function logCall(reply: Reply | undefined): void {
+  const reason = reply?.choices?.[0]?.finish_reason;
+  const finish = reason == null ? "none" : FINISH_REASONS.includes(reason) ? reason : "other";
+  const count = (value: unknown) => (typeof value === "number" ? value : "unknown");
+  console.info(
+    `narrative call finish_reason=${finish}` +
+      ` reasoning_tokens=${count(reply?.usage?.completion_tokens_details?.reasoning_tokens)}` +
+      ` completion_tokens=${count(reply?.usage?.completion_tokens)}`,
+  );
+}
 
 /** Only a reply the model finished by itself ("stop") is a draft; partial text is never passed on. */
 function toDraft(data: Reply, model: string): DraftResult {
@@ -55,7 +73,7 @@ export function buildOpenRouterRequest(model: string, checkedBody: string) {
 
 /**
  * Asks the configured model for a narrative draft. `checkedBody` must be the request body text that
- * validateNarrativePayload accepted, unchanged. Never throws and never logs the payload or the reply.
+ * validateNarrativePayload accepted, unchanged. Never throws and never logs the payload or the reply's text.
  */
 export async function requestNarrativeDraft(
   checkedBody: string,
@@ -63,6 +81,7 @@ export async function requestNarrativeDraft(
   fetchImpl: typeof fetch = fetch,
 ): Promise<DraftResult> {
   if (!env.apiKey || !env.model || !MODEL_ID.test(env.model)) return { ok: false, error: "not-configured" };
+  let reply: Reply | undefined;
   try {
     const response = await fetchImpl(OPENROUTER_URL, {
       method: "POST",
@@ -72,9 +91,12 @@ export async function requestNarrativeDraft(
       cache: "no-store",
     });
     if (!response.ok) return { ok: false, error: "upstream" };
-    return toDraft((await response.json()) as Reply, env.model);
+    reply = (await response.json()) as Reply;
+    return toDraft(reply, env.model);
   } catch (error) {
     // The timeout can also fire while the reply is being read.
     return { ok: false, error: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "upstream" };
+  } finally {
+    logCall(reply);
   }
 }

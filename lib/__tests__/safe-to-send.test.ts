@@ -350,3 +350,58 @@ describe("insights in the leak check", () => {
     expect(hasRaw(result)).toBe(false);
   });
 });
+
+describe("payees named like our own field names and flag labels", () => {
+  const HEADER = "date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status";
+  /** A pass-through to a medium-risk country, so both red flags and their labels are in the payload. */
+  function caseWith(name: string, description = "x") {
+    const csv = [
+      HEADER,
+      `2026-03-01,IN,900,EUR,${name},-,LT,transfer,x,accepted`,
+      `2026-03-02,OUT,900,EUR,${name},-,AE,transfer,${description},accepted`,
+    ].join("\n");
+    const transactions = parseTransactionsCsv(csv).transactions;
+    return maskCase(transactions, buildCounterpartySummary(transactions), computeFlags(transactions), PROFILE);
+  }
+  const leaksOf = (masked: AiPayload) => {
+    const result = createSafeToSend(masked);
+    if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+    return result.locations.map((l) => `${l.path.join(".")} ${l.kinds.join(",")}`);
+  };
+
+  it.each(["John Major", "Anna Minor", "Label"])("%s does not block the case", (name) => {
+    const { masked } = caseWith(name);
+    expect(masked.insights.redFlags.minor).not.toBeNull();
+    expect(createSafeToSend(masked).ok).toBe(true);
+  });
+
+  // Known limitation, present before insights (masking spec §11): other fixed text is still searched.
+  it.each([
+    ["Medium", ["flags.0.reason PERSON", "profile.riskLevel PERSON"]],
+    ["Through", ["flags.1.reasonTemplate PERSON"]],
+  ])("%s is still blocked by other fixed text, not by a label or field name", (name, expected) => {
+    const found = leaksOf(caseWith(name).masked);
+    expect(found).toEqual(expect.arrayContaining(expected));
+    expect(found.filter((f) => f.startsWith("insights") || f.includes("(key)"))).toEqual([]);
+  });
+
+  it("still finds such a name in a value", () => {
+    const { masked } = caseWith("Label");
+    masked.transactions[0].paymentDesc = "Label";
+    expect(leaksOf(masked)).toEqual(["transactions.0.paymentDesc PERSON"]);
+  });
+
+  it("still finds a name in an unknown key", () => {
+    for (const [name, key] of [["John Major", "John Major"], ["Label", "my label"]]) {
+      const { masked } = caseWith(name);
+      (masked.insights as unknown as Record<string, unknown>)[key] = 1;
+      expect(leaksOf(masked)).toEqual(["insights.(data key).(key) PERSON"]);
+    }
+  });
+
+  it("still finds a name in a tampered label", () => {
+    const { masked } = caseWith("Label");
+    masked.insights.redFlags.major!.label = "Label";
+    expect(leaksOf(masked)).toEqual(["insights.redFlags.major.label REASON", "insights.redFlags.major.label PERSON"]);
+  });
+});

@@ -870,6 +870,25 @@ export function unmask(text: string, tokenMap: TokenMap): string {
 
 // ---------- leak check ----------
 
+/**
+ * Names of the fields of the masked payload. Any other object key in a path could be a leaked value
+ * (see lib/safe-to-send.ts). As object keys they are our own words, so names are not searched in them.
+ */
+export const KNOWN_FIELDS: ReadonlySet<string> = new Set([
+  "profile", "riskLevel", "businessActivity",
+  "transactions", "summary", "flags", "counterparties", "totals", "excluded", "accountFlags",
+  "rowNumber", "date", "direction", "amount", "currency", "counterpartyName", "counterpartyIban",
+  "counterpartyCountry", "paymentType", "paymentDesc", "paymentStatus", "isAtm",
+  "id", "severity", "reason", "reasonTemplate", "reasonParams", "rowNumbers", "counterpartyKey", "keywords",
+  "key", "name", "country", "paymentTypes", "inCount", "inTotals", "outCount", "outTotals", "firstDate", "lastDate",
+  "insights", "countries", "in", "out", "countryCount", "byCurrency", "total", "rowCount", "moreCountries",
+  "unknownCount", "invalidCount", "frequency", "shortestDays", "medianDays", "longestDays", "topCounterparties",
+  "redFlags", "major", "minor", "label", "cardWithdrawalRows",
+]);
+
+/** The token types that are names. */
+const NAME_KINDS = new Set<TokenKind>(["PERSON", "COMPANY", "PARTY"]);
+
 /** Aho-Corasick matcher: finds all needles in a text in one pass over its characters. */
 class MultiMatcher {
   private static readonly K = 0x10000;
@@ -998,11 +1017,12 @@ const isConfiguredLabel = (o: object) => {
 };
 
 /**
- * How a string is checked: "text" for everything; "reason" for a verified flag reason or red flag label
- * (no digit counting, names are still searched); "bad-reason" marks one that is not its rendered
- * template or configured label.
+ * How a string is checked: "text" for everything; "fixed" for a known field name used as a key or a
+ * verified red flag label (our own words: names are not searched); "reason" for a verified flag
+ * reason (no digit counting, names are still searched); "bad-reason" marks a reason or label that is
+ * not its rendered template or configured string.
  */
-type StringMode = "text" | "reason" | "bad-reason" | "date" | "bad-date";
+type StringMode = "text" | "fixed" | "reason" | "bad-reason" | "date" | "bad-date";
 
 /**
  * The payload fields that hold a date, by their full path (array indexes written as `#`), and
@@ -1073,11 +1093,11 @@ function walkStrings(
     const verified = fixedField !== null && (fixedField === "label" ? isConfiguredLabel(payload) : isRenderedReason(payload));
     for (const [k, v] of Object.entries(payload)) {
       path.push(k, "(key)");
-      visit(k, path, "text");
+      visit(k, path, KNOWN_FIELDS.has(k) ? "fixed" : "text");
       path.length -= 2;
       if (k === fixedField) {
         path.push(k);
-        if (verified) visit(v as string, path, "reason");
+        if (verified) visit(v as string, path, fixedField === "label" ? "fixed" : "reason");
         else {
           visit("", path, "bad-reason");
           walkStrings(v, visit, path, seen);
@@ -1117,6 +1137,8 @@ export type LeakReport = {
  * Independently of the token map, any number (digit groups joined across anything that is not a
  * letter or digit) with at least `minLeakPlainDigits` digits is a leak of type NUMBER, unless it is
  * a standalone strict date (own pattern, see LEAK_CHECK_DATE): for example a personal code.
+ *
+ * Known field names used as object keys, and verified red flag labels, are not searched for names.
  *
  * Flag reasons: each must equal the text rendered from its template id and validated parameters
  * (lib/flags.ts). Then its digits are not counted (names are still searched); otherwise it is a
@@ -1198,6 +1220,8 @@ export function checkLeaks(payload: unknown, tokenMap: TokenMap, config: MaskCon
     if (mode === "reason") folded = folded.replace(/\d/g, " ");
     words.search(wordForm(folded), (id) => ids.add(id));
     compact.search(compactForm(folded), (id) => ids.add(id));
+    // "Major" or "Label" as a payee must not match our own field name or flag label.
+    if (mode === "fixed") for (const id of ids) if (NAME_KINDS.has(needles[id].kind)) ids.delete(id);
     if (mode === "text") {
       for (const run of folded.replace(LEAK_CHECK_DATE, " x ").match(LEAK_CHECK_NUMBER) ?? []) {
         const digits = digitsOnly(run);

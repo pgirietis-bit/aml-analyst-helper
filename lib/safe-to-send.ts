@@ -2,7 +2,7 @@
 import "client-only";
 
 import { deepFreeze } from "./deep-freeze";
-import { checkIssuedPayload, type AiPayload, type LeakKind, type PayloadPath } from "./mask";
+import { checkIssuedPayload, KNOWN_FIELDS, type AiPayload, type LeakKind, type PayloadPath } from "./mask";
 
 // The only way to get a SafeToSend value is createSafeToSend, which runs the leak check on the
 // exact payload. Any function that sends data to an API (e.g. /api/narrative) must accept only
@@ -65,19 +65,6 @@ export function logMaskingError(error: unknown): void {
   const frames = error instanceof Error && error.stack ? error.stack.split("\n").filter((line) => /^\s+at /.test(line)) : [];
   console.error(`Masking failed: ${errorTypeOf(error)}\n${frames.join("\n")}`);
 }
-
-/** Names of the fields of the masked payload. Any other object key in a path could be a leaked value. */
-const KNOWN_FIELDS: ReadonlySet<string> = new Set([
-  "profile", "riskLevel", "businessActivity",
-  "transactions", "summary", "flags", "counterparties", "totals", "excluded", "accountFlags",
-  "rowNumber", "date", "direction", "amount", "currency", "counterpartyName", "counterpartyIban",
-  "counterpartyCountry", "paymentType", "paymentDesc", "paymentStatus", "isAtm",
-  "id", "severity", "reason", "reasonTemplate", "reasonParams", "rowNumbers", "counterpartyKey", "keywords",
-  "key", "name", "country", "paymentTypes", "inCount", "inTotals", "outCount", "outTotals", "firstDate", "lastDate",
-  "insights", "countries", "in", "out", "countryCount", "byCurrency", "total", "rowCount", "moreCountries",
-  "unknownCount", "invalidCount", "frequency", "shortestDays", "medianDays", "longestDays", "topCounterparties",
-  "redFlags", "major", "minor", "label", "cardWithdrawalRows",
-]);
 
 /**
  * Keeps only array indexes, the fixed "(key)" marker and known field names. Any other step (an

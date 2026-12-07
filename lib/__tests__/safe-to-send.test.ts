@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { computeInsights } from "../case-insights";
 import { computeFlags } from "../flags";
 import { checkLeaks, maskCase, TokenMap, type AiPayload } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
@@ -97,6 +98,7 @@ describe("createSafeToSend", () => {
       summary: { counterparties: [], totals: { inCount: 0, inTotals: {}, outCount: 0, outTotals: {} }, excluded: [], accountFlags: [] },
       flags: [],
       transactions: [],
+      insights: computeInsights([], []),
     };
     // A leaking hand-built payload, with names in it, must never become a SafeToSend either.
     const leaking: AiPayload = { ...handBuilt, profile: { ...handBuilt.profile, businessActivity: "Ivan Petrov, LT121000011101001000" } };
@@ -243,7 +245,7 @@ describe("the masked profile", () => {
 
   it("has no account holder name field: only the fixed profile fields are sent", () => {
     expect(Object.keys(demo().masked.profile)).toEqual(["riskLevel", "country", "businessActivity"]);
-    expect(Object.keys(demo().masked).sort()).toEqual(["flags", "profile", "summary", "transactions"]);
+    expect(Object.keys(demo().masked).sort()).toEqual(["flags", "insights", "profile", "summary", "transactions"]);
   });
 });
 
@@ -311,5 +313,40 @@ describe("the strict date check in the leak check", () => {
     // A valid date at a date path is clean.
     expect(run((m) => { m.summary.counterparties[0].lastDate = "2026-08-02T08:30"; })).toEqual([]);
     expect(run((m) => { m.summary.excluded.push({ ...m.transactions[0], date: "2026-08-02" }); })).toEqual([]);
+  });
+});
+
+describe("insights in the leak check", () => {
+  it("covers insights, and reports locations with the insight field names", () => {
+    const { masked } = demo();
+    masked.insights.topCounterparties.in[0] = "Ivan Petrov";
+    masked.insights.countries.in.byCurrency[0].countries[0].country = "Ivan Petrov";
+    const result = createSafeToSend(masked);
+    if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+    expect(result.locations.map((l) => l.path)).toEqual([
+      ["insights", "countries", "in", "byCurrency", 0, "countries", 0, "country"],
+      ["insights", "topCounterparties", "in", 0],
+    ]);
+    expect(hasRaw(result)).toBe(false);
+  });
+
+  it("accepts the configured red flag labels and reports any other as a REASON leak", () => {
+    expect(createSafeToSend(demo().masked).ok).toBe(true);
+    for (const change of [{ label: "Pass-through of funds" }, { id: "F9" as never }, { severity: "green" as never }]) {
+      const { masked } = demo();
+      Object.assign(masked.insights.redFlags.major!, change);
+      const result = createSafeToSend(masked);
+      if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+      expect(result.locations).toEqual([{ path: ["insights", "redFlags", "major", "label"], kinds: ["REASON"] }]);
+    }
+  });
+
+  it("still searches an altered label for names", () => {
+    const { masked } = demo();
+    masked.insights.redFlags.minor!.label = "Ivan Petrov";
+    const result = createSafeToSend(masked);
+    if (result.ok || result.reason !== "leaks") throw new Error("expected leaks");
+    expect(result.locations.flatMap((l) => l.kinds)).toEqual(["REASON", "PERSON"]);
+    expect(hasRaw(result)).toBe(false);
   });
 });

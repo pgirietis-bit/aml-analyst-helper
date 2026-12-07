@@ -74,6 +74,9 @@ const KNOWN_FIELDS: ReadonlySet<string> = new Set([
   "counterpartyCountry", "paymentType", "paymentDesc", "paymentStatus", "isAtm",
   "id", "severity", "reason", "reasonTemplate", "reasonParams", "rowNumbers", "counterpartyKey", "keywords",
   "key", "name", "country", "paymentTypes", "inCount", "inTotals", "outCount", "outTotals", "firstDate", "lastDate",
+  "insights", "countries", "in", "out", "countryCount", "byCurrency", "total", "rowCount", "moreCountries",
+  "unknownCount", "invalidCount", "frequency", "shortestDays", "medianDays", "longestDays", "topCounterparties",
+  "redFlags", "major", "minor", "label", "cardWithdrawalRows",
 ]);
 
 /**

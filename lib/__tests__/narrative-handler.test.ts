@@ -213,3 +213,40 @@ describe("RateLimiter", () => {
     expect(l.allow("other", 500)).toBe(true);
   });
 });
+
+/** Parsed JSON that a test changes freely. */
+type Json = ReturnType<typeof JSON.parse>;
+
+describe("/api/narrative handler: tampered insights", () => {
+  const tamper = (change: (insights: Json) => void) => {
+    const payload = JSON.parse(safeBody());
+    change(payload.insights);
+    return JSON.stringify(payload);
+  };
+
+  it.each<[string, (i: Json) => void, string]>([
+    ["a changed total", (i) => (i.countries.in.byCurrency[0].countries[0].total = 987654), "countries.in.byCurrency[0].countries[0].total"],
+    ["a value used as a field name", (i) => (i["Ivan Petrov"] = "LT121000011101001000"), "(unknown field)"],
+  ])("refuses %s and logs only the field path", async (_name, change, path) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { status, body, d } = await call(post(tamper(change)));
+      expect(status).toBe(422);
+      expect(body).toEqual({ ok: false, error: "invalid-payload" });
+      expect(d.requestDraft).not.toHaveBeenCalled();
+      expect(warn.mock.calls).toEqual([[`insights mismatch ${path}`]]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("logs nothing for a valid case", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect((await call(post(safeBody()))).status).toBe(200);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});

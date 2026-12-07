@@ -223,3 +223,35 @@ describe("mirrored masking constants stay in sync with lib/mask-config.ts", () =
   it("months", () => expect(SERVER_MONTHS).toEqual(MONTHS));
   it("date pattern", () => expect(SERVER_DATE_SOURCE).toBe(maskConfig.patterns.date));
 });
+
+/** Parsed JSON that a test changes freely. */
+type Json = ReturnType<typeof JSON.parse>;
+
+describe("validateNarrativePayload recomputes insights", () => {
+  const refused = (change: (payload: Json) => void) => {
+    const payload = copy(demo(DEMO_FILES[0]));
+    change(payload);
+    const result = validateNarrativePayload(payload);
+    if (result.ok) throw new Error("expected a refusal");
+    return result;
+  };
+
+  it.each<[string, (p: Json) => void, string]>([
+    ["a changed rowCount", (p) => (p.insights.frequency[0].rowCount += 1), "frequency[0].rowCount"],
+    ["an extra field", (p) => (p.insights.countries.in.note = "x"), "countries.in.(unknown field)"],
+    ["a missing field", (p) => delete p.insights.frequency, "frequency"],
+    ["a token that is not in the transactions", (p) => (p.insights.topCounterparties.in[0] = "PERSON_999"), "topCounterparties.in[0]"],
+    ["a reordered list", (p) => p.insights.cardWithdrawalRows.reverse(), "cardWithdrawalRows[0]"],
+    ["insights of the wrong type", (p) => (p.insights = null), "(root)"],
+  ])("refuses %s", (_name, change, path) => {
+    expect(refused(change)).toEqual({
+      ok: false,
+      errors: ["insights: does not match the transactions and flags"],
+      insightsMismatch: path,
+    });
+  });
+
+  it("refuses a payload without insights", () => {
+    expect(refused((p) => delete p.insights).errors).toEqual(["payload: is missing a field"]);
+  });
+});

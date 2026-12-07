@@ -642,5 +642,133 @@
     "riskLevel": "medium",
     "country": "LT",
     "businessActivity": "Online shop"
+  },
+  "insights": {
+    "countries": {
+      "in": {
+        "countryCount": 1,
+        "byCurrency": [
+          {
+            "currency": "EUR",
+            "countries": [
+              {
+                "country": "LT",
+                "total": 9500,
+                "rowCount": 2,
+                "rowNumbers": [
+                  2,
+                  8
+                ]
+              }
+            ],
+            "moreCountries": 0
+          }
+        ],
+        "unknownCount": 0,
+        "invalidCount": 0
+      },
+      "out": {
+        "countryCount": 3,
+        "byCurrency": [
+          {
+            "currency": "EUR",
+            "countries": [
+              {
+                "country": "AE",
+                "total": 9150,
+                "rowCount": 2,
+                "rowNumbers": [
+                  3,
+                  9
+                ]
+              },
+              {
+                "country": "RU",
+                "total": 1000,
+                "rowCount": 2,
+                "rowNumbers": [
+                  6,
+                  7
+                ]
+              },
+              {
+                "country": "LT",
+                "total": 995.2,
+                "rowCount": 2,
+                "rowNumbers": [
+                  4,
+                  5
+                ]
+              }
+            ],
+            "moreCountries": 0
+          }
+        ],
+        "unknownCount": 0,
+        "invalidCount": 0
+      }
+    },
+    "frequency": [
+      {
+        "counterpartyKey": "IBAN_1",
+        "direction": "IN",
+        "shortestDays": 22,
+        "medianDays": 22,
+        "longestDays": 22,
+        "rowCount": 2,
+        "rowNumbers": [
+          2,
+          8
+        ]
+      },
+      {
+        "counterpartyKey": "IBAN_2",
+        "direction": "OUT",
+        "shortestDays": 22,
+        "medianDays": 22,
+        "longestDays": 22,
+        "rowCount": 2,
+        "rowNumbers": [
+          3,
+          9
+        ]
+      }
+    ],
+    "topCounterparties": {
+      "in": [
+        "IBAN_1"
+      ],
+      "out": [
+        "IBAN_2",
+        "IBAN_3",
+        "ATM_1"
+      ]
+    },
+    "redFlags": {
+      "major": {
+        "id": "F2",
+        "severity": "red",
+        "label": "Pass-through",
+        "rowNumbers": [
+          2,
+          3,
+          8,
+          9
+        ]
+      },
+      "minor": {
+        "id": "F1",
+        "severity": "red",
+        "label": "High-risk country",
+        "rowNumbers": [
+          6,
+          7
+        ]
+      }
+    },
+    "cardWithdrawalRows": [
+      10,
+      11
+    ]
   }
 }

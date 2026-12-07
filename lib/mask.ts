@@ -2,6 +2,7 @@
 // sent to a server to be masked.
 import "client-only";
 
+import { computeInsights, type CaseInsights } from "./case-insights";
 import { isCountryCode } from "./country-codes";
 import { isCurrencyCode } from "./currency-codes";
 import { copyReason, counterpartyKey, isUnknownCounterparty, isValidReason, renderReason } from "./flags";
@@ -149,7 +150,8 @@ export type MaskedProfile = {
 };
 
 /**
- * Everything that is sent to AI: the masked profile, summary, flags and transactions. It is
+ * Everything that is sent to AI: the masked profile, summary, flags, transactions and the
+ * statistics computed from the masked transactions and flags (lib/case-insights.ts). It is
  * built only by maskCase and only becomes sendable through createSafeToSend (lib/safe-to-send.ts).
  */
 export type AiPayload = {
@@ -157,6 +159,7 @@ export type AiPayload = {
   summary: MaskedSummary;
   flags: MaskedFlag[];
   transactions: MaskedTransaction[];
+  insights: CaseInsights;
 };
 
 // ---------- text normalisation ----------
@@ -792,7 +795,7 @@ export function maskCase(
     ...(f.keywords ? { keywords: f.keywords.filter((k) => AML_KEYWORD_PHRASES.has(k.toLowerCase())) } : {}),
   });
 
-  const masked: AiPayload = {
+  const payload: Omit<AiPayload, "insights"> = {
     transactions: transactions.map(maskTx),
     summary: {
       counterparties: summary.counterparties.map((cp) => ({
@@ -826,6 +829,8 @@ export function maskCase(
       businessActivity: m.maskText(profile.businessActivity),
     },
   };
+  // From the masked rows and flags only, and before the payload is issued, so the leak check covers it.
+  const masked: AiPayload = { ...payload, insights: computeInsights(payload.transactions, payload.flags) };
 
   issuedPayloads.set(masked, m.tokenMap);
   return { masked, tokenMap: m.tokenMap };
@@ -979,9 +984,23 @@ const isRenderedReason = (o: object) => {
   return typeof reason === "string" && isValidReason(o) && renderReason(o) === reason;
 };
 
+/** The two objects in `insights` that carry a flag label. */
+const isRedFlagPath = (path: PayloadPath) =>
+  path.length === 3 && path[0] === "insights" && path[1] === "redFlags" && (path[2] === "major" || path[2] === "minor");
+
+/** True when a red flag's `label` is exactly the configured string for its id and severity. */
+const isConfiguredLabel = (o: object) => {
+  const { id, severity, label } = o as { id?: unknown; severity?: unknown; label?: unknown };
+  return (
+    typeof id === "string" && Object.prototype.hasOwnProperty.call(flagsConfig.flagLabels, id) &&
+    (severity === "red" || severity === "yellow") && label === flagsConfig.flagLabels[id as FlagId][severity]
+  );
+};
+
 /**
- * How a string is checked: "text" for everything; "reason" for a verified flag reason (no digit
- * counting, names are still searched); "bad-reason" marks a flag whose reason is not its rendered template.
+ * How a string is checked: "text" for everything; "reason" for a verified flag reason or red flag label
+ * (no digit counting, names are still searched); "bad-reason" marks one that is not its rendered
+ * template or configured label.
  */
 type StringMode = "text" | "reason" | "bad-reason" | "date" | "bad-date";
 
@@ -1049,15 +1068,16 @@ function walkStrings(
     let i = 0;
     for (const item of payload) child(i++, item);
   } else {
-    const flag = isFlagLike(payload);
-    const rendered = flag && isRenderedReason(payload);
+    // The field of this object that must be our own fixed text, and whether it is.
+    const fixedField = isRedFlagPath(path) ? "label" : isFlagLike(payload) ? "reason" : null;
+    const verified = fixedField !== null && (fixedField === "label" ? isConfiguredLabel(payload) : isRenderedReason(payload));
     for (const [k, v] of Object.entries(payload)) {
       path.push(k, "(key)");
       visit(k, path, "text");
       path.length -= 2;
-      if (flag && k === "reason") {
+      if (k === fixedField) {
         path.push(k);
-        if (rendered) visit(v as string, path, "reason");
+        if (verified) visit(v as string, path, "reason");
         else {
           visit("", path, "bad-reason");
           walkStrings(v, visit, path, seen);

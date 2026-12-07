@@ -27,6 +27,15 @@ export const flagsConfig = deepFreeze({
     redPayers: 20,
   },
 
+  /** Short human-readable name of each flag, by id and severity. */
+  flagLabels: {
+    F1: { red: "High-risk country", yellow: "Medium-risk country" },
+    F2: { red: "Pass-through", yellow: "Pass-through" },
+    F3: { red: "Many small inbound", yellow: "Many small inbound" },
+    F4: { red: "Rejected / pending", yellow: "Rejected / pending" },
+    F5: { red: "Keyword", yellow: "Keyword" },
+  },
+
   /** Country code -> name, used only to make flag reasons readable. Unknown codes are shown as the code. */
   countryNames: {
     // Red and yellow lists

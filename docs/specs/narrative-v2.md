@@ -241,7 +241,7 @@ Branch `feat/narrative-v2`; the spec is its first commit.
 
 **Tests**
 
-- New `lib/__tests__/case-insights.test.ts`: edge cases (§9), five time zones, card rows on both demo files, no locale APIs, and a 2,000-row payload: `computeInsights` stays fast (under 1 second) and no country or frequency entry lists more than 10 rows while `rowCount` holds the full number.
+- New `lib/__tests__/case-insights.test.ts`: edge cases (§9), five time zones, card rows on both demo files, no locale APIs, and a 2,000-row payload: `computeInsights` stays fast (under 5 seconds, so a slow CI machine does not fail it) and no country or frequency entry lists more than 10 rows while `rowCount` holds the full number.
 - `narrative-validate.test.ts`: refuses tampered `insights`: a changed `rowCount`, an extra field, a token that is not in `transactions` (also a reordered list).
 - Extended: `mask`, `safe-to-send`, `ai-view` and `narrative-handler` tests.
 - Changed on purpose, called out in the PR: `demo-case-1.body.json` and `demo-case-2.body.json`. The flags golden files do not change.

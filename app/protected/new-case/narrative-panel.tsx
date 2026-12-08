@@ -3,6 +3,7 @@
 // "Send to AI": the analyst confirms they reviewed What AI sees, the masked case (safe.body only) goes
 // to /api/narrative, and the draft comes back with citation warnings. The draft is unmasked here,
 // in the browser, and shown with numbered sources; a clicked number opens the rows behind it.
+// The analyst's edits stay in this component: they are never sent, stored or logged.
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -11,14 +12,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import type { AiView } from "@/lib/ai-view";
 import { describeWarning, type CitationWarning } from "@/lib/narrative/citations";
 import {
   buildSources,
   citeCounts,
+  copyWithSources,
   counterpartySource,
   describeSource,
   MAX_SHOWN_WARNINGS,
+  parseMarked,
   plainCopy,
   sourceRows,
   STRAY_NUMBERS_WARNING,
@@ -39,6 +43,10 @@ type CleanView = Extract<AiView, { status: "clean" }>;
 type Done = {
   kind: "done";
   draft: DraftSources;
+  /** The draft with "[n]" markers, as the analyst has it now. */
+  text: string;
+  editing: boolean;
+  edited: boolean;
   warnings: CitationWarning[];
   model: string;
   openSource: number | null;
@@ -73,17 +81,24 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
     const sentView = view;
     setState((s) => ({ ...s, phase: { kind: "sending" } }));
     const result = await sendNarrativeRequest(sentView.safe);
-    const next: Phase = result.ok
-      ? {
-          kind: "done",
-          // Read once per draft, not on every render.
-          draft: buildSources(result.draft, sentView.unmask),
-          warnings: result.warnings,
-          model: result.model,
-          openSource: null,
-          copy: "idle",
-        }
-      : { kind: "error", message: result.message };
+    let next: Phase;
+    if (result.ok) {
+      // Read once per draft, not on every keystroke.
+      const draft = buildSources(result.draft, sentView.unmask);
+      next = {
+        kind: "done",
+        draft,
+        text: draft.markedText,
+        editing: false,
+        edited: false,
+        warnings: result.warnings,
+        model: result.model,
+        openSource: null,
+        copy: "idle",
+      };
+    } else {
+      next = { kind: "error", message: result.message };
+    }
     // The data changed while the request was running: drop the answer.
     setState((s) => (s.view !== sentView ? s : { ...s, phase: next }));
   }
@@ -140,15 +155,28 @@ function DraftView({
   transactions: Transaction[];
   update: (change: (done: Done) => Partial<Done>) => void;
 }) {
-  const { sources, markedText, strayNumbers } = done.draft;
+  const { sources, strayNumbers } = done.draft;
+  const { text, editing, edited } = done;
   const byRow = useMemo(() => new Map(transactions.map((t) => [t.rowNumber, t])), [transactions]);
-  const blocks = useMemo(() => toBlocks(markedText, sources.length), [markedText, sources.length]);
-  const counts = useMemo(() => citeCounts(markedText, sources.length), [markedText, sources.length]);
+  const blocks = useMemo(() => (editing ? [] : toBlocks(text, sources.length)), [editing, text, sources.length]);
+  const counts = useMemo(() => citeCounts(text, sources.length), [text, sources.length]);
+  const unknown = useMemo(() => parseMarked(text, sources.length).unknown, [text, sources.length]);
   const open = done.openSource === null ? undefined : sources[done.openSource - 1];
   const close = useCallback(() => update(() => ({ openSource: null })), [update]);
 
-  async function copy(text: string) {
-    const ok = await writeToClipboard(text, navigator.clipboard);
+  // The browser's "Leave site?" warning. It does not fire on navigation inside the app.
+  useEffect(() => {
+    if (!edited) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [edited]);
+
+  async function copy(value: string) {
+    const ok = await writeToClipboard(value, navigator.clipboard);
     update(() => ({ copy: ok ? "copied" : "failed" }));
   }
 
@@ -159,17 +187,43 @@ function DraftView({
         <span className="block text-xs font-normal">Model: {done.model}</span>
       </div>
 
-      <CitationBox warnings={done.warnings} strayNumbers={strayNumbers} />
+      <CitationBox warnings={done.warnings} strayNumbers={strayNumbers} edited={edited} />
 
       <div className="grid gap-2">
-        <ReadView
-          blocks={blocks}
-          openSource={done.openSource}
-          onSource={(number) => update((d) => ({ openSource: d.openSource === number ? null : number }))}
-        />
+        {editing ? (
+          <>
+            <Label htmlFor="draft">Draft text</Label>
+            <Textarea
+              id="draft"
+              rows={18}
+              className="font-mono text-xs"
+              value={text}
+              onChange={(e) => update(() => ({ text: e.target.value, edited: true, copy: "idle" }))}
+            />
+            <p className="text-xs text-muted-foreground">Edits are lost on reload or when you leave the page.</p>
+          </>
+        ) : (
+          <ReadView
+            blocks={blocks}
+            openSource={done.openSource}
+            onSource={(number) => update((d) => ({ openSource: d.openSource === number ? null : number }))}
+          />
+        )}
+        {unknown.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Not a source, kept as plain text: {unknown.slice(0, 10).join(" ")}
+            {unknown.length > 10 && ` and ${unknown.length - 10} more`}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => copy(plainCopy(markedText, sources.length))}>
+          <Button variant="outline" size="sm" onClick={() => update((d) => ({ editing: !d.editing }))}>
+            {editing ? "Done" : "Edit text"}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => copy(plainCopy(text, sources.length))}>
             Copy
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => copy(copyWithSources(text, sources, view.unmask))}>
+            Copy with sources
           </Button>
           {done.copy === "copied" && <span className="text-xs text-muted-foreground">Copied</span>}
           {done.copy === "failed" && (
@@ -194,7 +248,23 @@ function DraftView({
   );
 }
 
-const CitationBox = memo(function CitationBox({ warnings, strayNumbers }: { warnings: CitationWarning[]; strayNumbers: boolean }) {
+const CitationBox = memo(function CitationBox({
+  warnings,
+  strayNumbers,
+  edited,
+}: {
+  warnings: CitationWarning[];
+  strayNumbers: boolean;
+  edited: boolean;
+}) {
+  if (edited) {
+    return (
+      <div role="status" className="rounded-md border-l-4 border-l-amber-500 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+        Edited by you – citations not re-checked
+        {strayNumbers && <span className="block">{STRAY_NUMBERS_WARNING}</span>}
+      </div>
+    );
+  }
   if (warnings.length === 0 && !strayNumbers) {
     return (
       <div role="status" className="rounded-md border-l-4 border-l-green-500 bg-green-50 p-3 text-sm text-green-900 dark:bg-green-950/30 dark:text-green-200">

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { buildAiView } from "../ai-view";
 import {
   buildSources,
   citeCounts,
@@ -16,6 +17,8 @@ import {
   type Source,
 } from "../narrative/sources";
 import { parseTransactionsCsv } from "../parse-csv";
+import { sendNarrativeRequest } from "../send-narrative";
+import { buildCounterpartySummary } from "../summary";
 
 const ROOT = join(__dirname, "..", "..");
 const NAMES: Record<string, string> = { COMPANY_1: "Vitalis Supply s.r.o.", PERSON_2: "Jonas Petraitis" };
@@ -160,5 +163,40 @@ describe("writeToClipboard", () => {
     expect(await writeToClipboard("a", { writeText: async () => {} })).toBe(true);
     expect(await writeToClipboard("a", { writeText: async () => Promise.reject(new Error("denied")) })).toBe(false);
     expect(await writeToClipboard("a", undefined)).toBe(false);
+  });
+});
+
+describe("editing stays in the browser (spec §7.2)", () => {
+  it("edit, done and both copies make no request; a later send posts exactly safe.body", async () => {
+    const csv = readFileSync(join(ROOT, "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
+    const transactions = parseTransactionsCsv(csv).transactions;
+    const view = buildAiView(transactions, buildCounterpartySummary(transactions), { businessActivity: "", riskLevel: "", country: "" });
+    if (view.status !== "clean") throw new Error("expected clean");
+    const fetchStub = vi.fn(async () => new Response(JSON.stringify({ ok: true, draft: "d", warnings: [], model: "m" })));
+    vi.stubGlobal("fetch", fetchStub);
+    try {
+      const built = buildSources("Payments in [rows 2].", view.unmask);
+      const edited = `${built.markedText} ANALYST-ONLY NOTE [1]`;
+      toBlocks(edited, built.sources.length);
+      expect(plainCopy(edited, built.sources.length)).toContain("ANALYST-ONLY NOTE");
+      expect(copyWithSources(edited, built.sources, view.unmask)).toContain("ANALYST-ONLY NOTE");
+      expect(await writeToClipboard(edited, { writeText: async () => {} })).toBe(true);
+      expect(fetchStub).not.toHaveBeenCalled();
+
+      await sendNarrativeRequest(view.safe);
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+      const [, init] = fetchStub.mock.calls[0] as unknown as [string, RequestInit];
+      expect(init.body).toBe(view.safe.body);
+      expect(init.body).not.toContain("ANALYST-ONLY NOTE");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("the editing code uses no network, storage or console API", () => {
+    for (const file of ["lib/narrative/sources.ts", "app/protected/new-case/narrative-panel.tsx"]) {
+      const source = readFileSync(join(ROOT, file), "utf8");
+      expect(source, file).not.toMatch(/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie|console\./);
+    }
   });
 });

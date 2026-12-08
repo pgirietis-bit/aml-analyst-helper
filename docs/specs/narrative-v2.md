@@ -317,6 +317,13 @@ Branch `feat/narrative-v2-sources`.
 - A draft can state a wrong transaction status: demo case 1 wrote "the accepted one" about card withdrawals that are `rejected` and `in progress`. No check catches it. Plan: first a code check of status claims against the cited rows, then a prompt change.
 - The demo case 1 and 2 drafts miss the §10 criterion "250–350 words, no citation warnings": each had one warning, and the case 2 draft was 453 words.
 
+Also open (code):
+
+- **High, older than PR 3: case data survives logout.** Tested on the dev server (a production build is not tested): after "Logout", browser Back showed the CSV, profile, summary, flags, draft and edits while signed out, and signing in again in the same tab showed them again. Likely cause: `cacheComponents` keeps the page's state across in-app navigation and the logout button only navigates in the app. Direction: a full page load on logout and session change, in its own branch.
+- Low: a slow sample or file load can overwrite a newer choice, and a waiting "Analyze" can use the older text.
+- Low: a late clipboard result can show "Copied" or "Copy failed" on a newer draft.
+- Low: the copy buttons do not say that real names go to the clipboard.
+
 ## 11. Pull requests
 
 1. This spec and §10.1.

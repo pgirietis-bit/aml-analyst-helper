@@ -61,8 +61,8 @@ import { MaskedView } from "./masked-view";
 // Radix Select items cannot have an empty value, so "not set" uses a sentinel.
 const NOT_SET = "not-set";
 
-/** A profile change that waits for the analyst's answer. */
-type ProfileChange = { next: ClientProfile; openerId: string };
+/** A change that would clear the AI draft. `card` is where its question is shown. */
+type DraftChange = { card: "profile" | "input"; openerId: string; apply: () => void };
 
 type AnalysisResult = {
   transactions: Transaction[];
@@ -200,15 +200,40 @@ export default function NewCasePage() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   // Changing the key resets the (uncontrolled) file input, so the same file can be chosen again.
   const [fileInputKey, setFileInputKey] = useState(0);
-  // A profile change clears the AI draft: with edits in it, the change waits for the analyst's OK.
-  const [guard, setGuard] = useState<DraftGuard<ProfileChange>>(noGuard);
-  const confirmingProfile = guard.pending !== null;
+  // A new profile or new input clears the AI draft: with edits in it, the change waits for the analyst's OK.
+  const [guard, setGuard] = useState<DraftGuard<DraftChange>>(noGuard);
+  const confirming = guard.pending !== null;
   const onDraftEdited = useCallback((edited: boolean) => setGuard((g) => draftEditedChanged(g, edited)), []);
   const onDraftSend = useCallback(() => setGuard(dropChange), []);
 
-  function changeProfile(openerId: string, next: ClientProfile) {
-    if (guard.edited) setGuard((g) => holdChange(g, { next, openerId }));
-    else setProfile(next);
+  /** Applies a change now, or asks first when the draft has edits. */
+  function guarded(change: DraftChange) {
+    if (guard.edited) setGuard((g) => holdChange(g, change));
+    else change.apply();
+  }
+
+  const changeProfile = (openerId: string, next: ClientProfile) =>
+    guarded({ card: "profile", openerId, apply: () => setProfile(next) });
+
+  const changeInput = (openerId: string, apply: () => void) => guarded({ card: "input", openerId, apply });
+
+  function draftQuestion(card: DraftChange["card"], question: string, className?: string) {
+    const change = guard.pending;
+    if (change?.card !== card) return null;
+    return (
+      <ConfirmBar
+        id={`${card}-question`}
+        className={className}
+        question={question}
+        confirmLabel="Continue"
+        openerId={change.openerId}
+        onCancel={() => setGuard(dropChange)}
+        onConfirm={() => {
+          setGuard(dropChange);
+          change.apply();
+        }}
+      />
+    );
   }
 
   /** New input: the results on screen belong to the old one, so clear them until Analyze is clicked. */
@@ -218,9 +243,15 @@ export default function NewCasePage() {
     setGuard(dropChange);
   }
 
-  async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    // While the question is open, the input must not show a file that is not loaded.
+    if (guard.edited) setFileInputKey((k) => k + 1);
+    changeInput("file", () => readFile(file));
+  }
+
+  async function readFile(file: File) {
     clearResults();
     if (file.size > MAX_INPUT_BYTES) {
       setCsvText("");
@@ -295,7 +326,7 @@ export default function NewCasePage() {
             <Input
               id="activity"
               value={profile.businessActivity}
-              disabled={confirmingProfile}
+              disabled={confirming}
               onChange={(e) => changeProfile("activity", { ...profile, businessActivity: e.target.value })}
             />
           </div>
@@ -303,7 +334,7 @@ export default function NewCasePage() {
             <Label htmlFor="risk">Risk level (optional)</Label>
             <Select
               value={profile.riskLevel || NOT_SET}
-              disabled={confirmingProfile}
+              disabled={confirming}
               onValueChange={(v) =>
                 changeProfile("risk", { ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
               }
@@ -324,24 +355,11 @@ export default function NewCasePage() {
             <Input
               id="country"
               value={profile.country}
-              disabled={confirmingProfile}
+              disabled={confirming}
               onChange={(e) => changeProfile("country", { ...profile, country: e.target.value })}
             />
           </div>
-          {guard.pending && (
-            <ConfirmBar
-              id="profile-question"
-              className="sm:col-span-2"
-              question="Changing the client profile clears the draft, including your edits."
-              confirmLabel="Continue"
-              openerId={guard.pending.openerId}
-              onCancel={() => setGuard(dropChange)}
-              onConfirm={() => {
-                setProfile(guard.pending!.next);
-                setGuard(dropChange);
-              }}
-            />
-          )}
+          {draftQuestion("profile", "Changing the client profile clears the draft, including your edits.", "sm:col-span-2")}
         </CardContent>
       </Card>
 
@@ -350,17 +368,25 @@ export default function NewCasePage() {
           <CardTitle>Transactions (CSV)</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
+          {draftQuestion("input", "This clears the draft, including your edits.")}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">Fictional sample cases:</span>
             {SAMPLE_CASES.map((sample) => (
-              <Button key={sample.file} variant="outline" size="sm" onClick={() => loadSample(sample)}>
+              <Button
+                key={sample.file}
+                id={`sample-${sample.file}`}
+                variant="outline"
+                size="sm"
+                disabled={confirming}
+                onClick={() => changeInput(`sample-${sample.file}`, () => loadSample(sample))}
+              >
                 {sample.label}
               </Button>
             ))}
           </div>
           <div className="grid gap-2">
             <Label htmlFor="file">Upload a .csv file</Label>
-            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" onChange={onFileChange} />
+            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" disabled={confirming} onChange={onFileChange} />
             {fileName && <p className="text-xs text-muted-foreground">Loaded: {fileName}</p>}
             {fileError && <p className="text-xs text-destructive">{fileError}</p>}
           </div>
@@ -371,12 +397,16 @@ export default function NewCasePage() {
               rows={8}
               className="font-mono text-xs"
               value={csvText}
-              onChange={(e) => onTextChange(e.target.value)}
+              disabled={confirming}
+              onChange={(e) => {
+                const value = e.target.value;
+                changeInput("paste", () => onTextChange(value));
+              }}
               placeholder="date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status"
             />
           </div>
           <div>
-            <Button onClick={analyze} disabled={csvText.trim() === ""}>
+            <Button id="analyze" onClick={() => changeInput("analyze", analyze)} disabled={csvText.trim() === "" || confirming}>
               Analyze
             </Button>
             {analyzeError && <p className="mt-2 text-sm text-destructive">{analyzeError}</p>}

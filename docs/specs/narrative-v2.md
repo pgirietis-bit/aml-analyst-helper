@@ -194,6 +194,7 @@ The draft, its sources and the edits stay until a new draft arrives. If the requ
 - **Edited text never leaves the browser:** it is not sent, stored or logged. "Send to AI" still sends only `safe.body`.
 - Edits are lost on reload or leaving the page. While there are unsaved edits, the browser's "Leave site?" warning is on, and a line under the editor says edits are lost on reload.
 - A client profile change clears the draft. With edits, it first asks: **"Changing the client profile clears the draft, including your edits."** with "Cancel" (keeps the old profile and the draft) and "Continue". Without edits it does not ask.
+- Loading a file or sample, changing the pasted CSV or clicking "Analyze" also clears the draft. With edits, it first asks: **"This clears the draft, including your edits."** with "Cancel" and "Continue". A question closes without being applied when the draft is no longer edited or a new draft is requested.
 - **Known limitation:** the "Leave site?" warning is the browser's `beforeunload`. It does not fire on navigation inside the app (Next.js client-side), so edits can be lost there without a warning. No router guard for now.
 - Tests: with `fetch` stubbed, edit → done → both copies makes no request; a later send posts exactly `safe.body`, without the edited text; the editing code uses no network, storage or console API.
 

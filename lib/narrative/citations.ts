@@ -47,7 +47,8 @@ export type CitationWarning =
   | { kind: "wide-citation"; paragraph: number }
   | { kind: "unsupported-conclusion"; paragraph: number }
   | { kind: "card-attempt-wording"; paragraph: number }
-  | { kind: "too-many-cited-rows" };
+  | { kind: "too-many-cited-rows" }
+  | { kind: "unexpected-trigger-text" };
 
 /** What the draft is checked against: taken from the checked payload. */
 export type KnownData = Pick<ValidPayload, "rowNumbers" | "tokens" | "insights" | "firedFlags" | "rows">;
@@ -153,40 +154,91 @@ const NO_FLAGS_SENTENCE = new RegExp(
   "gi",
 );
 
+/** The sections that follow Trigger. */
+const LATER_SECTIONS = SECTION_NAMES.slice(SECTION_NAMES.indexOf("trigger") + 1);
+
+const isTriggerHeading = (name: string | null) => name !== null && /^trigger(?:\s*[–—:-].*)?$/.test(name);
+
+/** Only a recognised section heading ends the Trigger section. */
+const endsTrigger = (line: string) => {
+  const name = headingName(line);
+  return name !== null && name !== "trigger" && SECTION_NAMES.includes(name);
+};
+
+/** Where the section that starts at `lines[from]` ends. */
+function triggerEnd(lines: string[], from: number): number {
+  let end = from + 1;
+  while (end < lines.length && !endsTrigger(lines[end])) end++;
+  return end;
+}
+
+/** A line that could be a later section's heading written in a way that is not recognised. */
+const looksLikeLaterSection = (line: string) => {
+  const text = plain(line).replace(/^[#*_>\s]+/, "").toLowerCase();
+  return LATER_SECTIONS.some((s) => text.startsWith(s));
+};
+
 /**
- * When no flag fired, makes the Trigger section exactly NO_FLAGS_LINE and removes that sentence
- * everywhere else, so the draft holds it once. Otherwise the draft is returned unchanged.
+ * When no flag fired, writes NO_FLAGS_LINE as the Trigger section and removes the model's own
+ * copies of that sentence, so the draft holds it once. Otherwise the draft is returned unchanged.
+ *
+ * Other text under Trigger is replaced only when it certainly belongs there: the Activity heading
+ * follows it and no line looks like a later section. Else it is kept under the line, and
+ * checkCitations reports it.
  */
 export function withNoFlagsLine(draft: string, insights: Pick<CaseInsights, "redFlags">): string {
   if (insights.redFlags.major || insights.redFlags.minor) return draft;
 
-  const kept: string[] = [];
-  let inTrigger = false;
-  let at: number | null = null; // where the model's Trigger section was
-  for (const line of draft.split(LINE_BREAK)) {
-    const heading = headingName(line);
-    if (heading !== null) inTrigger = /^trigger\b/.test(heading);
-    if (inTrigger) {
-      // The analyst line stays even if the model put it here.
-      if (isAnalystLine(line.trim())) kept.push(line);
-      else at ??= kept.length;
-      continue;
-    }
+  const lines = draft.split(LINE_BREAK).flatMap((line) => {
     const rest = line.replace(NO_FLAGS_SENTENCE, "$1");
     // Nothing but a list marker, bold marks or a source is left: drop the line.
-    if (rest !== line && plain(rest.replace(/\[[^[\]]*\]/g, "")).replace(/[-*•_.\s]/g, "") === "") continue;
-    kept.push(rest.trimEnd());
+    if (rest !== line && plain(rest.replace(/\[[^[\]]*\]/g, "")).replace(/[-*•_.\s]/g, "") === "") return [];
+    return [rest.trimEnd()];
+  });
+
+  const out: string[] = [];
+  let placed = false;
+  const place = () => {
+    if (out.length > 0 && out[out.length - 1] !== "") out.push("");
+    out.push("## Trigger", NO_FLAGS_LINE, "");
+    placed = true;
+  };
+  for (let i = 0; i < lines.length; ) {
+    if (!isTriggerHeading(headingName(lines[i]))) {
+      out.push(lines[i++]);
+      continue;
+    }
+    const end = triggerEnd(lines, i);
+    const body = lines.slice(i + 1, end);
+    const text = body.filter((line) => line !== "" && !isAnalystLine(line.trim()));
+    const certain =
+      text.length === 0 || (headingName(lines[end] ?? "") === "activity" && !text.some(looksLikeLaterSection));
+    if (!placed) place();
+    // The analyst line stays even if the model put it here.
+    for (const line of body) if (!certain || isAnalystLine(line.trim())) out.push(line);
+    i = end;
   }
 
-  if (at === null) {
-    const later = SECTION_NAMES.slice(SECTION_NAMES.indexOf("trigger") + 1);
-    let index = kept.findIndex((line) => later.includes(headingName(line) ?? ""));
-    if (index < 0) index = kept.findIndex((line) => isAnalystLine(line.trim()));
-    at = index < 0 ? kept.length : index;
+  if (!placed) {
+    let at = out.findIndex((line) => LATER_SECTIONS.includes(headingName(line) ?? ""));
+    if (at < 0) at = out.findIndex((line) => isAnalystLine(line.trim()));
+    const after = at < 0 ? [] : out.splice(at);
+    place();
+    out.push(...after);
   }
-  const before = kept.slice(0, at);
-  if (before.length > 0 && before[before.length - 1].trim() !== "") before.push("");
-  return [...before, "## Trigger", NO_FLAGS_LINE, "", ...kept.slice(at)].join("\n").trimEnd();
+  return out.join("\n").trimEnd();
+}
+
+/** True when a Trigger section holds more than the no-flags line. */
+function hasOtherTriggerText(draft: string): boolean {
+  const lines = draft.split(LINE_BREAK);
+  return lines.some(
+    (line, i) =>
+      isTriggerHeading(headingName(line)) &&
+      splitParagraphs(lines.slice(i + 1, triggerEnd(lines, i)).join("\n")).some(
+        (p) => p !== NO_FLAGS_LINE && !isAnalystLine(p),
+      ),
+  );
 }
 
 /** Splits a draft into paragraphs: blank-line blocks, and every list item on its own. Headings and short labels are dropped. */
@@ -200,7 +252,11 @@ export function splitParagraphs(text: string): string[] {
   };
   for (const line of text.split(LINE_BREAK)) {
     const t = line.trim();
-    if (t === "" || /^#{1,6}\s/.test(t) || /^\*\*[^*]+\*\*:?$/.test(t) || isLabelLine(t)) {
+    // A bold line is a heading only when it is a section name or a short label such as "**Incoming:**".
+    const bold = /^\*\*([^*]+)\*\*(:?)$/.exec(t);
+    const unbolded = bold ? `${bold[1].trim()}${bold[2]}` : t;
+    const boldSection = bold !== null && SECTION_NAMES.includes(unbolded.replace(/:+$/, "").toLowerCase());
+    if (t === "" || /^#{1,6}\s/.test(t) || boldSection || isLabelLine(unbolded)) {
       flush();
       continue;
     }
@@ -239,20 +295,20 @@ const isNotAvailable = (p: string) => /not available in the provided data/i.test
 const rowSetKey = (rows: Iterable<number>) => [...new Set(rows)].sort((a, b) => a - b).join(",");
 
 /** All rows of the fired flags, by flag name. */
-function rowsByLabel(flags: KnownData["firedFlags"]): Map<string, number[]> {
-  const byLabel = new Map<string, number[]>();
+function rowsByLabel(flags: KnownData["firedFlags"]): Map<string, Set<number>> {
+  const byLabel = new Map<string, Set<number>>();
   for (const f of flags) {
     let rows = byLabel.get(f.label);
-    if (!rows) byLabel.set(f.label, (rows = []));
-    for (const r of f.rowNumbers) rows.push(r);
+    if (!rows) byLabel.set(f.label, (rows = new Set()));
+    for (const r of f.rowNumbers) rows.add(r);
   }
   return byLabel;
 }
 
 /** The row sets computed by code: a bracket that is exactly one of them may be long. */
-function codeRowSets(known: KnownData, flagRows: ReadonlyMap<string, number[]>): Set<string> {
+function codeRowSets(known: KnownData, flagRows: ReadonlyMap<string, Set<number>>): Set<string> {
   const { countries, frequency, redFlags, cardWithdrawalRows } = known.insights;
-  const sets: (readonly number[])[] = [
+  const sets: Iterable<number>[] = [
     ...known.firedFlags.map((f) => f.rowNumbers),
     ...flagRows.values(),
     ...[countries.in, countries.out].flatMap((s) => s.byCurrency.flatMap((c) => c.countries.map((x) => x.rowNumbers))),
@@ -337,7 +393,8 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
       if (label === undefined) {
         warnings.push({ kind: "strongest-indicator-unknown", paragraph: n });
       } else {
-        const citesFlag = flagRows.get(label)!.some((r) => rows.has(r));
+        const ofFlag = flagRows.get(label)!;
+        const citesFlag = [...rows].some((r) => ofFlag.has(r));
         // Counterparty tokens only: a reference token from a description needs no citation of its own.
         const onCitedRows = new Set([...rows].flatMap((r) => known.rows.get(r)?.tokens ?? []));
         const unsupportedToken = (paragraph.match(TOKEN_IN_TEXT) ?? []).some(
@@ -358,6 +415,7 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     }
   });
 
+  if (noFlags && hasOtherTriggerText(draft)) warnings.push({ kind: "unexpected-trigger-text" });
   if (major && !hasMajorLine) warnings.push({ kind: "missing-trigger" });
   if (toCheck > MAX_TO_CHECK) warnings.push({ kind: "too-many-to-check" });
   if (cardRows.size > 0) {
@@ -412,6 +470,8 @@ export function describeWarning(w: CitationWarning): string {
       return `Paragraph ${w.paragraph} has a source with more than ${MAX_CITED_ROWS} rows.`;
     case "unsupported-conclusion":
       return `Paragraph ${w.paragraph} has a source that does not support what it names.`;
+    case "unexpected-trigger-text":
+      return "No flags fired, but the Trigger section has other text. It was kept: check it.";
     case "too-many-cited-rows":
       return "The draft cites too many rows. Some sources were not checked.";
     case "card-attempt-wording":

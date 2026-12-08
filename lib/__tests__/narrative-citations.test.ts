@@ -375,3 +375,47 @@ describe("a draft cannot make the checks expensive", () => {
     expect(describeWarning({ kind: "too-many-cited-rows" })).not.toBe("");
   });
 });
+
+describe("no-flags line: text that cannot be placed for certain", () => {
+  const none = knownData();
+  const tail = `## Counterparty review\n- COMPANY_1 paid once [row 2].\n\n## Draft conclusion\nNo indicators were found [row 2].\n${ANALYST_DECISION_LINE}`;
+
+  it.each(["- Activity", "Activity and analysis", "**Activity and analysis**", "## Activity and analysis", "*Activity*"])(
+    "keeps everything under %s and warns",
+    (heading) => {
+      const model = `Nothing here [row 2].\n\n${heading}\nPayments were received [row 3].`;
+      for (const draft of [`## Trigger\n${model}\n\n${tail}`, `## Trigger\n${model}\n\n## Activity\nMore [row 2].\n\n${tail}`]) {
+        const out = withNoFlagsLine(draft, none.insights);
+        expect(out.startsWith(`## Trigger\n${NO_FLAGS_LINE}\n\n${model}`)).toBe(true);
+        expect(out).toContain(tail);
+        expect(kinds(checkCitations(out, none))).toContain("unexpected-trigger-text");
+      }
+    },
+  );
+
+  it("keeps the text when no Activity heading follows it", () => {
+    const out = withNoFlagsLine(`## Trigger\nNothing here [row 2].\n\n${tail}`, none.insights);
+    expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\nNothing here [row 2].\n\n${tail}`);
+    expect(kinds(checkCitations(out, none))).toEqual(["unexpected-trigger-text"]);
+  });
+
+  it("does not warn when only the line is there", () => {
+    const out = withNoFlagsLine(`## Trigger\n\n${tail}`, none.insights);
+    expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\n${tail}`);
+    expect(checkCitations(out, none)).toEqual([]);
+  });
+});
+
+describe("bold lines", () => {
+  it("checks a bold sentence like any paragraph", () => {
+    const warnings = checkCitations(draftOf("**This case should be closed [row 999].**", "**No source here.**"), knownData());
+    expect(warnings).toContainEqual({ kind: "decision-wording", paragraph: 1 });
+    expect(warnings).toContainEqual({ kind: "unknown-row", row: 999 });
+    expect(warnings).toContainEqual({ kind: "uncited-paragraph", paragraph: 2 });
+  });
+
+  it("treats only exact section names and short labels as headings", () => {
+    expect(splitParagraphs("**Summary**\n**Draft conclusion:**\n**Incoming:**\n**Outgoing**:")).toEqual([]);
+    expect(splitParagraphs("**Activity and analysis**\n\n**Activity (no concerns)**")).toHaveLength(2);
+  });
+});

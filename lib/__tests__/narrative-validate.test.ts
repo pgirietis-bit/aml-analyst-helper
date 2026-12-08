@@ -259,3 +259,18 @@ describe("validateNarrativePayload recomputes insights", () => {
     expect(refused((p) => delete p.insights).errors).toEqual(["payload: is missing a field"]);
   });
 });
+
+describe("validateNarrativePayload checks flags against the transactions", () => {
+  const base = () => copy(demo(DEMO_FILES[0]));
+
+  it.each([
+    ["a row that is not a transaction", (b: ReturnType<typeof base>) => b.flags[0].rowNumbers.push(1999), "is not a transaction row"],
+    ["such a row in an account or counterparty flag", (b: ReturnType<typeof base>) => b.summary.counterparties.flatMap((c: { flags: unknown[] }) => c.flags).concat(b.summary.accountFlags)[0].rowNumbers.push(1999), "is not a transaction row"],
+    ["an unknown id", (b: ReturnType<typeof base>) => (b.flags[0].id = "F9"), "flags[0].id"],
+    ["an unknown severity", (b: ReturnType<typeof base>) => (b.flags[0].severity = "green"), "flags[0].severity"],
+  ])("refuses %s", (_name, tamper, reason) => {
+    const body = base();
+    tamper(body);
+    expect(errorsOf(body).join("\n")).toContain(reason);
+  });
+});

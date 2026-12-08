@@ -28,6 +28,7 @@ Built in small stages: each stage is one or more small pull requests, each revie
    - Deferred: typology hints (based only on flags and keywords), until the synthetic test generator can evaluate them.
    - Follow-up pull request: "Leak check: false positives on fixed reason/template/risk-level text".
    - Rate limit refused narrative requests (before first real clients).
+   - Recompute the flags on the server from the masked transactions, so a changed browser cannot drop or add one (before cases are saved).
 2. **Synthetic test generator** – thousands of fictional cases with an answer key (which flags must fire, which identifiers must never reach AI), run on every pull request; browser tests in CI; harder pass-through cases; measuring the known limitation of company names made only of dictionary words.
 3. **Investigation log** – saved cases (masked only) with row-level security and SQL migrations, case history, an audit trail of who did what, "Delete my data", and a shared rate limit.
 4. **Analyst's own narrative template** – each analyst uploads their template once; AI follows its structure, with the same citation rules. Templates are checked for identifiers before saving.

@@ -181,6 +181,8 @@ class Checker {
   errors: string[] = [];
   rowNumbers = new Set<number>();
   tokens = new Set<string>();
+  /** Row numbers of `transactions` only: every flag row must be one of them. */
+  transactionRows = new Set<number>();
 
   fail(path: string, what: string) {
     if (this.errors.length < MAX_ERRORS) this.errors.push(`${path}: ${what}`);
@@ -338,7 +340,10 @@ class Checker {
     if (!isValidReason(reason)) this.fail(`${path}.reasonParams`, "is not a valid reason");
     else if (v.reason !== renderReason(reason)) this.fail(`${path}.reason`, "does not match its template");
     if (this.array(v.rowNumbers, `${path}.rowNumbers`, MAX_INPUT_ROWS)) {
-      v.rowNumbers.forEach((r, i) => this.row(r, `${path}.rowNumbers[${i}]`));
+      v.rowNumbers.forEach((r, i) => {
+        const row = this.row(r, `${path}.rowNumbers[${i}]`);
+        if (row !== null && !this.transactionRows.has(row)) this.fail(`${path}.rowNumbers[${i}]`, "is not a transaction row");
+      });
     }
     this.identifier(v.counterpartyKey, `${path}.counterpartyKey`, { unknownKey: true, nullable: true });
     if (v.keywords !== undefined && this.array(v.keywords, `${path}.keywords`, flagsConfig.keywords.length)) {
@@ -384,6 +389,7 @@ class Checker {
       total += v.transactions.length;
       const seen = new Set<number>();
       v.transactions.forEach((t, i) => this.transaction(t, `transactions[${i}]`, seen));
+      this.transactionRows = seen;
     }
 
     if (this.object(v.summary, "summary", ["counterparties", "totals", "excluded", "accountFlags"])) {

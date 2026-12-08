@@ -112,7 +112,7 @@ Six headings: **Summary · Customer · Trigger · Activity · Counterparty revie
 
 When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section is the fixed sentence `NO_FLAGS_LINE` = `No rule-based flags fired.`, with no source. The model writes it; the code only checks it. **The server never changes the model's text.** The citation check accepts the sentence without a source only if the paragraph is exactly that sentence **and** `redFlags` is empty. With no flags, anything else in the Trigger section is reported (`unexpected-trigger-text`), and so is the sentence written more than once (`repeated-no-flags-line`). This is the one exception, besides the analyst decision line, to "every paragraph has a source".
 
-**Headings.** Only the six section names are headings. Any other `#` line is a paragraph and is checked like one.
+**Headings.** Only the six section names are headings, and only `Incoming:` and `Outgoing:` are sub-headings. Any other line, also a `#` line, is a paragraph and is checked like one. Wording checks read the text without Markdown marks and with single spaces.
 
 **Attempted card withdrawals.** A row in `cardWithdrawalRows` whose status is not `accepted` is written as an "attempted card withdrawal", also in the `To check:` bullet.
 
@@ -127,6 +127,8 @@ Unchanged rules: a source on every other paragraph, no new numbers (statistics o
 It adds some bytes, so a case very close to the 1 MB body limit can now be refused as too large. The golden body files change on purpose; the PR description says so.
 
 ## 6. Server validation
+
+Wording and citation warnings are best-effort quality aids, not a security boundary. The security boundary is masking and the leak check; the analyst is the final check.
 
 ### 6.1 Payload (`lib/narrative/validate-payload.ts`)
 
@@ -155,6 +157,8 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |
 | `unexpected-trigger-text` | No flags fired and the Trigger section holds anything but the no-flags sentence. |
 | `repeated-no-flags-line` | The no-flags sentence appears more than once. |
+| `false-no-flags-line` | The no-flags sentence appears although a flag fired. |
+| `empty-trigger` | No flags fired and the Trigger section is empty. |
 
 `uncited-paragraph` is not raised for the no-flags line (§4.1). `checkCitations` receives `insights` and the labels of the fired flags.
 

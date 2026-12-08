@@ -105,8 +105,8 @@ describe("helpers", () => {
     expect(splitParagraphs("## Summary\nfirst\nline\n\n- one\n- two\n1. three")).toEqual(["first line", "- one", "- two", "1. three"]);
   });
 
-  it("splitParagraphs treats short labels like \"Incoming:\" as headings, not uncited paragraphs", () => {
-    expect(splitParagraphs("Incoming:\n- one [row 2]\nOutgoing payments:\n- two [row 3]")).toEqual(["- one [row 2]", "- two [row 3]"]);
+  it("splitParagraphs treats \"Incoming:\" and \"Outgoing:\" as headings, not uncited paragraphs", () => {
+    expect(splitParagraphs("Incoming:\n- one [row 2]\n**Outgoing:**\n- two [row 3]")).toEqual(["- one [row 2]", "- two [row 3]"]);
     // A real sentence ending with a colon stays a paragraph and still needs a source.
     expect(splitParagraphs("The account received these four payments:")).toEqual(["The account received these four payments:"]);
   });
@@ -262,7 +262,7 @@ describe("no-flags line", () => {
     expect(found(draft(NO_FLAGS_LINE))).toEqual([]);
     expect(found(draft(`${NO_FLAGS_LINE.slice(0, -1)} here.`))).toEqual(["uncited-paragraph", "unexpected-trigger-text"]);
     expect(found(draft(`**${NO_FLAGS_LINE}**`))).toContain("uncited-paragraph");
-    expect(check(flagged, MAJOR_LINE, NO_FLAGS_LINE)).toEqual(["uncited-paragraph"]);
+    expect(check(flagged, MAJOR_LINE, NO_FLAGS_LINE)).toEqual(["uncited-paragraph", "false-no-flags-line"]);
   });
 
   it.each([
@@ -313,7 +313,7 @@ describe("headings", () => {
     expect(warnings).toContainEqual({ kind: "uncited-paragraph", paragraph: 2 });
   });
 
-  it("checks a bold sentence like any paragraph, and keeps short bold labels", () => {
+  it("checks a bold sentence like any paragraph, and keeps the bold labels", () => {
     const warnings = checkCitations(draftOf("**This case should be closed [row 999].**"), knownData());
     expect(warnings).toContainEqual({ kind: "decision-wording", paragraph: 1 });
     expect(splitParagraphs("**Incoming:**\n**Outgoing**:")).toEqual([]);
@@ -332,6 +332,7 @@ describe("a draft cannot make the checks expensive", () => {
       "## x\n".repeat(4_000),
       "[row ".repeat(4_000),
       "[".repeat(20_000),
+      `a${"_".repeat(20_000)}b`,
       `[rows 1${spaces}x]`,
       `[rows ${spaces}1\u2028]`,
     ];
@@ -351,5 +352,51 @@ describe("a draft cannot make the checks expensive", () => {
     expect(warnings.some((w) => w.kind === "bad-citation" || w.kind === "uncited-paragraph")).toBe(false);
     expect(parseCitations(brackets(1_000)).flatMap((c) => c.rows)).toHaveLength(5_000);
     expect(describeWarning({ kind: "too-many-cited-rows" })).not.toBe("");
+  });
+});
+
+describe("lines and formatting that must not hide wording", () => {
+  const found = (line: string, known_ = knownData()) => check(known_, line);
+
+  it.each(["File a SAR:", "Must be reported:", "**Not suspicious:**", "Outgoing payments:"])("checks the short line %s", (line) => {
+    expect(found(line, flagged)).toContain("uncited-paragraph");
+  });
+
+  it.each(["File a **SAR** [row 2].", "File  a _SAR_ [row 2].", "The case `should be` closed [row 2]."])(
+    "reads decision wording through marks and spaces: %s",
+    (line) => {
+      expect(found(line)).toContain("decision-wording");
+    },
+  );
+
+  it.each(["This is not **suspicious** [row 2].", "A false   positive [row 2].", "> A __false positive__ [row 2]."])(
+    "reads dismissal wording through marks and spaces: %s",
+    (line) => {
+      expect(found(line, flagged)).toContain("dismissed-flag");
+    },
+  );
+
+  it("keeps the underscore of a token", () => {
+    expect(found("**COMPANY_1** paid [row 2; COMPANY_1].")).toEqual([]);
+  });
+
+  it("checks a red flag line written as a heading", () => {
+    expect(found("### Major red flag – High-risk country [row 2]")).toContain("trigger-mismatch");
+  });
+});
+
+describe("no-flags sentence and Trigger section", () => {
+  it("false-no-flags-line: the sentence while flags fired, however written", () => {
+    expect(check(flagged, MAJOR_LINE, `${NO_FLAGS_LINE} [row 2]`)).toEqual(["false-no-flags-line"]);
+    expect(check(flagged, MAJOR_LINE, "**No rule-based**  flags fired. [row 2]")).toEqual(["false-no-flags-line"]);
+    expect(check(flagged, MAJOR_LINE)).toEqual([]);
+  });
+
+  it("empty-trigger: only without flags", () => {
+    expect(check(knownData(), "## Trigger", "## Activity\nPaid [row 2].")).toEqual(["empty-trigger"]);
+    expect(check(knownData(), `## Trigger\n${NO_FLAGS_LINE}`)).toEqual([]);
+    expect(check(flagged, MAJOR_LINE, "## Trigger", "## Activity\nPaid [row 2].")).not.toContain("empty-trigger");
+    expect(describeWarning({ kind: "empty-trigger" })).not.toBe("");
+    expect(describeWarning({ kind: "false-no-flags-line" })).not.toBe("");
   });
 });

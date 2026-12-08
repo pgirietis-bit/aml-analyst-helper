@@ -48,7 +48,9 @@ export type CitationWarning =
   | { kind: "card-attempt-wording"; paragraph: number }
   | { kind: "too-many-cited-rows" }
   | { kind: "unexpected-trigger-text" }
-  | { kind: "repeated-no-flags-line" };
+  | { kind: "repeated-no-flags-line" }
+  | { kind: "false-no-flags-line" }
+  | { kind: "empty-trigger" };
 
 /** What the draft is checked against: taken from the checked payload. */
 export type KnownData = Pick<ValidPayload, "rowNumbers" | "tokens" | "insights" | "firedFlags" | "rows">;
@@ -110,11 +112,22 @@ function parseCitationBody(body: string, budget: RowBudget): Citation | null {
 
 const isAnalystLine = (p: string) => p.replace(/[*_]/g, "").trim() === ANALYST_DECISION_LINE;
 
-/** A short sub-heading such as "Incoming:" or "Outgoing payments:" (at most 3 words, ending with a colon). */
-const isLabelLine = (t: string) => /^[\p{L}][\p{L} ]{0,40}:$/u.test(t) && t.split(/\s+/).length <= 3;
+/** The only sub-headings: not paragraphs, so not checked. */
+const isLabelLine = (t: string) => /^(?:incoming|outgoing):$/i.test(t.replace(/\*\*/g, ""));
 
-/** A line or paragraph without bold marks and a leading list marker. */
-const plain = (p: string) => p.replace(/\*\*|__/g, "").replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
+/**
+ * The words of a line or text as a reader sees them: no Markdown marks (tokens such as COMPANY_1
+ * keep their underscore), single spaces, no leading heading, quote or list marker.
+ */
+const normalise = (text: string) =>
+  text
+    .replace(/[*`~]/g, "")
+    .replace(/(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[#> ]+/, "")
+    .replace(/^(?:[-•+]|\d+[.)]) /, "")
+    .replace(/^[#> ]+/, "");
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -149,14 +162,16 @@ function sectionHeading(line: string): string | null {
 }
 
 /**
- * Reads a draft once: its paragraphs (blank-line blocks, every list item on its own), and whether
- * the Trigger section holds anything but the no-flags line. Section headings and short labels are
- * not paragraphs; any other "#" line is one, and is checked.
+ * Reads a draft once: its paragraphs (blank-line blocks, every list item on its own), and what the
+ * Trigger section holds. Section headings, "Incoming:" and "Outgoing:" are not paragraphs; any
+ * other "#" line is one, and is checked.
  */
-function readDraft(text: string): { paragraphs: string[]; otherTriggerText: boolean } {
+function readDraft(text: string): { paragraphs: string[]; emptyTrigger: boolean; otherTriggerText: boolean } {
   const paragraphs: string[] = [];
   let current: string[] = [];
   let section: string | null = null;
+  let hasTrigger = false;
+  let triggerText = false;
   let otherTriggerText = false;
   const flush = () => {
     const p = current.join(" ").trim();
@@ -169,6 +184,7 @@ function readDraft(text: string): { paragraphs: string[]; otherTriggerText: bool
     if (t === "" || heading !== null) {
       flush();
       section = heading ?? section;
+      hasTrigger ||= heading === "trigger";
       continue;
     }
     if (isAnalystLine(t)) {
@@ -177,10 +193,11 @@ function readDraft(text: string): { paragraphs: string[]; otherTriggerText: bool
       paragraphs.push(t);
       continue;
     }
-    if (section === "trigger" && t !== NO_FLAGS_LINE) otherTriggerText = true;
-    // A short label such as "Incoming:" or "**Incoming:**".
-    const bold = t.startsWith("**") && t.replace(/\*\*/g, "");
-    if (isLabelLine(bold || t)) {
+    if (section === "trigger") {
+      triggerText = true;
+      if (t !== NO_FLAGS_LINE) otherTriggerText = true;
+    }
+    if (isLabelLine(t)) {
       flush();
       continue;
     }
@@ -190,11 +207,11 @@ function readDraft(text: string): { paragraphs: string[]; otherTriggerText: bool
       continue;
     }
     // List items, red flag lines and checks start their own paragraph, also without a blank line.
-    if (/^(?:[-*•]|\d+[.)])\s+/.test(t) || /^(?:(?:Major|Minor) red flag|To check:)/i.test(plain(t))) flush();
+    if (/^(?:[-*•]|\d+[.)])\s+/.test(t) || /^(?:(?:Major|Minor) red flag|To check:)/i.test(normalise(t))) flush();
     current.push(t);
   }
   flush();
-  return { paragraphs, otherTriggerText };
+  return { paragraphs, emptyTrigger: hasTrigger && !triggerText, otherTriggerText };
 }
 
 /** The paragraphs of a draft that the checks read. */
@@ -269,15 +286,15 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
   let toCheck = 0;
   const cardChecks: { paragraph: number; citesCardRow: boolean }[] = [];
 
-  const { paragraphs, otherTriggerText } = readDraft(draft);
+  const { paragraphs, emptyTrigger, otherTriggerText } = readDraft(draft);
 
   paragraphs.forEach((paragraph, index) => {
     const n = index + 1;
-    const text = plain(paragraph);
-    if (/\bF[1-5]\b/.test(paragraph)) warnings.push({ kind: "flag-id-in-text", paragraph: n });
+    const text = normalise(paragraph);
+    if (/\bF[1-5]\b/.test(text)) warnings.push({ kind: "flag-id-in-text", paragraph: n });
     // Only when a flag fired: without one there is nothing to dismiss.
-    if (!noFlags && DISMISSAL.test(paragraph)) warnings.push({ kind: "dismissed-flag", paragraph: n });
-    if (DECISION_WORDING.some((re) => re.test(paragraph))) warnings.push({ kind: "decision-wording", paragraph: n });
+    if (!noFlags && DISMISSAL.test(text)) warnings.push({ kind: "dismissed-flag", paragraph: n });
+    if (DECISION_WORDING.some((re) => re.test(text))) warnings.push({ kind: "decision-wording", paragraph: n });
     if (isAnalystLine(paragraph)) return;
     const brackets = [...paragraph.matchAll(CITATION)];
     let cited = false;
@@ -346,7 +363,10 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
   });
 
   if (noFlags && otherTriggerText) warnings.push({ kind: "unexpected-trigger-text" });
-  if (draft.toLowerCase().split(NO_FLAGS_LINE.toLowerCase()).length > 2) warnings.push({ kind: "repeated-no-flags-line" });
+  if (noFlags && emptyTrigger) warnings.push({ kind: "empty-trigger" });
+  const noFlagsLines = normalise(draft).toLowerCase().split(NO_FLAGS_LINE.toLowerCase()).length - 1;
+  if (noFlagsLines > 1) warnings.push({ kind: "repeated-no-flags-line" });
+  if (!noFlags && noFlagsLines > 0) warnings.push({ kind: "false-no-flags-line" });
   if (major && !hasMajorLine) warnings.push({ kind: "missing-trigger" });
   if (toCheck > MAX_TO_CHECK) warnings.push({ kind: "too-many-to-check" });
   if (cardRows.size > 0) {
@@ -403,6 +423,10 @@ export function describeWarning(w: CitationWarning): string {
       return `Paragraph ${w.paragraph} has a source that does not support what it names.`;
     case "unexpected-trigger-text":
       return "No flags fired, but the Trigger section has other text. Check it.";
+    case "false-no-flags-line":
+      return `The draft says "${NO_FLAGS_LINE}", but flags fired.`;
+    case "empty-trigger":
+      return "No flags fired, but the Trigger section is empty.";
     case "repeated-no-flags-line":
       return `The draft says "${NO_FLAGS_LINE}" more than once.`;
     case "too-many-cited-rows":

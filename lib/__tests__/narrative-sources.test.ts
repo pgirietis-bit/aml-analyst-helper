@@ -194,7 +194,7 @@ describe("editing stays in the browser (spec §7.2)", () => {
   });
 
   it("the editing code uses no network, storage or console API", () => {
-    for (const file of ["lib/narrative/sources.ts", "app/protected/new-case/narrative-panel.tsx"]) {
+    for (const file of ["lib/narrative/sources.ts", "lib/narrative/panel-state.ts","app/protected/new-case/narrative-panel.tsx"]) {
       const source = readFileSync(join(ROOT, file), "utf8");
       expect(source, file).not.toMatch(/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie|console\./);
     }

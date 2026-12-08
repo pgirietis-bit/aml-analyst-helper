@@ -15,8 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { AiView } from "@/lib/ai-view";
 import { describeWarning, type CitationWarning } from "@/lib/narrative/citations";
+import { finishSend, freshState, startSend, toOutcome, type Done, type PanelState } from "@/lib/narrative/panel-state";
 import {
-  buildSources,
   citeCounts,
   copyWithSources,
   counterpartySource,
@@ -30,7 +30,6 @@ import {
   writeToClipboard,
   type Block,
   type CounterpartyTotals,
-  type DraftSources,
   type Source,
 } from "@/lib/narrative/sources";
 import { sendNarrativeRequest } from "@/lib/send-narrative";
@@ -40,26 +39,6 @@ export const AI_LABEL = "AI-generated draft – review required. The analyst mak
 
 type CleanView = Extract<AiView, { status: "clean" }>;
 
-type Done = {
-  kind: "done";
-  draft: DraftSources;
-  /** The draft with "[n]" markers, as the analyst has it now. */
-  text: string;
-  editing: boolean;
-  edited: boolean;
-  warnings: CitationWarning[];
-  model: string;
-  openSource: number | null;
-  copy: "idle" | "copied" | "failed";
-};
-
-type Phase = { kind: "idle" } | { kind: "sending" } | { kind: "error"; message: string } | Done;
-
-/** `confirming`: "Send to AI again?" is on screen. */
-type State = { view: CleanView; reviewed: boolean; phase: Phase; confirming: boolean };
-
-const fresh = (view: CleanView): State => ({ view, reviewed: false, phase: { kind: "idle" }, confirming: false });
-
 const formatAmount = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatDate = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ").replace(/ 00:00$/, "");
 const formatTotals = (totals: CurrencyTotals) =>
@@ -68,40 +47,21 @@ const formatTotals = (totals: CurrencyTotals) =>
     .join(", ");
 
 export function NarrativePanel({ view, transactions }: { view: CleanView; transactions: Transaction[] }) {
-  const [state, setState] = useState<State>(() => fresh(view));
+  const [state, setState] = useState<PanelState<CleanView>>(() => freshState(view));
   // A new masked view (new file or a changed profile) clears the confirmation and any draft:
   // they belong to the data the analyst reviewed before.
-  if (state.view !== view) setState(fresh(view));
-  const { reviewed, phase, confirming } = state;
+  if (state.view !== view) setState(freshState(view));
+  const { reviewed, done, sending, error, confirming } = state;
 
   const updateDone = useCallback((change: (done: Done) => Partial<Done>) => {
-    setState((s) => (s.phase.kind === "done" ? { ...s, phase: { ...s.phase, ...change(s.phase) } } : s));
+    setState((s) => (s.done ? { ...s, done: { ...s.done, ...change(s.done) } } : s));
   }, []);
 
   async function send() {
     const sentView = view;
-    setState((s) => ({ ...s, phase: { kind: "sending" }, confirming: false }));
-    const result = await sendNarrativeRequest(sentView.safe);
-    let next: Phase;
-    if (result.ok) {
-      // Read once per draft, not on every keystroke.
-      const draft = buildSources(result.draft, sentView.unmask);
-      next = {
-        kind: "done",
-        draft,
-        text: draft.markedText,
-        editing: false,
-        edited: false,
-        warnings: result.warnings,
-        model: result.model,
-        openSource: null,
-        copy: "idle",
-      };
-    } else {
-      next = { kind: "error", message: result.message };
-    }
-    // The data changed while the request was running: drop the answer.
-    setState((s) => (s.view !== sentView ? s : { ...s, phase: next }));
+    setState(startSend);
+    const outcome = toOutcome(await sendNarrativeRequest(sentView.safe), sentView.unmask);
+    setState((s) => finishSend(s, sentView, outcome));
   }
 
   return (
@@ -119,7 +79,7 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
           <Checkbox
             id="reviewed"
             checked={reviewed}
-            disabled={phase.kind === "sending"}
+            disabled={sending}
             onCheckedChange={(v) => setState((s) => ({ ...s, reviewed: v === true }))}
           />
           <Label htmlFor="reviewed" className="text-sm font-normal leading-snug">
@@ -130,17 +90,17 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
         <div>
           <Button
             // A draft on screen is only replaced after the analyst confirms.
-            onClick={phase.kind === "done" ? () => setState((s) => ({ ...s, confirming: true })) : send}
-            disabled={!reviewed || phase.kind === "sending" || confirming}
+            onClick={done ? () => setState((s) => ({ ...s, confirming: true })) : send}
+            disabled={!reviewed || sending || confirming}
           >
-            {phase.kind === "sending" ? "Drafting…" : phase.kind === "done" ? "Send to AI again" : "Send to AI"}
+            {sending ? "Drafting…" : done ? "Send to AI again" : "Send to AI"}
           </Button>
         </div>
 
-        {confirming && phase.kind === "done" && (
+        {confirming && done && (
           <div role="alertdialog" aria-labelledby="send-again-question" className="flex flex-wrap items-center gap-3 rounded-md border p-3">
             <p id="send-again-question" className="text-sm font-medium">
-              Send to AI again? {phase.edited ? "This replaces the draft, including your edits." : "This replaces the current draft."}
+              Send to AI again? {done.edited ?"This replaces the draft, including your edits." : "This replaces the current draft."}
             </p>
             <Button variant="outline" size="sm" autoFocus onClick={() => setState((s) => ({ ...s, confirming: false }))}>
               Cancel
@@ -151,13 +111,13 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
           </div>
         )}
 
-        {phase.kind === "error" && (
+        {error && (
           <p role="alert" className="text-sm text-destructive">
-            {phase.message}
+            {error}
           </p>
         )}
 
-        {phase.kind === "done" && <DraftView done={phase} view={view} transactions={transactions} update={updateDone} />}
+        {done && <DraftView done={done} sending={sending} view={view} transactions={transactions} update={updateDone} />}
       </CardContent>
     </Card>
   );
@@ -165,11 +125,14 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
 
 function DraftView({
   done,
+  sending,
   view,
   transactions,
   update,
 }: {
   done: Done;
+  /** A new draft is being written: editing pauses, so nothing typed now is lost when it arrives. */
+  sending: boolean;
   view: CleanView;
   transactions: Transaction[];
   update: (change: (done: Done) => Partial<Done>) => void;
@@ -217,9 +180,13 @@ function DraftView({
               rows={18}
               className="font-mono text-xs"
               value={text}
+              readOnly={sending}
               onChange={(e) => update(() => ({ text: e.target.value, edited: true, copy: "idle" }))}
             />
-            <p className="text-xs text-muted-foreground">Edits are lost on reload or when you leave the page.</p>
+            <p className="text-xs text-muted-foreground">
+              {sending ? "Editing is paused while a new draft is written. " : ""}Edits are lost on reload or when you leave the
+              page.
+            </p>
           </>
         ) : (
           <ReadView

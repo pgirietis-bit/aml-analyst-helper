@@ -182,6 +182,8 @@ Pure logic in `lib/narrative/sources.ts`; UI in `app/protected/new-case/narrativ
 
 When a draft is shown, "Send to AI again" first asks, with "Cancel" and "Send again": **"Send to AI again? This replaces the current draft."**, or with edits **"Send to AI again? This replaces the draft, including your edits."** Cancel keeps the draft and edits and sends nothing. No new dependency.
 
+The draft, its sources and the edits stay until a new draft arrives. If the request fails, the error is shown and the old draft stays usable. Editing is paused while a request runs.
+
 ### 7.2 Edit text
 
 - "Edit text" swaps the read view for a textarea with the unmasked draft and `[n]` markers. "Done" returns to the read view.

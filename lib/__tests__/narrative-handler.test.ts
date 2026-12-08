@@ -110,7 +110,7 @@ describe("/api/narrative handler", () => {
     if (view.status !== "clean") throw new Error(`no-flags case is not clean: ${view.status}`);
     expect(JSON.parse(view.safe.body).flags).toEqual([]);
 
-    const text = `## Summary\nRegular payments [row 2].\n\n## Trigger\n${NO_FLAGS_LINE}\n\n## Draft conclusion\n- To check: whether the card withdrawal goes to the customer's own card [row 5].\n${ANALYST_DECISION_LINE}`;
+    const text = `## Summary\nRegular payments [row 2].\n\n## Trigger\n${NO_FLAGS_LINE}\n\n## Draft conclusion\n${NO_FLAGS_LINE}\n- To check: whether the card withdrawal goes to the customer's own card [row 5].\n${ANALYST_DECISION_LINE}`;
     const requestDraft = vi.fn(async () => ({ ok: true as const, text, model: "vendor/model" }));
     const { body: out } = await call(post(view.safe.body), deps({ requestDraft }));
 

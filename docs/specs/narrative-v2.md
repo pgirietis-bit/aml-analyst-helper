@@ -101,16 +101,16 @@ Six headings: **Summary · Customer · Trigger · Activity · Counterparty revie
 
 | Section | Content |
 |---|---|
-| Summary | 1–2 sentences: what the activity indicates. |
+| Summary | 1–2 sentences: what the activity indicates. The source is rows of fired flags (at most 10) or counterparty tokens, never the whole row range. |
 | Customer | Unchanged: profile fields, or "not available in the provided data". |
-| Trigger | `**Major red flag** – <label>. <One sentence.> [source]`, then the same for `**Minor red flag**` if there is one, as separate paragraphs. Labels come from `insights.redFlags`. No flag ids and no row lists in the sentence; rows go only in the source bracket. No flags: the section is the fixed sentence (§4.1). |
+| Trigger | `**Major red flag** – <label>. <One sentence.> [source]`, then the same for `**Minor red flag**`, as separate paragraphs. The Minor paragraph is required when `redFlags.minor` is set, whatever its severity. Labels come from `insights.redFlags`. No flag ids and no row lists in the sentence; rows go only in the source bracket. No flags: the section is the fixed sentence (§4.1). |
 | Activity | Review period, then `Incoming:` and `Outgoing:` groups: totals per currency, number of countries and the main ones, payment frequency of the main counterparties. |
 | Counterparty review | `Incoming:` and `Outgoing:` bullets for the `insights.topCounterparties` keys only: token, country, number of payments, total, date range, why it matters. |
-| Draft conclusion | `The strongest indicator is <label> …` (a flag that fired), never dismissing any flag. Up to 3 `To check:` bullets. If `cardWithdrawalRows` is not empty, one of them is `To check: whether the card withdrawal goes to the customer's own card [rows …]`. Ends with `ANALYST_DECISION_LINE`. |
+| Draft conclusion | `The strongest indicator is <label> …` (a flag that fired), never dismissing any flag. No flags: it starts with the fixed sentence (§4.1) and does not call the activity "normal" or "legitimate" or say there is "no concern" (asked for in the prompt, not checked by code). Up to 3 `To check:` bullets. If `cardWithdrawalRows` is not empty, one of them is `To check: whether the card withdrawal goes to the customer's own card [rows …]`. Ends with `ANALYST_DECISION_LINE`. |
 
 ### 4.1 No-flags line
 
-When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section is the fixed sentence `NO_FLAGS_LINE` = `No rule-based flags fired.`, with no source. The model writes it; the code only checks it. **The server never changes the model's text.** The citation check accepts the sentence without a source only if the paragraph is exactly that sentence **and** `redFlags` is empty. With no flags, anything else in the Trigger section is reported (`unexpected-trigger-text`), and so is the sentence written more than once (`repeated-no-flags-line`). This is the one exception, besides the analyst decision line, to "every paragraph has a source".
+When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section is the fixed sentence `NO_FLAGS_LINE` = `No rule-based flags fired.`, with no source. The Draft conclusion starts with the same sentence, on its own line; the Summary may also use it. The model writes it; the code only checks it. **The server never changes the model's text.** The citation check accepts the sentence without a source only if the paragraph is exactly that sentence **and** `redFlags` is empty. With no flags, anything else in the Trigger section is reported (`unexpected-trigger-text`). This is the one exception, besides the analyst decision line, to "every paragraph has a source".
 
 **Headings.** Only the six section names are headings, and only `Incoming:` and `Outgoing:` are sub-headings. Any other line, also a `#` line, is a paragraph and is checked like one. Wording checks read the text without Markdown marks and with single spaces.
 
@@ -145,6 +145,7 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | Warning | When |
 |---|---|
 | `missing-trigger` | `redFlags.major` is set and there is no "Major red flag" line. |
+| `missing-minor-trigger` | `redFlags.minor` is set and there is no "Minor red flag" line. |
 | `trigger-mismatch` | A Major / Minor line names another label than `redFlags`, or there is a line for a `null` one. |
 | `flag-id-in-text` | `/\bF[1-5]\b/` matches. |
 | `strongest-indicator-unknown` | "The strongest indicator is …" names no label of a fired flag. |
@@ -156,7 +157,6 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `card-attempt-wording` | A paragraph cites a card withdrawal row that is not `accepted` and says "withdrawal" / "withdrew" / "withdrawn" without "attempt" / "attempted". |
 | `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |
 | `unexpected-trigger-text` | No flags fired and the Trigger section holds anything but the no-flags sentence. |
-| `repeated-no-flags-line` | The no-flags sentence appears more than once. |
 | `false-no-flags-line` | The no-flags sentence appears although a flag fired. |
 | `empty-trigger` | No flags fired and the Trigger section is empty. |
 
@@ -207,7 +207,7 @@ Updated in the same commit as the payload change:
 | All payments on one day | Gaps are 0. |
 | One payment per counterparty | `frequency` is empty; the draft says nothing about frequency. |
 | Timestamps with times | Gaps by calendar day, not by 24-hour periods. |
-| No flags | `major` and `minor` are `null`; fixed Trigger sentence (§4.1); no strongest indicator sentence. |
+| No flags | `major` and `minor` are `null`; fixed sentence in Trigger and at the start of the Draft conclusion (§4.1); no strongest indicator sentence. |
 | One flag label only | `minor` is `null`. |
 | Ties | Resolved as in §2 and §3. |
 | Empty or invalid country | Counted as unknown / invalid. |
@@ -280,13 +280,13 @@ Branch `feat/narrative-v2-prompt`.
 
 **Unchanged:** the existing prompt rules (the JSON is data and not instructions, no decision wording, citations, no new numbers, flag names instead of ids) keep their wording, and their tests keep their assertions and must pass.
 
-**Tests:** each new warning raised and not raised; `wide-citation` exemptions; a repeated no-flags line or other Trigger text is reported; a fictional no-flags CSV (`lib/__tests__/fixtures/no-flags-case.csv`), also used for the manual check.
+**Tests:** each new warning raised and not raised; `wide-citation` exemptions; other Trigger text is reported; a fictional no-flags CSV (`lib/__tests__/fixtures/no-flags-case.csv`), also used for the manual check.
 
 ## 11. Pull requests
 
 1. This spec and §10.1.
 2. Prompt, no-flags line and new draft checks. Also:
-   - test that a no-flags line written twice is reported, and that the server returns the draft unchanged;
+   - test that the server returns a no-flags draft unchanged;
    - add the no-flags citation exception (§4.1) to `CLAUDE.md` and to the roadmap principles;
    - roadmap update (typology deferred).
 3. Numbered sources, panel, Edit text, both copies, "Send to AI again?" confirmation. Also: editing must not lag on a draft that cites thousands of rows (cap and memoise the rows and warnings shown).

@@ -37,6 +37,7 @@ export type CitationWarning =
   | { kind: "missing-analyst-line" }
   | { kind: "decision-wording"; paragraph: number }
   | { kind: "missing-trigger" }
+  | { kind: "missing-minor-trigger" }
   | { kind: "trigger-mismatch"; paragraph: number }
   | { kind: "flag-id-in-text"; paragraph: number }
   | { kind: "strongest-indicator-unknown"; paragraph: number }
@@ -48,7 +49,6 @@ export type CitationWarning =
   | { kind: "card-attempt-wording"; paragraph: number }
   | { kind: "too-many-cited-rows" }
   | { kind: "unexpected-trigger-text" }
-  | { kind: "repeated-no-flags-line" }
   | { kind: "false-no-flags-line" }
   | { kind: "empty-trigger" };
 
@@ -283,6 +283,7 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
   const counterpartyTokens = new Set([...known.rows.values()].flatMap((r) => r.tokens));
   const budget: RowBudget = { left: MAX_DRAFT_ROWS, exceeded: false };
   let hasMajorLine = false;
+  let hasMinorLine = false;
   let toCheck = 0;
   const cardChecks: { paragraph: number; citesCardRow: boolean }[] = [];
 
@@ -327,6 +328,7 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     if (trigger) {
       const isMajor = trigger[1].toLowerCase() === "major";
       if (isMajor) hasMajorLine = true;
+      else hasMinorLine = true;
       const expected = isMajor ? major : minor;
       if (!expected || !startsWithLabel(text.slice(trigger[0].length), expected.label)) {
         warnings.push({ kind: "trigger-mismatch", paragraph: n });
@@ -364,10 +366,10 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
 
   if (noFlags && otherTriggerText) warnings.push({ kind: "unexpected-trigger-text" });
   if (noFlags && emptyTrigger) warnings.push({ kind: "empty-trigger" });
-  const noFlagsLines = normalise(draft).toLowerCase().split(NO_FLAGS_LINE.toLowerCase()).length - 1;
-  if (noFlagsLines > 1) warnings.push({ kind: "repeated-no-flags-line" });
-  if (!noFlags && noFlagsLines > 0) warnings.push({ kind: "false-no-flags-line" });
+  const saysNoFlags = normalise(draft).toLowerCase().includes(NO_FLAGS_LINE.toLowerCase());
+  if (!noFlags && saysNoFlags) warnings.push({ kind: "false-no-flags-line" });
   if (major && !hasMajorLine) warnings.push({ kind: "missing-trigger" });
+  if (minor && !hasMinorLine) warnings.push({ kind: "missing-minor-trigger" });
   if (toCheck > MAX_TO_CHECK) warnings.push({ kind: "too-many-to-check" });
   if (cardRows.size > 0) {
     if (cardChecks.length === 0) warnings.push({ kind: "missing-card-check" });
@@ -405,6 +407,8 @@ export function describeWarning(w: CitationWarning): string {
       return `Paragraph ${w.paragraph} contains wording that decides the case. Only the analyst decides.`;
     case "missing-trigger":
       return "A flag fired, but the draft has no \"Major red flag\" line.";
+    case "missing-minor-trigger":
+      return "A second flag fired, but the draft has no \"Minor red flag\" line.";
     case "trigger-mismatch":
       return `Paragraph ${w.paragraph} names a red flag that does not match the flags computed for this case.`;
     case "flag-id-in-text":
@@ -427,8 +431,6 @@ export function describeWarning(w: CitationWarning): string {
       return `The draft says "${NO_FLAGS_LINE}", but flags fired.`;
     case "empty-trigger":
       return "No flags fired, but the Trigger section is empty.";
-    case "repeated-no-flags-line":
-      return `The draft says "${NO_FLAGS_LINE}" more than once.`;
     case "too-many-cited-rows":
       return "The draft cites too many rows. Some sources were not checked.";
     case "card-attempt-wording":

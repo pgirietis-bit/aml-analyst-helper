@@ -62,7 +62,24 @@ describe("narrative prompt", () => {
 
   it("asks for the exact no-flags sentence when no flag fired", () => {
     expect(NARRATIVE_SYSTEM_PROMPT).toContain(
-      `If both are null, the whole section is this exact sentence, without brackets, written once and nowhere else:\n${NO_FLAGS_LINE}\n`,
+      `If both are null, the whole section is this exact sentence, without brackets:\n${NO_FLAGS_LINE}\n`,
+    );
+  });
+
+  it("requires the Minor paragraph also for a red second flag", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain("This paragraph is required");
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain('it may have severity "red"');
+  });
+
+  it("keeps the whole row range out of the Summary source", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(
+      "Its source is rows of the flags that fired (at most 10) or counterparty tokens, never the whole row range of the file.",
+    );
+  });
+
+  it("starts a no-flags conclusion with the no-flags sentence and no reassurance", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(
+      `If no flag fired, start with the exact sentence "${NO_FLAGS_LINE}" on its own line, without brackets, and do not describe the activity as normal or legitimate or say that there is no concern.`,
     );
   });
 

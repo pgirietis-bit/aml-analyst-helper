@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   checkCitations,
@@ -8,6 +10,7 @@ import {
   type CitationWarning,
 } from "../narrative/citations";
 import { ANALYST_DECISION_LINE, NO_FLAGS_LINE } from "../narrative/prompt";
+import { validateNarrativePayload } from "../narrative/validate-payload";
 import { knownData } from "./known-data";
 
 const known = knownData();
@@ -131,6 +134,8 @@ const flagged = knownData({
 });
 const MAJOR_LINE = "**Major red flag** – Pass-through. Funds left within one day. [rows 2, 3]";
 const MINOR_LINE = "**Minor red flag** – Rejected / pending. One payment was rejected. [row 9]";
+const BOTH_LINES = `${MAJOR_LINE}
+${MINOR_LINE}`;
 const draftOf = (...paragraphs: string[]) => [...paragraphs, ANALYST_DECISION_LINE].join("\n\n");
 const kinds = (warnings: CitationWarning[]) => warnings.map((w) => w.kind);
 const check = (known_: ReturnType<typeof knownData>, ...paragraphs: string[]) => kinds(checkCitations(draftOf(...paragraphs), known_));
@@ -142,12 +147,20 @@ describe("red flag lines", () => {
   });
 
   it("missing-trigger: a major flag without its line; not without a major flag", () => {
-    expect(check(flagged, "Activity [row 2].")).toEqual(["missing-trigger"]);
+    expect(check(flagged, MINOR_LINE)).toEqual(["missing-trigger"]);
     expect(check(knownData(), "Activity [row 2].")).toEqual([]);
   });
 
+  it("missing-minor-trigger: a second flag without its line, also a red one", () => {
+    expect(check(flagged, MAJOR_LINE)).toEqual(["missing-minor-trigger"]);
+    const redMinor = knownData({ flags: [PASS], major: PASS, minor: { ...REJECTED, severity: "red" } });
+    expect(check(redMinor, MAJOR_LINE)).toEqual(["missing-minor-trigger"]);
+    expect(check(flagged, MAJOR_LINE, MINOR_LINE)).toEqual([]);
+    expect(check(knownData({ flags: [PASS], major: PASS }), MAJOR_LINE)).toEqual([]);
+  });
+
   it("trigger-mismatch: another label, or a line for a flag that is null", () => {
-    expect(check(flagged, MAJOR_LINE.replace("Pass-through", "Keyword"))).toEqual(["trigger-mismatch"]);
+    expect(check(flagged, MAJOR_LINE.replace("Pass-through", "Keyword"), MINOR_LINE)).toEqual(["trigger-mismatch"]);
     expect(check(flagged, MAJOR_LINE, MINOR_LINE.replace("Rejected / pending", "Pass-through"))).toEqual(["trigger-mismatch"]);
     const majorOnly = knownData({ flags: [PASS], major: PASS });
     expect(check(majorOnly, MAJOR_LINE, MINOR_LINE)).toEqual(["trigger-mismatch"]);
@@ -161,7 +174,7 @@ describe("red flag lines", () => {
 });
 
 describe("draft conclusion", () => {
-  const strongest = (text: string) => check(flagged, MAJOR_LINE, text);
+  const strongest = (text: string) => check(flagged, BOTH_LINES, text);
 
   it("strongest-indicator-unknown: only for a name that is not a fired flag", () => {
     expect(strongest("The strongest indicator is Keyword [row 2].")).toEqual(["strongest-indicator-unknown"]);
@@ -252,6 +265,27 @@ describe("wide-citation", () => {
   });
 });
 
+describe("wide-citation on demo case 2", () => {
+  const body = JSON.parse(readFileSync(join(__dirname, "__golden__", "demo-case-2.body.json"), "utf8"));
+  const checked = validateNarrativePayload(body);
+  if (!checked.ok) throw new Error("demo payload did not pass");
+  const { major, minor } = checked.value.insights.redFlags;
+  const wide = (rows: string) =>
+    kinds(checkCitations(`**Major red flag** – Many small inbound. Text. [${rows}]`, checked.value)).includes("wide-citation");
+
+  it("accepts exactly the rows of the major and minor flag, listed or as ranges", () => {
+    expect([major!.rowNumbers.length, minor!.rowNumbers.length]).toEqual([46, 37]);
+    expect(wide(`rows ${major!.rowNumbers.join(", ")}`)).toBe(false);
+    expect(wide("rows 2-10, 12-19, 21-27, 29-34, 36-42, 44-49, 51-53")).toBe(false);
+    expect(wide(`rows ${minor!.rowNumbers.join(", ")}`)).toBe(false);
+  });
+
+  it("reports the whole row range and a set that is one row short", () => {
+    expect(wide("rows 2-53")).toBe(true);
+    expect(wide(`rows ${major!.rowNumbers.slice(1).join(", ")}`)).toBe(true);
+  });
+});
+
 describe("no-flags line", () => {
   const none = knownData();
   const draft = (trigger: string, summary = "Regular payments [row 2].") =>
@@ -262,7 +296,7 @@ describe("no-flags line", () => {
     expect(found(draft(NO_FLAGS_LINE))).toEqual([]);
     expect(found(draft(`${NO_FLAGS_LINE.slice(0, -1)} here.`))).toEqual(["uncited-paragraph", "unexpected-trigger-text"]);
     expect(found(draft(`**${NO_FLAGS_LINE}**`))).toContain("uncited-paragraph");
-    expect(check(flagged, MAJOR_LINE, NO_FLAGS_LINE)).toEqual(["uncited-paragraph", "false-no-flags-line"]);
+    expect(check(flagged, BOTH_LINES, NO_FLAGS_LINE)).toEqual(["uncited-paragraph", "false-no-flags-line"]);
   });
 
   it.each([
@@ -279,12 +313,9 @@ describe("no-flags line", () => {
     expect(found(draft(MAJOR_LINE), flagged)).not.toContain("unexpected-trigger-text");
   });
 
-  it.each([
-    draft(NO_FLAGS_LINE, `Regular payments [row 2]. ${NO_FLAGS_LINE}`),
-    draft(`${NO_FLAGS_LINE} ${NO_FLAGS_LINE}`),
-    draft(`${NO_FLAGS_LINE}\n\n${NO_FLAGS_LINE}`),
-  ])("reports the sentence written more than once", (text) => {
-    expect(found(text)).toContain("repeated-no-flags-line");
+  it("may be written in Summary, Trigger and the Draft conclusion without a warning", () => {
+    const text = `## Summary\n${NO_FLAGS_LINE}\n\n## Trigger\n${NO_FLAGS_LINE}\n\n## Draft conclusion\n${NO_FLAGS_LINE}\n- To check: the source of funds [row 2].\n${ANALYST_DECISION_LINE}`;
+    expect(found(text)).toEqual([]);
   });
 });
 
@@ -293,7 +324,7 @@ describe("new warning messages", () => {
     for (const kind of ["trigger-mismatch", "flag-id-in-text", "strongest-indicator-unknown", "dismissed-flag", "wide-citation", "unsupported-conclusion", "card-attempt-wording"] as const) {
       expect(describeWarning({ kind, paragraph: 3 })).toMatch(/^Paragraph 3 /);
     }
-    for (const kind of ["missing-trigger", "too-many-to-check", "missing-card-check"] as const) {
+    for (const kind of ["missing-trigger", "missing-minor-trigger", "too-many-to-check", "missing-card-check"] as const) {
       expect(describeWarning({ kind })).not.toBe("");
     }
   });
@@ -387,9 +418,9 @@ describe("lines and formatting that must not hide wording", () => {
 
 describe("no-flags sentence and Trigger section", () => {
   it("false-no-flags-line: the sentence while flags fired, however written", () => {
-    expect(check(flagged, MAJOR_LINE, `${NO_FLAGS_LINE} [row 2]`)).toEqual(["false-no-flags-line"]);
-    expect(check(flagged, MAJOR_LINE, "**No rule-based**  flags fired. [row 2]")).toEqual(["false-no-flags-line"]);
-    expect(check(flagged, MAJOR_LINE)).toEqual([]);
+    expect(check(flagged, BOTH_LINES, `${NO_FLAGS_LINE} [row 2]`)).toEqual(["false-no-flags-line"]);
+    expect(check(flagged, BOTH_LINES, "**No rule-based**  flags fired. [row 2]")).toEqual(["false-no-flags-line"]);
+    expect(check(flagged, BOTH_LINES)).toEqual([]);
   });
 
   it("empty-trigger: only without flags", () => {

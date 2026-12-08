@@ -312,6 +312,11 @@ Branch `feat/narrative-v2-sources`.
 
 **Tests:** `lib/__tests__/narrative-sources.test.ts` (no new dependency, so the UI itself is checked by hand).
 
+**Open after PR 3** (model output, found with real drafts of the demo files):
+
+- A draft can state a wrong transaction status: demo case 1 wrote "the accepted one" about card withdrawals that are `rejected` and `in progress`. No check catches it. Plan: first a code check of status claims against the cited rows, then a prompt change.
+- The demo case 1 and 2 drafts miss the §10 criterion "250–350 words, no citation warnings": each had one warning, and the case 2 draft was 453 words.
+
 ## 11. Pull requests
 
 1. This spec and §10.1.

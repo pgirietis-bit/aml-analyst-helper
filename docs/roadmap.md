@@ -8,7 +8,7 @@ Built in small stages: each stage is one or more small pull requests, each revie
 - The token map (token → real value) stays in browser memory and is never stored or sent.
 - API keys live on the server only.
 - Every AI output is labelled "AI-generated draft – review required".
-- Every statement in an AI narrative cites its source rows; the server checks the citations.
+- Every statement in an AI narrative cites its source rows; the server checks the citations. The only exceptions are the analyst decision line and the code-written line saying that no flags fired.
 - AI drafts, the analyst decides. No automatic closing, escalating or reporting of cases.
 - Every database table has row-level security (users see only their own rows).
 - Fictional demo data only in this repository.
@@ -24,7 +24,8 @@ Built in small stages: each stage is one or more small pull requests, each revie
 
 ## Next
 
-1. **Narrative v2** – code-computed country statistics and payment frequency; Trigger rewritten as one-sentence "Major / Minor red flag"; Activity split into Incoming and Outgoing; possible typology hints based only on flags and keywords; citations as small numbered references that don't get in the way of reading.
+1. **Narrative v2** – code-computed country statistics and payment frequency; Trigger rewritten as one-sentence "Major / Minor red flag"; Activity split into Incoming and Outgoing; citations as small numbered references that don't get in the way of reading.
+   - Deferred: typology hints (based only on flags and keywords), until the synthetic test generator can evaluate them.
    - Follow-up pull request: "Leak check: false positives on fixed reason/template/risk-level text".
    - Rate limit refused narrative requests (before first real clients).
 2. **Synthetic test generator** – thousands of fictional cases with an answer key (which flags must fire, which identifiers must never reach AI), run on every pull request; browser tests in CI; harder pass-through cases; measuring the known limitation of company names made only of dictionary words.

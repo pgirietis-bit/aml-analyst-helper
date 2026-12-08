@@ -43,6 +43,12 @@ export const flagsConfig = deepFreeze({
   /** OUT payment types that are a withdrawal to a card: lower case, words separated by one space. */
   cardWithdrawalTypes: ["withdrawal to card"],
 
+  /** Draft wording that dismisses a flag (lib/narrative/citations.ts). Whole words, case-insensitive. */
+  dismissalPhrases: [
+    "can be disregarded", "can be ignored", "can be dismissed", "not suspicious",
+    "no concern", "no concerns", "false positive", "false positives",
+  ],
+
   /** Country code -> name, used only to make flag reasons readable. Unknown codes are shown as the code. */
   countryNames: {
     // Red and yellow lists

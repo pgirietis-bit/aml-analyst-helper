@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkCitations } from "../narrative/citations";
-import { ANALYST_DECISION_LINE, NARRATIVE_SECTIONS, NARRATIVE_SYSTEM_PROMPT } from "../narrative/prompt";
+import { ANALYST_DECISION_LINE, NARRATIVE_SECTIONS, NARRATIVE_SYSTEM_PROMPT, NO_FLAGS_LINE } from "../narrative/prompt";
+import { knownData } from "./known-data";
 
 describe("narrative prompt", () => {
   it("asks for the sections in order, with a draft conclusion instead of a decision", () => {
@@ -26,29 +27,78 @@ describe("narrative prompt", () => {
     expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/never by their id/);
   });
 
+  it("asks for the Narrative v2 structure", () => {
+    expect([...NARRATIVE_SECTIONS]).toEqual(["Summary", "Customer", "Trigger", "Activity", "Counterparty review", "Draft conclusion"]);
+    for (const part of [
+      "**Major red flag** – <label>.",
+      "**Minor red flag**",
+      "insights.redFlags",
+      '"Incoming:"',
+      '"Outgoing:"',
+      "insights.topCounterparties",
+      "The strongest indicator is <label>",
+      'up to 3 bullets starting with "To check:"',
+      "whether the card withdrawal goes to the customer's own card",
+      "attempted card withdrawal",
+      "at most 10 rows",
+      "Only the Major and Minor red flag paragraphs may cite the full row set",
+    ]) {
+      expect(NARRATIVE_SYSTEM_PROMPT).toContain(part);
+    }
+  });
+
+  it("does not ask for a typology", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).not.toMatch(/typolog|may indicate/i);
+  });
+
+  it("does not ask the model to write the no-flags line", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT.toLowerCase()).not.toContain(NO_FLAGS_LINE.slice(0, -1).toLowerCase());
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain("leave the section empty");
+  });
+
   it("a draft that follows the prompt passes the citation check", () => {
     const draft = `## Summary
-Funds received from COMPANY_1 were forwarded to PERSON_2 within one day; major red flag: pass-through, minor red flag: rejected transaction [rows 2, 3, 4, 9].
+Funds received from COMPANY_1 were forwarded to PERSON_2 within one day [rows 2, 3, 4].
 
 ## Customer
 Risk level medium, country LT [profile].
 Business activity: not available in the provided data
 
 ## Trigger
-Pass-through (red) and Rejected / pending (yellow) [rows 4, 9].
+**Major red flag** – Pass-through. Incoming funds left within one day. [rows 2, 3, 4]
 
-## Activity and analysis
-From 2026-03-01 to 2026-03-10 the account received EUR 9,800.00 and sent EUR 9,500.00 [rows 2, 3, 4].
+**Minor red flag** – Rejected / pending. A card withdrawal was attempted. [row 9]
+
+## Activity
+The review period is 2026-03-01 to 2026-03-10 [rows 2, 9].
+Incoming:
+- EUR 9,800.00 from 1 country, LT [rows 2, 3].
+Outgoing:
+- EUR 9,500.00 to 1 country, AE [row 4].
 
 ## Counterparty review
-- COMPANY_1 (LT): 2 incoming payments, EUR 9,800.00, 2026-03-01 to 2026-03-02 [rows 2, 3; COMPANY_1].
-- PERSON_2 (AE): 1 outgoing payment, EUR 9,500.00, 2026-03-03 [row 4; PERSON_2].
+Incoming:
+- COMPANY_1 (LT): 2 payments, EUR 9,800.00, 2026-03-01 to 2026-03-02 [rows 2, 3; COMPANY_1].
+Outgoing:
+- PERSON_2 (AE): 1 payment, EUR 9,500.00, 2026-03-03 [row 4; PERSON_2].
 
 ## Draft conclusion
-The pass-through to AE and the rejected withdrawal suggest further review [rows 4, 9].
+The strongest indicator is Pass-through from COMPANY_1 to PERSON_2 [rows 2, 3, 4].
 - To check: source of funds for the incoming payments [rows 2, 3].
+- To check: whether the attempted card withdrawal goes to the customer's own card [row 9].
 ${ANALYST_DECISION_LINE}`;
-    const known = { rowNumbers: new Set([2, 3, 4, 9]), tokens: new Set(["COMPANY_1", "PERSON_2"]) };
+    const pass = { id: "F2" as const, severity: "red" as const, label: "Pass-through", rowNumbers: [2, 3, 4] };
+    const rejected = { id: "F4" as const, severity: "yellow" as const, label: "Rejected / pending", rowNumbers: [9] };
+    const known = knownData({
+      rows: [2, 3, 4, 9],
+      tokens: ["COMPANY_1", "PERSON_2"],
+      flags: [pass, rejected],
+      major: pass,
+      minor: rejected,
+      cardRows: [9],
+      rejected: [9],
+      rowTokens: { 2: ["COMPANY_1"], 3: ["COMPANY_1"], 4: ["PERSON_2"] },
+    });
     expect(checkCitations(draft, known)).toEqual([]);
   });
 });

@@ -72,6 +72,10 @@ describe("validateNarrativePayload accepts what maskCase produces", () => {
     const rows = [...payload.transactions, ...payload.summary.excluded].map((t) => t.rowNumber);
     expect([...result.value.rowNumbers].sort((a, b) => a - b)).toEqual([...new Set(rows)].sort((a, b) => a - b));
     expect(result.value.tokens.size).toBeGreaterThan(0);
+    expect(result.value.insights).toEqual(payload.insights);
+    expect(result.value.firedFlags.map((f) => f.rowNumbers)).toEqual(payload.flags.map((f) => f.rowNumbers));
+    expect([...result.value.rows.keys()]).toEqual(payload.transactions.map((t) => t.rowNumber));
+    for (const t of payload.transactions) expect(result.value.rows.get(t.rowNumber)?.status).toBe(t.paymentStatus);
   });
 
   it("descriptions with dates, units, references, plurals, Lithuanian words and identifiers", () => {

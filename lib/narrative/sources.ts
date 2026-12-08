@@ -8,6 +8,8 @@ import { citationParts, isLabelLine, sectionHeading } from "./citations";
 export const MAX_SOURCE_ROWS = 100;
 /** Most citation warnings listed. */
 export const MAX_SHOWN_WARNINGS = 50;
+/** The first line of everything copied: pasted elsewhere, the text must still say what it is. */
+export const COPY_LABEL = "AI-generated draft – review required";
 export const STRAY_NUMBERS_WARNING = "The draft text contains bracketed numbers that are not sources – check citations.";
 
 export type Source = { number: number; rows: number[]; tokens: string[]; profile: boolean };
@@ -124,12 +126,14 @@ export function toBlocks(text: string, count: number): Block[] {
   return blocks;
 }
 
+const labelled = (text: string) => `${COPY_LABEL}\n\n${text}`;
+
 /** No Markdown heading or bold marks. */
 const plainText = (text: string) => text.replace(/^[ \t]*#{1,6}[ \t]+/gm, "").replaceAll("**", "");
 
 /** "Copy": plain text without the source markers. Unknown numbers are the analyst's text and stay. */
 export function plainCopy(text: string, count: number): string {
-  return plainText(text)
+  const body = plainText(text)
     .split("\n")
     .map((line) => {
       const { parts } = parseMarked(line, count);
@@ -142,6 +146,7 @@ export function plainCopy(text: string, count: number): string {
       return first && isSourceNumber(first[1], count) ? out.trimStart() : out;
     })
     .join("\n");
+  return labelled(body);
 }
 
 /** "2–5, 8–9, 12" for sorted distinct row numbers. */
@@ -177,7 +182,7 @@ export function copyWithSources(text: string, sources: Source[], unmask: Unmask)
   const cited = citeCounts(text, sources.length);
   const list = sources.filter((s) => cited.has(s.number)).map((s) => `[${s.number}] ${describeSource(s, unmask, true)}`);
   const body = plainText(text);
-  return list.length === 0 ? body : `${body.trimEnd()}\n\nSources\n${list.join("\n")}`;
+  return labelled(list.length === 0 ? body : `${body.trimEnd()}\n\nSources\n${list.join("\n")}`);
 }
 
 /** The rows of a source that are listed, looked up by CSV row number; `row` is undefined when not in the data. */

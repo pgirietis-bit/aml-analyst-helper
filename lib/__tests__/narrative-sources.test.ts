@@ -6,6 +6,7 @@ import { NARRATIVE_SECTIONS } from "../narrative/prompt";
 import {
   buildSources,
   citeCounts,
+  COPY_LABEL,
   copyWithSources,
   counterpartySource,
   describeSource,
@@ -24,6 +25,7 @@ import { buildCounterpartySummary } from "../summary";
 const ROOT = join(__dirname, "..", "..");
 const NAMES: Record<string, string> = { COMPANY_1: "Vitalis Supply s.r.o.", PERSON_2: "Jonas Petraitis" };
 const unmask = (text: string) => text.replace(/\b(?:COMPANY|PERSON)_\d+\b/g, (t) => NAMES[t] ?? t);
+const LABEL = "AI-generated draft – review required\n\n";
 const rowsSource = (rows: number[]): Source => ({ number: 1, rows, tokens: [], profile: false });
 
 describe("buildSources", () => {
@@ -93,26 +95,32 @@ describe("copies", () => {
   const text = "## Summary\n\n**Major red flag** – x [1]. Y [2] [3]\n[1] Starts the line. Note [7].";
 
   it("Copy gives plain text without markers", () => {
-    expect(plainCopy(text, 3)).toBe("Summary\n\nMajor red flag – x. Y\nStarts the line. Note [7].");
+    expect(plainCopy(text, 3)).toBe(LABEL + "Summary\n\nMajor red flag – x. Y\nStarts the line. Note [7].");
   });
 
   it("Copy stays fast on a very long run of spaces and tabs", () => {
     const blank = " \t".repeat(200_000);
     const start = performance.now();
-    expect(plainCopy(`a${blank}b [1]${blank}`, 3)).toBe(`a${blank}b${blank}`);
+    expect(plainCopy(`a${blank}b [1]${blank}`, 3)).toBe(`${LABEL}a${blank}b${blank}`);
     expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it("Copy with sources keeps the markers and lists the sources, rows as ranges", () => {
     expect(copyWithSources(text, sources, unmask)).toBe(
+      LABEL +
       "Summary\n\nMajor red flag – x [1]. Y [2] [3]\n[1] Starts the line. Note [7].\n\n" +
         "Sources\n[1] Rows 2–5, 8–9, 12\n[2] Jonas Petraitis\n[3] Client profile",
     );
   });
 
   it("lists only the sources still cited, and none when every marker was deleted", () => {
-    expect(copyWithSources("Only [2].", sources, unmask)).toBe("Only [2].\n\nSources\n[2] Jonas Petraitis");
-    expect(copyWithSources("No markers.", sources, unmask)).toBe("No markers.");
+    expect(copyWithSources("Only [2].", sources, unmask)).toBe(LABEL + "Only [2].\n\nSources\n[2] Jonas Petraitis");
+    expect(copyWithSources("No markers.", sources, unmask)).toBe(LABEL + "No markers.");
+  });
+
+  it("starts both copies with the AI label and a blank line, also with no text left", () => {
+    expect(COPY_LABEL).toBe("AI-generated draft – review required");
+    for (const copy of [plainCopy("", 3), copyWithSources("", sources, unmask)]) expect(copy).toBe(LABEL);
   });
 
   it("keeps every section heading on its own line in both copies", () => {
@@ -131,7 +139,7 @@ describe("copies", () => {
     const built = buildSources(`All [rows ${ranges}].`, unmask);
     expect(built.sources[0].rows).toHaveLength(5000);
     expect(copyWithSources(built.markedText, built.sources, unmask)).toBe(
-      `All [1].\n\nSources\n[1] Rows 2–101 and ${5000 - MAX_SOURCE_ROWS} more rows`,
+      `${LABEL}All [1].\n\nSources\n[1] Rows 2–101 and ${5000 - MAX_SOURCE_ROWS} more rows`,
     );
     const listed = sourceRows(built.sources[0], new Map());
     expect(listed.rows).toHaveLength(MAX_SOURCE_ROWS);

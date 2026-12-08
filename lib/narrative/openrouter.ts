@@ -24,8 +24,11 @@ export const readOpenRouterEnv = (): OpenRouterEnv => ({
   model: process.env.OPENROUTER_MODEL,
 });
 
+type ProviderError = { message?: unknown };
+
 type Reply = {
-  choices?: { finish_reason?: unknown; message?: { content?: unknown } }[];
+  error?: ProviderError;
+  choices?: { finish_reason?: unknown; message?: { content?: unknown }; error?: ProviderError }[];
   usage?: { completion_tokens?: unknown; completion_tokens_details?: { reasoning_tokens?: unknown } };
 };
 
@@ -42,6 +45,56 @@ function logCall(reply: Reply | undefined): void {
       ` reasoning_tokens=${count(reply?.usage?.completion_tokens_details?.reasoning_tokens)}` +
       ` completion_tokens=${count(reply?.usage?.completion_tokens)}`,
   );
+}
+
+/** Longest provider message written to the log, in characters. */
+const MAX_LOGGED_MESSAGE = 200;
+/** A run this long shared with the request counts as an echo of it. */
+const ECHO_RUN = 16;
+/** Shorter case values are too common in ordinary error messages to count as an echo. */
+const ECHO_VALUE = 6;
+
+type ModelRequest = ReturnType<typeof buildOpenRouterRequest>;
+
+const flatten = (text: string) => text.replace(/[\s\p{Cc}]+/gu, " ").toLowerCase();
+
+/** Every text and number in the case data. */
+function caseValues(value: unknown): string[] {
+  if (typeof value === "string" || typeof value === "number") return [String(value)];
+  return value !== null && typeof value === "object" ? Object.values(value).flatMap(caseValues) : [];
+}
+
+/** True if the message repeats part of what was sent, plain or JSON-escaped. */
+function echoesRequest(message: string, request: ModelRequest, checkedBody: string): boolean {
+  const text = flatten(message);
+  const sent = flatten([...request.messages.map((m) => m.content), JSON.stringify(request.messages)].join(" "));
+  for (let i = 0; i + ECHO_RUN <= text.length; i++) {
+    if (sent.includes(text.slice(i, i + ECHO_RUN))) return true;
+  }
+  return caseValues(JSON.parse(checkedBody)).some((v) => v.length >= ECHO_VALUE && text.includes(flatten(v)));
+}
+
+/** The provider's error message made safe to log: no key, no echo of the request, one short line. */
+function safeMessage(message: string, apiKey: string, request: ModelRequest, checkedBody: string): string {
+  if (echoesRequest(message, request, checkedBody)) return "(withheld)";
+  return message
+    .replaceAll(apiKey, "[key]")
+    .replace(/\bsk-[\w*.-]+/g, "[key]")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .slice(0, MAX_LOGGED_MESSAGE);
+}
+
+/** A network error's code or name. Its message is never used: it can hold request headers. */
+function errorLabel(error: unknown): string {
+  if (!(error instanceof Error || error instanceof DOMException)) return "unknown";
+  const code = (error.cause as { code?: unknown } | undefined)?.code;
+  const label = typeof code === "string" ? code : error.name;
+  return /^\w{1,40}$/.test(label) ? label : "unknown";
+}
+
+/** One extra line for a failed call. Only error.message is read from a reply, never its body or metadata. */
+function logFailure(status: number | "none", message: string): void {
+  console.warn(`narrative call failed status=${status} message=${JSON.stringify(message)}`);
 }
 
 /** Finish reasons where sending again is not the answer to a cut-off: reported as a service error. */
@@ -77,27 +130,43 @@ export function buildOpenRouterRequest(model: string, checkedBody: string) {
 
 /**
  * Asks the configured model for a narrative draft. `checkedBody` must be the request body text that
- * validateNarrativePayload accepted, unchanged. Never throws and never logs the payload or the reply's text.
+ * validateNarrativePayload accepted, unchanged. Never throws and never logs the payload, the key or the
+ * reply's text.
  */
 export async function requestNarrativeDraft(
   checkedBody: string,
   env: OpenRouterEnv = readOpenRouterEnv(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<DraftResult> {
-  if (!env.apiKey || !env.model || !MODEL_ID.test(env.model)) return { ok: false, error: "not-configured" };
+  const { apiKey, model } = env;
+  if (!apiKey || !model || !MODEL_ID.test(model)) return { ok: false, error: "not-configured" };
+  const request = buildOpenRouterRequest(model, checkedBody);
+  let status: number | "none" = "none";
   let reply: Reply | undefined;
+  const providerMessage = (data: Reply | undefined, fallback: NarrativeError) => {
+    const message = data?.error?.message ?? data?.choices?.[0]?.error?.message;
+    return typeof message === "string" ? safeMessage(message, apiKey, request, checkedBody) : fallback;
+  };
   try {
     const response = await fetchImpl(OPENROUTER_URL, {
       method: "POST",
-      headers: { Authorization: `Bearer ${env.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(buildOpenRouterRequest(env.model, checkedBody)),
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(request),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
-    if (!response.ok) return { ok: false, error: "upstream" };
+    status = response.status;
+    if (!response.ok) {
+      const failure = (await response.json().catch(() => undefined)) as Reply | undefined;
+      logFailure(status, providerMessage(failure, "upstream"));
+      return { ok: false, error: "upstream" };
+    }
     reply = (await response.json()) as Reply;
-    return toDraft(reply, env.model);
+    const result = toDraft(reply, model);
+    if (!result.ok) logFailure(status, providerMessage(reply, result.error));
+    return result;
   } catch (error) {
+    logFailure(status, errorLabel(error));
     // The timeout can also fire while the reply is being read.
     return { ok: false, error: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "upstream" };
   } finally {

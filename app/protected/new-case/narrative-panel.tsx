@@ -55,9 +55,10 @@ type Done = {
 
 type Phase = { kind: "idle" } | { kind: "sending" } | { kind: "error"; message: string } | Done;
 
-type State = { view: CleanView; reviewed: boolean; phase: Phase };
+/** `confirming`: "Send to AI again?" is on screen. */
+type State = { view: CleanView; reviewed: boolean; phase: Phase; confirming: boolean };
 
-const fresh = (view: CleanView): State => ({ view, reviewed: false, phase: { kind: "idle" } });
+const fresh = (view: CleanView): State => ({ view, reviewed: false, phase: { kind: "idle" }, confirming: false });
 
 const formatAmount = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatDate = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ").replace(/ 00:00$/, "");
@@ -71,7 +72,7 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
   // A new masked view (new file or a changed profile) clears the confirmation and any draft:
   // they belong to the data the analyst reviewed before.
   if (state.view !== view) setState(fresh(view));
-  const { reviewed, phase } = state;
+  const { reviewed, phase, confirming } = state;
 
   const updateDone = useCallback((change: (done: Done) => Partial<Done>) => {
     setState((s) => (s.phase.kind === "done" ? { ...s, phase: { ...s.phase, ...change(s.phase) } } : s));
@@ -79,7 +80,7 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
 
   async function send() {
     const sentView = view;
-    setState((s) => ({ ...s, phase: { kind: "sending" } }));
+    setState((s) => ({ ...s, phase: { kind: "sending" }, confirming: false }));
     const result = await sendNarrativeRequest(sentView.safe);
     let next: Phase;
     if (result.ok) {
@@ -127,10 +128,28 @@ export function NarrativePanel({ view, transactions }: { view: CleanView; transa
         </div>
 
         <div>
-          <Button onClick={send} disabled={!reviewed || phase.kind === "sending"}>
+          <Button
+            // A draft on screen is only replaced after the analyst confirms.
+            onClick={phase.kind === "done" ? () => setState((s) => ({ ...s, confirming: true })) : send}
+            disabled={!reviewed || phase.kind === "sending" || confirming}
+          >
             {phase.kind === "sending" ? "Drafting…" : phase.kind === "done" ? "Send to AI again" : "Send to AI"}
           </Button>
         </div>
+
+        {confirming && phase.kind === "done" && (
+          <div role="alertdialog" aria-labelledby="send-again-question" className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+            <p id="send-again-question" className="text-sm font-medium">
+              Send to AI again? {phase.edited ? "This replaces the draft, including your edits." : "This replaces the current draft."}
+            </p>
+            <Button variant="outline" size="sm" autoFocus onClick={() => setState((s) => ({ ...s, confirming: false }))}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={send} disabled={!reviewed}>
+              Send again
+            </Button>
+          </div>
+        )}
 
         {phase.kind === "error" && (
           <p role="alert" className="text-sm text-destructive">

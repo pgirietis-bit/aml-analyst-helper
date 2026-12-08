@@ -132,6 +132,8 @@ It adds some bytes, so a case very close to the 1 MB body limit can now be refus
 
 On a mismatch the server logs `insights mismatch` and the path of the first differing field, for example `countries.in.byCurrency[0].countries[1].total`. No values are logged. The path holds only array indexes and known field names; any other key is written as `(unknown field)`.
 
+Every flag in the payload (also in `summary`) must have a known id and severity, and only row numbers that are in `transactions`; else `invalid-payload`. The server does not recompute the flags yet (roadmap).
+
 ### 6.2 Draft checks (`lib/narrative/citations.ts`)
 
 Existing checks stay. New warnings (never refusals; messages hold paragraph numbers, never draft text):
@@ -142,12 +144,13 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `trigger-mismatch` | A Major / Minor line names another label than `redFlags`, or there is a line for a `null` one. |
 | `flag-id-in-text` | `/\bF[1-5]\b/` matches. |
 | `strongest-indicator-unknown` | "The strongest indicator is …" names no label of a fired flag. |
-| `dismissed-flag` | A phrase from `dismissalPhrases` appears (one list in `lib/flags-config.ts`, e.g. "can be disregarded", "not suspicious", "no concern", "false positive"). Case-insensitive, whole words. |
+| `dismissed-flag` | A phrase from `dismissalPhrases` appears (one list in `lib/flags-config.ts`, e.g. "can be disregarded", "not suspicious", "no concern", "false positive"). Case-insensitive, whole words. Only when a flag fired. |
 | `too-many-to-check` | More than 3 `To check:` items. |
 | `missing-card-check` | `cardWithdrawalRows` is not empty and no `To check:` item contains the word "card". |
 | `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label) or of an `insights` entry. |
-| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a token that is neither cited nor a counterparty of a cited row. Or no `To check:` item about the card cites a card withdrawal row. |
+| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row. |
 | `card-attempt-wording` | A paragraph cites a card withdrawal row that is not `accepted` and says "withdrawal" / "withdrew" / "withdrawn" without "attempt" / "attempted". |
+| `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |
 
 `uncited-paragraph` is not raised for the no-flags line (§4.1). `checkCitations` receives `insights` and the labels of the fired flags.
 

@@ -181,10 +181,16 @@ describe("draft conclusion", () => {
     expect(strongest("The strongest indicator is Pass-through from COMPANY_1 [rows 2, 3].")).toEqual([]);
   });
 
-  it("dismissed-flag: whole words, any case", () => {
-    expect(check(knownData(), "This is a False Positive [row 2].")).toEqual(["dismissed-flag"]);
-    expect(check(knownData(), "This is not suspicious [row 2].")).toEqual(["dismissed-flag"]);
-    expect(check(knownData(), "The casino concern is noted [row 2].")).toEqual([]);
+  it("dismissed-flag: whole words, any case, only when a flag fired", () => {
+    expect(strongest("This is a False Positive [row 2].")).toEqual(["dismissed-flag"]);
+    expect(strongest("This is not suspicious [row 2].")).toEqual(["dismissed-flag"]);
+    expect(strongest("The casino concern is noted [row 2].")).toEqual([]);
+    expect(check(knownData(), "No concerns were identified [row 2].")).toEqual([]);
+  });
+
+  it("unsupported-conclusion: a token that is no counterparty needs no source", () => {
+    const known_ = knownData({ flags: [PASS], major: PASS, tokens: ["REF_1"] });
+    expect(check(known_, MAJOR_LINE, "The strongest indicator is Pass-through with reference REF_1 [row 2].")).toEqual([]);
   });
 
   it("too-many-to-check: more than 3 items", () => {
@@ -311,5 +317,61 @@ describe("new warning messages", () => {
     for (const kind of ["missing-trigger", "too-many-to-check", "missing-card-check"] as const) {
       expect(describeWarning({ kind })).not.toBe("");
     }
+  });
+});
+
+describe("headings written in other ways", () => {
+  const none = knownData().insights;
+  const rest = `Payments were received [row 2].\n${ANALYST_DECISION_LINE}`;
+
+  it.each(["Activity:", "Activity", "**Activity**", "3. Activity", "## 4. Activity"])(
+    "keeps the section that starts with %s after Trigger",
+    (heading) => {
+      const out = withNoFlagsLine(`## Trigger\nNothing here.\n\n${heading}\n${rest}`, none);
+      expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\n${heading}\n${rest}`);
+    },
+  );
+
+  it.each(["## 3. Trigger", "## Trigger (rule-based flags)", "**Trigger:**", "Trigger:", "## Trigger – flags"])(
+    "recognises %s as the Trigger section",
+    (heading) => {
+      const out = withNoFlagsLine(`${heading}\nNothing here.\n\n## Activity\n${rest}`, none);
+      expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\n## Activity\n${rest}`);
+    },
+  );
+});
+
+describe("a draft cannot make the checks expensive", () => {
+  it("reads long crafted lines quickly", () => {
+    const spaces = " ".repeat(20_000);
+    const drafts = [
+      `## ${spaces}x\u2028y`,
+      `## ${spaces}x\ry`,
+      `## x${spaces}\u2029y`,
+      `**Trigger**${spaces}x`,
+      "[row ".repeat(4_000),
+      "[".repeat(20_000),
+      `[rows 1${spaces}x]`,
+      `[rows ${spaces}1\u2028]`,
+      `${NO_FLAGS_LINE} ${"[".repeat(20_000)}`,
+      "(".repeat(20_000),
+    ];
+    const known_ = knownData();
+    const start = performance.now();
+    for (const draft of drafts) checkCitations(withNoFlagsLine(draft, known_.insights), known_);
+    // Generous for a slow CI machine; the old heading pattern needed minutes for one such line.
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
+  it("stops reading rows at the per-draft cap and says so once", () => {
+    const brackets = (n: number) => Array.from({ length: n }, () => "Paid [rows 1-500].").join("\n\n");
+    expect(check(knownData(), brackets(10))).not.toContain("too-many-cited-rows");
+
+    const warnings = checkCitations(draftOf(brackets(1_000)), knownData());
+    expect(warnings.filter((w) => w.kind === "too-many-cited-rows")).toHaveLength(1);
+    expect(warnings.filter((w) => w.kind === "unknown-row")).toHaveLength(20);
+    expect(warnings.some((w) => w.kind === "bad-citation" || w.kind === "uncited-paragraph")).toBe(false);
+    expect(parseCitations(brackets(1_000)).flatMap((c) => c.rows)).toHaveLength(5_000);
+    expect(describeWarning({ kind: "too-many-cited-rows" })).not.toBe("");
   });
 });

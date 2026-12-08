@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { computeFlags } from "../flags";
+import { maskCase } from "../mask";
 import { checkCitations } from "../narrative/citations";
+import { validateNarrativePayload } from "../narrative/validate-payload";
+import { parseTransactionsCsv } from "../parse-csv";
+import { buildCounterpartySummary } from "../summary";
 import { ANALYST_DECISION_LINE, NARRATIVE_SECTIONS, NARRATIVE_SYSTEM_PROMPT, NO_FLAGS_LINE } from "../narrative/prompt";
 import { knownData } from "./known-data";
 
@@ -39,6 +46,8 @@ describe("narrative prompt", () => {
       "The strongest indicator is <label>",
       'up to 3 bullets starting with "To check:"',
       "whether the card withdrawal goes to the customer's own card",
+      "whether the attempted card withdrawal goes to the customer's own card",
+      "whether the card withdrawals, including the attempted ones, go to the customer's own card",
       "attempted card withdrawal",
       "at most 10 rows",
       "Only the Major and Minor red flag paragraphs may cite the full row set",
@@ -54,6 +63,27 @@ describe("narrative prompt", () => {
   it("does not ask the model to write the no-flags line", () => {
     expect(NARRATIVE_SYSTEM_PROMPT.toLowerCase()).not.toContain(NO_FLAGS_LINE.slice(0, -1).toLowerCase());
     expect(NARRATIVE_SYSTEM_PROMPT).toContain("leave the section empty");
+  });
+
+  it("the card bullet it quotes for demo case 1 raises no warning", () => {
+    const csv = readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
+    const transactions = parseTransactionsCsv(csv).transactions;
+    const { masked } = maskCase(transactions, buildCounterpartySummary(transactions), computeFlags(transactions), {
+      businessActivity: "",
+      riskLevel: "medium",
+      country: "LT",
+    });
+    const checked = validateNarrativePayload(JSON.parse(JSON.stringify(masked)));
+    if (!checked.ok) throw new Error("demo payload did not pass");
+    // Neither card withdrawal of this case completed.
+    expect([10, 11].map((r) => checked.value.rows.get(r)?.status)).toEqual(["rejected", "in_progress"]);
+
+    const bullet = "To check: whether the attempted card withdrawal goes to the customer's own card";
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(bullet);
+    const kinds = checkCitations(`- ${bullet} [rows 10, 11].`, checked.value).map((w) => w.kind);
+    expect(kinds).not.toContain("card-attempt-wording");
+    expect(kinds).not.toContain("unsupported-conclusion");
+    expect(kinds).not.toContain("missing-card-check");
   });
 
   it("a draft that follows the prompt passes the citation check", () => {

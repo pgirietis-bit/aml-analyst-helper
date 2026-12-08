@@ -12,12 +12,18 @@ const TOKEN_KINDS = SERVER_TOKEN_KINDS.join("|");
 const TOKEN = new RegExp(`^(?:${TOKEN_KINDS})_\\d{1,6}$`);
 const TOKEN_IN_TEXT = new RegExp(`(?<![A-Za-z0-9_])(?:${TOKEN_KINDS})_\\d{1,6}(?![A-Za-z0-9_])`, "g");
 /** A bracket that starts like a citation: "[row", "[rows", "[profile" or "[TOKEN_n". [REDACTED] is not one. */
-const CITATION = new RegExp(`\\[(\\s*(?:rows?\\b|profile\\b|(?:${TOKEN_KINDS})_\\d)[^\\]\\n]*)\\]`, "gi");
+const CITATION = new RegExp(`\\[(\\s*(?:rows?\\b|profile\\b|(?:${TOKEN_KINDS})_\\d)[^\\[\\]\\n]*)\\]`, "gi");
 /** One "rows ..." part: numbers and ranges separated by commas or "and". */
 const ROWS_PART = /^rows?\s+(.+)$/i;
 const ROW_ITEM = /^(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?$/;
 /** A range longer than this is not expanded (reported instead). */
 const MAX_RANGE = 500;
+/** Most row numbers read from one draft, ranges included. The model's text must not set the cost. */
+const MAX_DRAFT_ROWS = 5_000;
+/** Most unknown rows, and most unknown tokens, reported for one draft. */
+const MAX_UNKNOWN_WARNINGS = 20;
+/** Every line break, so no line holds one. */
+const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/;
 /** A bracket with more rows is reported, unless it is a whole row set computed by code. */
 const MAX_CITED_ROWS = 10;
 const MAX_TO_CHECK = 3;
@@ -40,7 +46,8 @@ export type CitationWarning =
   | { kind: "missing-card-check" }
   | { kind: "wide-citation"; paragraph: number }
   | { kind: "unsupported-conclusion"; paragraph: number }
-  | { kind: "card-attempt-wording"; paragraph: number };
+  | { kind: "card-attempt-wording"; paragraph: number }
+  | { kind: "too-many-cited-rows" };
 
 /** What the draft is checked against: taken from the checked payload. */
 export type KnownData = Pick<ValidPayload, "rowNumbers" | "tokens" | "insights" | "firedFlags" | "rows">;
@@ -53,12 +60,19 @@ const DECISION_WORDING = [
   /\bfile\s+(?:a|an)\s+(?:SAR|STR)\b/i,
 ];
 
-/** Parses the inside of one citation bracket. Returns null when a part is not understood. */
-function parseCitationBody(body: string): Citation | null {
+/** How many more row numbers may be read from one draft. */
+type RowBudget = { left: number; exceeded: boolean };
+
+/**
+ * Parses the inside of one citation bracket. Returns null when a part is not understood, or when
+ * the draft's row budget runs out (then `budget.exceeded` is set).
+ */
+function parseCitationBody(body: string, budget: RowBudget): Citation | null {
   const rows: number[] = [];
   const tokens: string[] = [];
   let profile = false;
-  for (const rawPart of body.split(";")) {
+  // Single spaces, so the patterns below cannot backtrack over long runs of white space.
+  for (const rawPart of body.replace(/\s+/g, " ").split(";")) {
     const part = rawPart.trim();
     if (part === "") continue;
     if (/^profile$/i.test(part)) {
@@ -75,6 +89,11 @@ function parseCitationBody(body: string): Citation | null {
         const from = Number(m[1]);
         const to = m[2] === undefined ? from : Number(m[2]);
         if (to < from || to - from > MAX_RANGE) return null;
+        budget.left -= to - from + 1;
+        if (budget.left < 0) {
+          budget.exceeded = true;
+          return null;
+        }
         for (let r = from; r <= to; r++) rows.push(r);
       }
       continue;
@@ -107,13 +126,25 @@ const DISMISSAL = new RegExp(
   "iu",
 );
 
-/** The name of a heading line ("## Trigger", or a bold section name like "**Trigger**"), else null. */
+const SECTION_NAMES: readonly string[] = NARRATIVE_SECTIONS.map((s) => s.toLowerCase());
+
+/**
+ * The name of a heading line, lower case and without its number or "(...)" note, else null. Any
+ * "#" line is a heading; a bold or plain line only when it is a section name ("Activity:").
+ */
 function headingName(line: string): string | null {
-  const m = /^\s*(?:#{1,6}\s+(.+)|\*\*([^*]+)\*\*:?)\s*$/.exec(line);
-  if (!m) return null;
-  const name = (m[1] ?? m[2]).replace(/\*/g, "").replace(/:\s*$/, "").trim().toLowerCase();
-  // Other bold lines are text, not headings.
-  return m[1] !== undefined || NARRATIVE_SECTIONS.some((s) => s.toLowerCase() === name) ? name : null;
+  const trimmed = line.trim();
+  const marked = /^#{1,6}\s+(\S.*)$/.exec(trimmed);
+  const name = (marked ? marked[1] : trimmed)
+    .replace(/\*\*|__/g, "")
+    .trim()
+    .replace(/^\d{1,2}[.)]\s*/, "")
+    .replace(/:$/, "")
+    .replace(/\([^()]*\)$/, "")
+    .trim()
+    .replace(/:$/, "")
+    .toLowerCase();
+  return marked || SECTION_NAMES.includes(name) ? name : null;
 }
 
 /** The no-flags sentence where a sentence starts, with a source the model may have added. */
@@ -132,9 +163,9 @@ export function withNoFlagsLine(draft: string, insights: Pick<CaseInsights, "red
   const kept: string[] = [];
   let inTrigger = false;
   let at: number | null = null; // where the model's Trigger section was
-  for (const line of draft.split(/\r?\n/)) {
+  for (const line of draft.split(LINE_BREAK)) {
     const heading = headingName(line);
-    if (heading !== null) inTrigger = heading === "trigger";
+    if (heading !== null) inTrigger = /^trigger\b/.test(heading);
     if (inTrigger) {
       // The analyst line stays even if the model put it here.
       if (isAnalystLine(line.trim())) kept.push(line);
@@ -143,12 +174,12 @@ export function withNoFlagsLine(draft: string, insights: Pick<CaseInsights, "red
     }
     const rest = line.replace(NO_FLAGS_SENTENCE, "$1");
     // Nothing but a list marker, bold marks or a source is left: drop the line.
-    if (rest !== line && plain(rest.replace(/\[[^\]]*\]/g, "")).replace(/[-*•_.\s]/g, "") === "") continue;
+    if (rest !== line && plain(rest.replace(/\[[^[\]]*\]/g, "")).replace(/[-*•_.\s]/g, "") === "") continue;
     kept.push(rest.trimEnd());
   }
 
   if (at === null) {
-    const later = NARRATIVE_SECTIONS.slice(NARRATIVE_SECTIONS.indexOf("Trigger") + 1).map((s) => s.toLowerCase());
+    const later = SECTION_NAMES.slice(SECTION_NAMES.indexOf("trigger") + 1);
     let index = kept.findIndex((line) => later.includes(headingName(line) ?? ""));
     if (index < 0) index = kept.findIndex((line) => isAnalystLine(line.trim()));
     at = index < 0 ? kept.length : index;
@@ -167,7 +198,7 @@ export function splitParagraphs(text: string): string[] {
     if (p !== "") out.push(p);
     current = [];
   };
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.split(LINE_BREAK)) {
     const t = line.trim();
     if (t === "" || /^#{1,6}\s/.test(t) || /^\*\*[^*]+\*\*:?$/.test(t) || isLabelLine(t)) {
       flush();
@@ -190,8 +221,9 @@ export function splitParagraphs(text: string): string[] {
 /** Every citation in a text, in order. Brackets that look like citations but cannot be read are skipped. */
 export function parseCitations(text: string): Citation[] {
   const out: Citation[] = [];
+  const budget: RowBudget = { left: MAX_DRAFT_ROWS, exceeded: false };
   for (const m of text.matchAll(CITATION)) {
-    const c = parseCitationBody(m[1]);
+    const c = parseCitationBody(m[1], budget);
     if (c) out.push(c);
   }
   return out;
@@ -209,7 +241,11 @@ const rowSetKey = (rows: Iterable<number>) => [...new Set(rows)].sort((a, b) => 
 /** All rows of the fired flags, by flag name. */
 function rowsByLabel(flags: KnownData["firedFlags"]): Map<string, number[]> {
   const byLabel = new Map<string, number[]>();
-  for (const f of flags) byLabel.set(f.label, [...(byLabel.get(f.label) ?? []), ...f.rowNumbers]);
+  for (const f of flags) {
+    let rows = byLabel.get(f.label);
+    if (!rows) byLabel.set(f.label, (rows = []));
+    for (const r of f.rowNumbers) rows.push(r);
+  }
   return byLabel;
 }
 
@@ -243,6 +279,8 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
   // Longest first, so a name that starts with another name is matched whole.
   const labels = [...flagRows.keys()].sort((a, b) => b.length - a.length);
   const wholeSets = codeRowSets(known, flagRows);
+  const counterpartyTokens = new Set([...known.rows.values()].flatMap((r) => r.tokens));
+  const budget: RowBudget = { left: MAX_DRAFT_ROWS, exceeded: false };
   let hasMajorLine = false;
   let toCheck = 0;
   const cardChecks: { paragraph: number; citesCardRow: boolean }[] = [];
@@ -251,7 +289,8 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     const n = index + 1;
     const text = plain(paragraph);
     if (/\bF[1-5]\b/.test(paragraph)) warnings.push({ kind: "flag-id-in-text", paragraph: n });
-    if (DISMISSAL.test(paragraph)) warnings.push({ kind: "dismissed-flag", paragraph: n });
+    // Only when a flag fired: without one there is nothing to dismiss.
+    if (!noFlags && DISMISSAL.test(paragraph)) warnings.push({ kind: "dismissed-flag", paragraph: n });
     if (DECISION_WORDING.some((re) => re.test(paragraph))) warnings.push({ kind: "decision-wording", paragraph: n });
     if (isAnalystLine(paragraph)) return;
     const brackets = [...paragraph.matchAll(CITATION)];
@@ -261,9 +300,11 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     const rows = new Set<number>();
     const tokens = new Set<string>();
     for (const b of brackets) {
-      const c = parseCitationBody(b[1]);
+      const c = parseCitationBody(b[1], budget);
       if (!c) {
-        bad = true;
+        // Past the row budget a bracket is not read; that is reported once for the draft.
+        if (budget.exceeded) cited = true;
+        else bad = true;
         continue;
       }
       cited = true;
@@ -297,8 +338,10 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
         warnings.push({ kind: "strongest-indicator-unknown", paragraph: n });
       } else {
         const citesFlag = flagRows.get(label)!.some((r) => rows.has(r));
+        // Counterparty tokens only: a reference token from a description needs no citation of its own.
+        const onCitedRows = new Set([...rows].flatMap((r) => known.rows.get(r)?.tokens ?? []));
         const unsupportedToken = (paragraph.match(TOKEN_IN_TEXT) ?? []).some(
-          (t) => !tokens.has(t) && ![...rows].some((r) => known.rows.get(r)?.tokens.includes(t)),
+          (t) => counterpartyTokens.has(t) && !tokens.has(t) && !onCitedRows.has(t),
         );
         if (!citesFlag || unsupportedToken) warnings.push({ kind: "unsupported-conclusion", paragraph: n });
       }
@@ -328,8 +371,11 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
   for (const t of draft.match(TOKEN_IN_TEXT) ?? []) if (!known.tokens.has(t)) unknownTokens.add(t);
   if (!splitParagraphs(draft).some(isAnalystLine)) warnings.push({ kind: "missing-analyst-line" });
 
-  for (const row of [...unknownRows].sort((a, b) => a - b)) warnings.push({ kind: "unknown-row", row });
-  for (const token of [...unknownTokens].sort()) warnings.push({ kind: "unknown-token", token });
+  if (budget.exceeded) warnings.push({ kind: "too-many-cited-rows" });
+  for (const row of [...unknownRows].sort((a, b) => a - b).slice(0, MAX_UNKNOWN_WARNINGS)) {
+    warnings.push({ kind: "unknown-row", row });
+  }
+  for (const token of [...unknownTokens].sort().slice(0, MAX_UNKNOWN_WARNINGS)) warnings.push({ kind: "unknown-token", token });
   return warnings;
 }
 
@@ -366,6 +412,8 @@ export function describeWarning(w: CitationWarning): string {
       return `Paragraph ${w.paragraph} has a source with more than ${MAX_CITED_ROWS} rows.`;
     case "unsupported-conclusion":
       return `Paragraph ${w.paragraph} has a source that does not support what it names.`;
+    case "too-many-cited-rows":
+      return "The draft cites too many rows. Some sources were not checked.";
     case "card-attempt-wording":
       return `Paragraph ${w.paragraph} cites a card withdrawal that did not complete without calling it attempted.`;
   }

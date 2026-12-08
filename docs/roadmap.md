@@ -38,6 +38,7 @@ Built in small stages: each stage is one or more small pull requests, each revie
 ## Later
 
 - Narrative wording: prefer counterparty names over IBANs in prose.
+- Narrative wording (low priority): the model sometimes writes row numbers in prose outside the source bracket and adds filler such as "is not diminished by this". Watch for it in real-model runs; no new check for now.
 - Column mapping, so exports from different AML / back-office systems work without reformatting.
 - Adverse media search support.
 - Mixed-currency ranking: top counterparties are ranked by totals summed across currencies without conversion.

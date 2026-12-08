@@ -1,6 +1,6 @@
 // Checks that every statement in an AI narrative draft is traceable to the submitted data.
-// Pure and shared: the server runs it on the masked draft, the browser uses parseCitations to show
-// the cited rows under the draft.
+// Pure and shared: the server runs it on the masked draft, the browser uses citationParts and the
+// line helpers to show the draft with numbered sources (lib/narrative/sources.ts).
 
 import { flagsConfig } from "../flags-config";
 import { ANALYST_DECISION_LINE, NARRATIVE_SECTIONS, NO_FLAGS_LINE } from "./prompt";
@@ -113,7 +113,7 @@ function parseCitationBody(body: string, budget: RowBudget): Citation | null {
 const isAnalystLine = (p: string) => p.replace(/[*_]/g, "").trim() === ANALYST_DECISION_LINE;
 
 /** The only sub-headings: not paragraphs, so not checked. */
-const isLabelLine = (t: string) => /^(?:incoming|outgoing):$/i.test(t.replace(/\*\*/g, ""));
+export const isLabelLine = (t: string) => /^(?:incoming|outgoing):$/i.test(t.replace(/\*\*/g, ""));
 
 /**
  * The words of a line or text as a reader sees them: no Markdown marks (tokens such as COMPANY_1
@@ -146,7 +146,7 @@ const SECTION_NAMES: readonly string[] = NARRATIVE_SECTIONS.map((s) => s.toLower
  * The section a heading line opens, else null. Only the six section names are headings, written as
  * "## Name", "**Name**" or "Name:". String operations only: no pattern that could backtrack.
  */
-function sectionHeading(line: string): string | null {
+export function sectionHeading(line: string): string | null {
   let level = 0;
   while (line[level] === "#") level++;
   const marked = level >= 1 && level <= 6 && (line[level] === " " || line[level] === "\t");
@@ -228,6 +228,28 @@ export function parseCitations(text: string): Citation[] {
     if (c) out.push(c);
   }
   return out;
+}
+
+/** A piece of a draft: plain text, or a source bracket (as written) with what it cites. */
+export type DraftPart = { text: string; citation: Citation | null };
+
+/**
+ * Splits a draft into text and readable source brackets, in order, with the same row budget as the
+ * checks. A bracket that cannot be read stays part of the text.
+ */
+export function citationParts(draft: string): DraftPart[] {
+  const parts: DraftPart[] = [];
+  const budget: RowBudget = { left: MAX_DRAFT_ROWS, exceeded: false };
+  let end = 0;
+  for (const m of draft.matchAll(CITATION)) {
+    const citation = parseCitationBody(m[1], budget);
+    if (!citation) continue;
+    if (m.index > end) parts.push({ text: draft.slice(end, m.index), citation: null });
+    parts.push({ text: m[0], citation });
+    end = m.index + m[0].length;
+  }
+  if (end < draft.length) parts.push({ text: draft.slice(end), citation: null });
+  return parts;
 }
 
 /** All distinct row numbers cited in a text, sorted. */

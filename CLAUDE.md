@@ -63,7 +63,7 @@ Rules are specified in docs/masking-spec.md. When changing masking, update the s
 - Auth must fail closed: if Supabase env vars are missing, block access instead of skipping the check.
 - Redirects only to relative paths starting with "/" (never "//" or full URLs).
 - Every AI output is labelled "AI-generated draft – review required".
-- Every factual statement in an AI narrative must cite its source row numbers or counterparty tokens; no unsupported facts. The server checks every citation and returns warnings for invalid or missing ones.
+- Every factual statement in an AI narrative must cite its source row numbers or counterparty tokens; no unsupported facts. The only exceptions are the analyst decision line and the code-checked no-flags line (`No rule-based flags fired.`, only when no flags fired). The server checks every citation and returns warnings for invalid or missing ones.
 - The app never decides or auto-closes a case: AI only drafts, the analyst decides. UI text never claims to replace analysts or reduce headcount.
 - The `/api/narrative` route never trusts the browser: it re-validates the payload (schema, size, token formats, masked text) without the token map, and sends only the checked request body to the model.
 - Use only fictional sample data. Never add real customer data to the repo.

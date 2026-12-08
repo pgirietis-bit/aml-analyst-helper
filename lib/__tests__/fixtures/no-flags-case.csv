@@ -1,0 +1,7 @@
+date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status
+2026-05-04,IN,1200.00,EUR,UAB Pavyzdys,LT000000000000000001,LT,transfer,Salary,accepted
+2026-05-06,OUT,45.30,EUR,Grocery Store 7,-,LT,card_payment,Groceries,accepted
+2026-05-12,OUT,300.00,EUR,Rasa Pavyzdaite,LT000000000000000002,LT,transfer,Rent,accepted
+2026-05-20,OUT,100.00,EUR,Card top up,-,LT,withdrawal_to_card,-,accepted
+2026-06-04,IN,1200.00,EUR,UAB Pavyzdys,LT000000000000000001,LT,transfer,Salary,accepted
+2026-06-12,OUT,300.00,EUR,Rasa Pavyzdaite,LT000000000000000002,LT,transfer,Rent,accepted

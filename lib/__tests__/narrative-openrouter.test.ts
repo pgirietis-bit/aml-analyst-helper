@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 vi.mock("server-only", () => ({}));
 
 const { buildOpenRouterRequest, requestNarrativeDraft, MAX_DRAFT_LENGTH } = await import("../narrative/openrouter");
+const { NARRATIVE_SYSTEM_PROMPT } = await import("../narrative/prompt");
 
 const ENV = { apiKey: "test-key", model: "vendor/model-1.0" };
 const BODY = '{"profile":{}}';
@@ -11,11 +12,14 @@ const reply = (content: unknown, finish_reason: unknown = "stop") =>
   vi.fn(async () => new Response(JSON.stringify({ choices: [{ finish_reason, message: { content } }] })));
 
 let info: MockInstance<typeof console.info>;
+let warn: MockInstance<typeof console.warn>;
 beforeEach(() => {
   info = vi.spyOn(console, "info").mockImplementation(() => {});
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {
   info.mockRestore();
+  warn.mockRestore();
 });
 
 describe("buildOpenRouterRequest", () => {
@@ -160,5 +164,80 @@ describe("requestNarrativeDraft logging", () => {
   it("logs nothing when no call is made", async () => {
     await requestNarrativeDraft(BODY, { ...ENV, apiKey: undefined }, respond({}));
     expect(info).not.toHaveBeenCalled();
+  });
+});
+
+describe("requestNarrativeDraft failure logging", () => {
+  const KEY = "sk-or-v1-0123456789abcdef";
+  const CASE = JSON.stringify({ rows: [{ description: "Loan return for garden shed", counterparty: "CP_001" }] });
+  const respond = (data: unknown, status = 200) =>
+    vi.fn(async () => new Response(JSON.stringify(data), { status })) as unknown as typeof fetch;
+  const call = (fetchImpl: typeof fetch) => requestNarrativeDraft(CASE, { ...ENV, apiKey: KEY }, fetchImpl);
+  const failures = () => warn.mock.calls.map((args) => args.join(" "));
+  const line = (status: number | "none", message: string) => `narrative call failed status=${status} message="${message}"`;
+
+  it("logs the status and the error message, never the metadata", async () => {
+    await call(respond({ error: { message: "User not found.", metadata: { raw: "SECRET_RAW" } } }, 401));
+    expect(failures()).toEqual([line(401, "User not found.")]);
+  });
+
+  it.each<[string, string]>([
+    ["the whole case data", `Bad input: ${CASE}`],
+    ["the case data JSON-escaped", `Bad input: ${JSON.stringify(CASE)}`],
+    ["part of a description", "Flagged text: Loan return for gar"],
+    ["a single case value", "Unknown id CP_001"],
+    ["part of the instructions", NARRATIVE_SYSTEM_PROMPT.slice(0, 40)],
+  ])("withholds a message that echoes %s", async (_name, message) => {
+    await call(respond({ error: { message } }, 400));
+    expect(failures()).toEqual([line(400, "(withheld)")]);
+  });
+
+  it.each([KEY, "sk-or-v1-0123...cdef"])("removes the key %s from the message", async (shown) => {
+    await call(respond({ error: { message: `Invalid key ${shown} given` } }, 401));
+    expect(failures()).toEqual([line(401, "Invalid key [key] given")]);
+  });
+
+  it("keeps the message on one line of at most 200 characters", async () => {
+    await call(respond({ error: { message: `Down\r\nfor\tnow ${"z".repeat(500)}` } }, 503));
+    expect(failures()).toEqual([line(503, `Down for now ${"z".repeat(187)}`)]);
+  });
+
+  it("never logs an error body that is not JSON", async () => {
+    const html = vi.fn(async () => new Response("<html>SECRET page</html>", { status: 502 }));
+    await call(html as unknown as typeof fetch);
+    expect(failures()).toEqual([line(502, "upstream")]);
+  });
+
+  it.each<[string, unknown]>([
+    ["at the top level", { error: { message: "Provider overloaded" } }],
+    ["in the choice", { choices: [{ finish_reason: "error", error: { message: "Provider overloaded" } }] }],
+  ])("logs an error inside a 200 reply %s", async (_name, data) => {
+    await call(respond(data));
+    expect(failures()).toEqual([line(200, "Provider overloaded")]);
+  });
+
+  it.each<[string, string]>([
+    ["length", "cut-off"],
+    ["stop", "empty"],
+  ])("logs a reply with finish_reason %s and no usable text as %s", async (finishReason, code) => {
+    await call(respond({ choices: [{ finish_reason: finishReason, message: { content: "" } }] }));
+    expect(failures()).toEqual([line(200, code)]);
+  });
+
+  it.each<[string, Error, string]>([
+    ["an error code", new TypeError("SECRET detail", { cause: { code: "ECONNREFUSED" } }), "ECONNREFUSED"],
+    ["an error name", new TypeError(`SECRET header Bearer ${KEY}`), "TypeError"],
+    ["a timeout", new DOMException("SECRET", "TimeoutError"), "TimeoutError"],
+  ])("logs a network failure by %s, never its message", async (_name, error, label) => {
+    const throwing = vi.fn(async () => {
+      throw error;
+    }) as unknown as typeof fetch;
+    await call(throwing);
+    expect(failures()).toEqual([line("none", label)]);
+  });
+
+  it("logs no failure for a good draft", async () => {
+    await call(reply("Text") as unknown as typeof fetch);
+    expect(failures()).toEqual([]);
   });
 });

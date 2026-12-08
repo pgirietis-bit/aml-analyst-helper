@@ -72,6 +72,10 @@ describe("validateNarrativePayload accepts what maskCase produces", () => {
     const rows = [...payload.transactions, ...payload.summary.excluded].map((t) => t.rowNumber);
     expect([...result.value.rowNumbers].sort((a, b) => a - b)).toEqual([...new Set(rows)].sort((a, b) => a - b));
     expect(result.value.tokens.size).toBeGreaterThan(0);
+    expect(result.value.insights).toEqual(payload.insights);
+    expect(result.value.firedFlags.map((f) => f.rowNumbers)).toEqual(payload.flags.map((f) => f.rowNumbers));
+    expect([...result.value.rows.keys()]).toEqual(payload.transactions.map((t) => t.rowNumber));
+    for (const t of payload.transactions) expect(result.value.rows.get(t.rowNumber)?.status).toBe(t.paymentStatus);
   });
 
   it("descriptions with dates, units, references, plurals, Lithuanian words and identifiers", () => {
@@ -253,5 +257,20 @@ describe("validateNarrativePayload recomputes insights", () => {
 
   it("refuses a payload without insights", () => {
     expect(refused((p) => delete p.insights).errors).toEqual(["payload: is missing a field"]);
+  });
+});
+
+describe("validateNarrativePayload checks flags against the transactions", () => {
+  const base = () => copy(demo(DEMO_FILES[0]));
+
+  it.each([
+    ["a row that is not a transaction", (b: ReturnType<typeof base>) => b.flags[0].rowNumbers.push(1999), "is not a transaction row"],
+    ["such a row in an account or counterparty flag", (b: ReturnType<typeof base>) => b.summary.counterparties.flatMap((c: { flags: unknown[] }) => c.flags).concat(b.summary.accountFlags)[0].rowNumbers.push(1999), "is not a transaction row"],
+    ["an unknown id", (b: ReturnType<typeof base>) => (b.flags[0].id = "F9"), "flags[0].id"],
+    ["an unknown severity", (b: ReturnType<typeof base>) => (b.flags[0].severity = "green"), "flags[0].severity"],
+  ])("refuses %s", (_name, tamper, reason) => {
+    const body = base();
+    tamper(body);
+    expect(errorsOf(body).join("\n")).toContain(reason);
   });
 });

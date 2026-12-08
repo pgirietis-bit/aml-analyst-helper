@@ -14,10 +14,10 @@
 // The word lists, the date pattern and the token kinds mirror lib/mask.ts and lib/mask-config.ts
 // (which are browser-only). lib/__tests__/narrative-validate.test.ts fails if they drift apart.
 
-import { computeInsights, firstDifferencePath } from "../case-insights";
+import { computeInsights, firstDifferencePath, type CaseInsights } from "../case-insights";
 import { isCountryCode } from "../country-codes";
 import { isCurrencyCode, CURRENCY_CODES } from "../currency-codes";
-import { isValidReason, renderReason } from "../flags";
+import { flagLabel, isValidReason, renderReason } from "../flags";
 import { flagsConfig } from "../flags-config";
 import { ALLOWLIST_EN, EXCLUDED_AS_NAMES } from "../mask-allowlist";
 import { ALLOWLIST_LT, EXCLUDED_AS_NAMES_LT } from "../mask-allowlist-lt";
@@ -161,6 +161,12 @@ export type ValidPayload = {
   /** Every token that appears anywhere in the payload. */
   tokens: ReadonlySet<string>;
   transactionCount: number;
+  /** The statistics, computed here (equal to the ones in the payload). */
+  insights: CaseInsights;
+  /** Every flag of the payload: its display name and rows. */
+  firedFlags: readonly { label: string; rowNumbers: readonly number[] }[];
+  /** Status and counterparty tokens of every transaction, by row number. */
+  rows: ReadonlyMap<number, { status: string; tokens: readonly string[] }>;
 };
 
 export type ValidationResult =
@@ -175,6 +181,8 @@ class Checker {
   errors: string[] = [];
   rowNumbers = new Set<number>();
   tokens = new Set<string>();
+  /** Row numbers of `transactions` only: every flag row must be one of them. */
+  transactionRows = new Set<number>();
 
   fail(path: string, what: string) {
     if (this.errors.length < MAX_ERRORS) this.errors.push(`${path}: ${what}`);
@@ -332,7 +340,10 @@ class Checker {
     if (!isValidReason(reason)) this.fail(`${path}.reasonParams`, "is not a valid reason");
     else if (v.reason !== renderReason(reason)) this.fail(`${path}.reason`, "does not match its template");
     if (this.array(v.rowNumbers, `${path}.rowNumbers`, MAX_INPUT_ROWS)) {
-      v.rowNumbers.forEach((r, i) => this.row(r, `${path}.rowNumbers[${i}]`));
+      v.rowNumbers.forEach((r, i) => {
+        const row = this.row(r, `${path}.rowNumbers[${i}]`);
+        if (row !== null && !this.transactionRows.has(row)) this.fail(`${path}.rowNumbers[${i}]`, "is not a transaction row");
+      });
     }
     this.identifier(v.counterpartyKey, `${path}.counterpartyKey`, { unknownKey: true, nullable: true });
     if (v.keywords !== undefined && this.array(v.keywords, `${path}.keywords`, flagsConfig.keywords.length)) {
@@ -378,6 +389,7 @@ class Checker {
       total += v.transactions.length;
       const seen = new Set<number>();
       v.transactions.forEach((t, i) => this.transaction(t, `transactions[${i}]`, seen));
+      this.transactionRows = seen;
     }
 
     if (this.object(v.summary, "summary", ["counterparties", "totals", "excluded", "accountFlags"])) {
@@ -417,6 +429,7 @@ export function validateNarrativePayload(body: unknown): ValidationResult {
     return { ok: false, errors: ["payload: could not be checked"] };
   }
   if (c.errors.length > 0) return { ok: false, errors: c.errors };
+  let checked: Pick<ValidPayload, "insights" | "firedFlags" | "rows">;
   // Only now, when the transactions and flags have the right shape: the statistics are computed
   // again and must be the same text, so no number, token, field or order can differ.
   try {
@@ -430,8 +443,21 @@ export function validateNarrativePayload(body: unknown): ValidationResult {
         insightsMismatch: firstDifferencePath(insights, computed) ?? "(root)",
       };
     }
+    checked = {
+      insights: computed,
+      firedFlags: raised.map((f) => ({ label: flagLabel(f), rowNumbers: f.rowNumbers })),
+      rows: new Map(
+        rows.map((t) => [
+          t.rowNumber,
+          {
+            status: t.paymentStatus,
+            tokens: [t.counterpartyName, t.counterpartyIban].filter((v): v is string => v !== null && isToken(v)),
+          },
+        ]),
+      ),
+    };
   } catch {
     return { ok: false, errors: ["insights: could not be checked"] };
   }
-  return { ok: true, value: { rowNumbers: c.rowNumbers, tokens: c.tokens, transactionCount: total } };
+  return { ok: true, value: { rowNumbers: c.rowNumbers, tokens: c.tokens, transactionCount: total, ...checked } };
 }

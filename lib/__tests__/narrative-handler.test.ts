@@ -7,7 +7,7 @@ import { maskCase } from "../mask";
 import { parseTransactionsCsv } from "../parse-csv";
 import { createSafeToSend } from "../safe-to-send";
 import { buildCounterpartySummary } from "../summary";
-import { ANALYST_DECISION_LINE } from "../narrative/prompt";
+import { ANALYST_DECISION_LINE, NO_FLAGS_LINE } from "../narrative/prompt";
 import { RateLimiter } from "../narrative/rate-limit";
 import { NARRATIVE_LIMITS } from "../narrative/validate-payload";
 
@@ -33,7 +33,7 @@ function safeBody(): string {
   return safe.value.body;
 }
 
-const GOOD_DRAFT = `## Client profile\nMedium risk client [row 2].\n\n## Draft conclusion\nIndicators suggest further review [rows 2, 3].\n${ANALYST_DECISION_LINE}`;
+const GOOD_DRAFT = `## Customer\nMedium risk client [row 2].\n\n## Draft conclusion\nIndicators suggest further review [rows 2, 3].\n${ANALYST_DECISION_LINE}`;
 
 function deps(over: Partial<Deps> = {}): Deps & { requestDraft: ReturnType<typeof vi.fn> } {
   return {
@@ -97,6 +97,26 @@ describe("/api/narrative handler", () => {
       expect(d.requestDraft).toHaveBeenCalledWith(view.safe.body);
     },
   );
+
+  it("returns the model's text unchanged and accepts its no-flags sentence", async () => {
+    const csv = readFileSync(join(__dirname, "fixtures", "no-flags-case.csv"), "utf8");
+    const parsed = parseTransactionsCsv(csv);
+    const view = buildAiView(
+      parsed.transactions,
+      buildCounterpartySummary(parsed.transactions),
+      { businessActivity: "", riskLevel: "low", country: "LT" },
+      parsed.aiBlockedReasons,
+    );
+    if (view.status !== "clean") throw new Error(`no-flags case is not clean: ${view.status}`);
+    expect(JSON.parse(view.safe.body).flags).toEqual([]);
+
+    const text = `## Summary\nRegular payments [row 2].\n\n## Trigger\n${NO_FLAGS_LINE}\n\n## Draft conclusion\n${NO_FLAGS_LINE}\n- To check: whether the card withdrawal goes to the customer's own card [row 5].\n${ANALYST_DECISION_LINE}`;
+    const requestDraft = vi.fn(async () => ({ ok: true as const, text, model: "vendor/model" }));
+    const { body: out } = await call(post(view.safe.body), deps({ requestDraft }));
+
+    expect(out.draft).toBe(text);
+    expect(out.warnings).toEqual([]);
+  });
 
   it("rejects an unauthenticated request without calling the model", async () => {
     const { status, body, d } = await call(post(safeBody()), deps({ getUserId: async () => null }));

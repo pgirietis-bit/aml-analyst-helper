@@ -132,8 +132,11 @@ export function plainCopy(text: string, count: number): string {
   return plainText(text)
     .split("\n")
     .map((line) => {
-      // A marker goes with the space before it.
-      const out = line.replace(/[ \t]*\[(\d+)\]/g, (whole, digits: string) => (isSourceNumber(digits, count) ? "" : whole));
+      const { parts } = parseMarked(line, count);
+      let out = "";
+      // A marker goes with the space before it. Trimmed apart from the match: a pattern that starts
+      // with spaces takes quadratic time on a long run of them.
+      for (const part of parts) out = part.type === "text" ? out + part.text : out.trimEnd();
       // A line that started with a marker would now start with a space.
       const first = /^\s*\[(\d+)\]/.exec(line);
       return first && isSourceNumber(first[1], count) ? out.trimStart() : out;

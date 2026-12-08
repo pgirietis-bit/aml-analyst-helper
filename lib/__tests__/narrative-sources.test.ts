@@ -96,6 +96,13 @@ describe("copies", () => {
     expect(plainCopy(text, 3)).toBe("Summary\n\nMajor red flag – x. Y\nStarts the line. Note [7].");
   });
 
+  it("Copy stays fast on a very long run of spaces and tabs", () => {
+    const blank = " \t".repeat(200_000);
+    const start = performance.now();
+    expect(plainCopy(`a${blank}b [1]${blank}`, 3)).toBe(`a${blank}b${blank}`);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it("Copy with sources keeps the markers and lists the sources, rows as ranges", () => {
     expect(copyWithSources(text, sources, unmask)).toBe(
       "Summary\n\nMajor red flag – x [1]. Y [2] [3]\n[1] Starts the line. Note [7].\n\n" +

@@ -312,7 +312,8 @@ function ReadView({ blocks, openSource, onSource }: { blocks: Block[]; openSourc
                 type="button"
                 aria-label={`Source ${part.number}`}
                 aria-expanded={openSource === part.number}
-                className="rounded px-0.5 font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                // <sup> has line-height 0: without its own, the button and its focus ring are flat.
+                className="inline-block rounded px-0.5 font-medium leading-normal text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 onClick={() => onSource(part.number)}
               >
                 [{part.number}]

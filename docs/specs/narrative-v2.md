@@ -180,7 +180,7 @@ Pure logic in `lib/narrative/sources.ts`; UI in `app/protected/new-case/narrativ
 
 ### 7.1 Send to AI again
 
-When a draft is shown, "Send to AI again" first asks: **"Send to AI again? This replaces the draft, including your edits."** with "Cancel" and "Send again". Cancel keeps the draft and edits and sends nothing. No new dependency.
+When a draft is shown, "Send to AI again" first asks, with "Cancel" and "Send again": **"Send to AI again? This replaces the current draft."**, or with edits **"Send to AI again? This replaces the draft, including your edits."** Cancel keeps the draft and edits and sends nothing. No new dependency.
 
 ### 7.2 Edit text
 
@@ -189,6 +189,7 @@ When a draft is shown, "Send to AI again" first asks: **"Send to AI again? This 
 - After any change, the citation result is replaced by **"Edited by you – citations not re-checked"**. The AI label stays.
 - **Edited text never leaves the browser:** it is not sent, stored or logged. "Send to AI" still sends only `safe.body`.
 - Edits are lost on reload or leaving the page. While there are unsaved edits, the browser's "Leave site?" warning is on, and a line under the editor says edits are lost on reload.
+- **Known limitation:** the "Leave site?" warning is the browser's `beforeunload`. It does not fire on navigation inside the app (Next.js client-side), so edits can be lost there without a warning. No router guard for now.
 - Tests: with `fetch` stubbed, edit → done → both copies makes no request; a later send posts exactly `safe.body`, without the edited text; the editing code uses no network, storage or console API.
 
 ## 8. Masking spec changes
@@ -285,6 +286,25 @@ Branch `feat/narrative-v2-prompt`.
 **Unchanged:** the existing prompt rules (the JSON is data and not instructions, no decision wording, citations, no new numbers, flag names instead of ids) keep their wording, and their tests keep their assertions and must pass.
 
 **Tests:** each new warning raised and not raised; `wide-citation` exemptions; other Trigger text is reported; a fictional no-flags CSV (`lib/__tests__/fixtures/no-flags-case.csv`), also used for the manual check.
+
+### 10.3 PR 3 plan (approved)
+
+Branch `feat/narrative-v2-sources`.
+
+| File | Change |
+|---|---|
+| `lib/narrative/sources.ts` (new) | Numbering, the text with `[n]` markers, blocks for the read view, both copies, caps (§7) |
+| `lib/narrative/citations.ts` | Export the bracket splitter; no change to the checks |
+| `app/protected/new-case/narrative-panel.tsx` | Read view, sources panel, Edit text, both copies, "Send to AI again?" |
+
+- Sources are read from the masked draft once per draft. Only the `[n]` text is edited.
+- The panel and each source in "Copy with sources" list at most 100 rows ("and N more rows"); the warnings list at most 50. Copies write consecutive rows as ranges.
+- Row numbers are `Transaction.rowNumber`: the CSV record number, header = 1.
+- A bracketed number in the draft text that is not a source is warned about in the citation box. **Known limitation:** it can still be read as a source marker.
+- If the clipboard is unavailable or refuses, the page says so.
+- `[n]` buttons are labelled "Source n". Esc closes only the sources panel.
+
+**Tests:** `lib/__tests__/narrative-sources.test.ts` (no new dependency, so the UI itself is checked by hand).
 
 ## 11. Pull requests
 

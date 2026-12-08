@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildAiView } from "../ai-view";
+import { NARRATIVE_SECTIONS } from "../narrative/prompt";
 import {
   buildSources,
   citeCounts,
@@ -105,6 +106,17 @@ describe("copies", () => {
   it("lists only the sources still cited, and none when every marker was deleted", () => {
     expect(copyWithSources("Only [2].", sources, unmask)).toBe("Only [2].\n\nSources\n[2] Jonas Petraitis");
     expect(copyWithSources("No markers.", sources, unmask)).toBe("No markers.");
+  });
+
+  it("keeps every section heading on its own line in both copies", () => {
+    for (const heading of [(name: string) => `## ${name}`, (name: string) => `**${name}**`]) {
+      // No blank line between a heading and its text: the heading must still stand alone.
+      const draft = NARRATIVE_SECTIONS.map((name) => `${heading(name)}\nText [1].`).join("\n\n");
+      for (const copy of [plainCopy(draft, 3), copyWithSources(draft, sources, unmask)]) {
+        const lines = copy.split("\n");
+        for (const name of NARRATIVE_SECTIONS) expect(lines).toContain(name);
+      }
+    }
   });
 
   it("caps the rows of a source that cites about 5,000 rows", () => {

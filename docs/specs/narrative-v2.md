@@ -184,7 +184,7 @@ When a draft is shown, "Send to AI again" first asks, with "Cancel" and "Send ag
 
 Every such question on the page: Esc means "Cancel" and does nothing else (the sources panel stays open, edit mode and the text stay), and after an answer the focus returns to the control that opened it.
 
-The draft, its sources and the edits stay until a new draft arrives. If the request fails, the error is shown and the old draft stays usable. Editing is paused while a request runs.
+The draft, its sources and the edits stay until a new draft arrives. If the request fails, the error is shown and the old draft stays usable. Editing is paused while a request runs. While a draft is being replaced, the sample buttons, file upload, pasted CSV, profile fields and "Analyze" are locked.
 
 ### 7.2 Edit text
 

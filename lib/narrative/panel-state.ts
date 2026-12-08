@@ -55,6 +55,9 @@ export function toOutcome(result: NarrativeResult, unmask: (text: string) => str
   };
 }
 
+/** A new draft is being written while one is on screen: the page locks its inputs. */
+export const isResending = <V>(s: PanelState<V>): boolean => s.sending && s.done !== null;
+
 /** The draft on screen stays while the new one is written. */
 export const startSend = <V>(s: PanelState<V>): PanelState<V> => ({ ...s, sending: true, error: null, confirming: false });
 

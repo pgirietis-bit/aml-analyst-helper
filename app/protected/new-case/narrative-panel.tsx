@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { AiView } from "@/lib/ai-view";
 import { describeWarning, type CitationWarning } from "@/lib/narrative/citations";
-import { finishSend, freshState, startSend, toOutcome, type Done, type PanelState } from "@/lib/narrative/panel-state";
+import { finishSend, freshState, isResending, startSend, toOutcome, type Done, type PanelState } from "@/lib/narrative/panel-state";
 import {
   citeCounts,
   copyWithSources,
@@ -53,6 +53,7 @@ export function NarrativePanel({
   transactions,
   onEditedChange,
   onSend,
+  onResendingChange,
 }: {
   view: CleanView;
   transactions: Transaction[];
@@ -60,6 +61,8 @@ export function NarrativePanel({
   onEditedChange: (edited: boolean) => void;
   /** A draft was requested: a question the page still has open no longer applies. */
   onSend: () => void;
+  /** Tells the page when to lock its inputs: a change then would be lost or would drop the new draft. */
+  onResendingChange: (resending: boolean) => void;
 }) {
   const [state, setState] = useState<PanelState<CleanView>>(() => freshState(view));
   // A new masked view (new file or a changed profile) clears the confirmation and any draft:
@@ -72,6 +75,12 @@ export function NarrativePanel({
     onEditedChange(edited);
     return () => onEditedChange(false);
   }, [edited, onEditedChange]);
+
+  const resending = isResending(state);
+  useEffect(() => {
+    onResendingChange(resending);
+    return () => onResendingChange(false);
+  }, [resending, onResendingChange]);
 
   const updateDone = useCallback((change: (done: Done) => Partial<Done>) => {
     setState((s) => (s.done ? { ...s, done: { ...s.done, ...change(s.done) } } : s));

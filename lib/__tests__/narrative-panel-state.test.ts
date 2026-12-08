@@ -5,6 +5,7 @@ import {
   finishSend,
   freshState,
   holdChange,
+  isResending,
   noGuard,
   startSend,
   toOutcome,
@@ -43,6 +44,14 @@ describe("narrative panel state", () => {
     expect(next.sending).toBe(false);
     expect(next.done).toMatchObject({ text: "New [1].", edited: false, openSource: null });
     expect(next.done!.draft.sources[0].rows).toEqual([3]);
+  });
+
+  it("counts as resending only while a draft is on screen, until success or failure", () => {
+    expect(isResending(startSend(freshState(VIEW)))).toBe(false);
+    const resending = startSend(withEditedDraft());
+    expect(isResending(resending)).toBe(true);
+    expect(isResending(finishSend(resending, VIEW, answer("New [rows 3].")))).toBe(false);
+    expect(isResending(finishSend(resending, VIEW, toOutcome({ ok: false, message: "No answer." }, unmask)))).toBe(false);
   });
 
   it("drops an answer that belongs to older data", () => {

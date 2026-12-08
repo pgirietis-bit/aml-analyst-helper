@@ -203,6 +203,9 @@ export default function NewCasePage() {
   // A new profile or new input clears the AI draft: with edits in it, the change waits for the analyst's OK.
   const [guard, setGuard] = useState<DraftGuard<DraftChange>>(noGuard);
   const confirming = guard.pending !== null;
+  const [resending, setResending] = useState(false);
+  // No new input or profile while a question is open or a new draft is being written.
+  const locked = confirming || resending;
   const onDraftEdited = useCallback((edited: boolean) => setGuard((g) => draftEditedChanged(g, edited)), []);
   const onDraftSend = useCallback(() => setGuard(dropChange), []);
 
@@ -326,7 +329,7 @@ export default function NewCasePage() {
             <Input
               id="activity"
               value={profile.businessActivity}
-              disabled={confirming}
+              disabled={locked}
               onChange={(e) => changeProfile("activity", { ...profile, businessActivity: e.target.value })}
             />
           </div>
@@ -334,7 +337,7 @@ export default function NewCasePage() {
             <Label htmlFor="risk">Risk level (optional)</Label>
             <Select
               value={profile.riskLevel || NOT_SET}
-              disabled={confirming}
+              disabled={locked}
               onValueChange={(v) =>
                 changeProfile("risk", { ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
               }
@@ -355,7 +358,7 @@ export default function NewCasePage() {
             <Input
               id="country"
               value={profile.country}
-              disabled={confirming}
+              disabled={locked}
               onChange={(e) => changeProfile("country", { ...profile, country: e.target.value })}
             />
           </div>
@@ -377,7 +380,7 @@ export default function NewCasePage() {
                 id={`sample-${sample.file}`}
                 variant="outline"
                 size="sm"
-                disabled={confirming}
+                disabled={locked}
                 onClick={() => changeInput(`sample-${sample.file}`, () => loadSample(sample))}
               >
                 {sample.label}
@@ -386,7 +389,7 @@ export default function NewCasePage() {
           </div>
           <div className="grid gap-2">
             <Label htmlFor="file">Upload a .csv file</Label>
-            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" disabled={confirming} onChange={onFileChange} />
+            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" disabled={locked} onChange={onFileChange} />
             {fileName && <p className="text-xs text-muted-foreground">Loaded: {fileName}</p>}
             {fileError && <p className="text-xs text-destructive">{fileError}</p>}
           </div>
@@ -397,7 +400,7 @@ export default function NewCasePage() {
               rows={8}
               className="font-mono text-xs"
               value={csvText}
-              disabled={confirming}
+              disabled={locked}
               onChange={(e) => {
                 const value = e.target.value;
                 changeInput("paste", () => onTextChange(value));
@@ -406,7 +409,7 @@ export default function NewCasePage() {
             />
           </div>
           <div>
-            <Button id="analyze" onClick={() => changeInput("analyze", analyze)} disabled={csvText.trim() === "" || confirming}>
+            <Button id="analyze" onClick={() => changeInput("analyze", analyze)} disabled={csvText.trim() === "" || locked}>
               Analyze
             </Button>
             {analyzeError && <p className="mt-2 text-sm text-destructive">{analyzeError}</p>}
@@ -414,7 +417,15 @@ export default function NewCasePage() {
         </CardContent>
       </Card>
 
-      {result && <Results result={result} profile={profile} onDraftEdited={onDraftEdited} onDraftSend={onDraftSend} />}
+      {result && (
+        <Results
+          result={result}
+          profile={profile}
+          onDraftEdited={onDraftEdited}
+          onDraftSend={onDraftSend}
+          onResendingChange={setResending}
+        />
+      )}
     </div>
   );
 }
@@ -426,11 +437,13 @@ function Results({
   profile,
   onDraftEdited,
   onDraftSend,
+  onResendingChange,
 }: {
   result: AnalysisResult;
   profile: ClientProfile;
   onDraftEdited: (edited: boolean) => void;
   onDraftSend: () => void;
+  onResendingChange: (resending: boolean) => void;
 }) {
   const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
   const [maskedOpened, setMaskedOpened] = useState(false);
@@ -510,6 +523,7 @@ function Results({
               blockedReasons={result.aiBlockedReasons}
               onDraftEdited={onDraftEdited}
               onDraftSend={onDraftSend}
+              onResendingChange={onResendingChange}
             />
           </TabsContent>
         </Tabs>

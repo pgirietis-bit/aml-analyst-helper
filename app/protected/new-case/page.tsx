@@ -3,7 +3,7 @@
 // Raw data stays in this component's memory: no API calls, no Supabase, no
 // localStorage. The file is read in the browser and analyzed locally.
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isCountryCode } from "@/lib/country-codes";
 import { csvCell } from "@/lib/csv-export";
 import { counterpartyKey, flagLabel } from "@/lib/flags";
+import { draftEditedChanged, dropChange, holdChange, noGuard, type DraftGuard } from "@/lib/narrative/panel-state";
 import { checkInputLimits, MAX_INPUT_BYTES, parseTransactionsCsv } from "@/lib/parse-csv";
 import {
   buildCounterpartySummary,
@@ -196,12 +197,13 @@ export default function NewCasePage() {
   // Changing the key resets the (uncontrolled) file input, so the same file can be chosen again.
   const [fileInputKey, setFileInputKey] = useState(0);
   // A profile change clears the AI draft: with edits in it, the change waits for the analyst's OK.
-  const [draftEdited, setDraftEdited] = useState(false);
-  const [pendingProfile, setPendingProfile] = useState<ClientProfile | null>(null);
-  const confirmingProfile = draftEdited && pendingProfile !== null;
+  const [guard, setGuard] = useState<DraftGuard<ClientProfile>>(noGuard);
+  const confirmingProfile = guard.pending !== null;
+  const onDraftEdited = useCallback((edited: boolean) => setGuard((g) => draftEditedChanged(g, edited)), []);
+  const onDraftSend = useCallback(() => setGuard(dropChange), []);
 
   function changeProfile(next: ClientProfile) {
-    if (draftEdited) setPendingProfile(next);
+    if (guard.edited) setGuard((g) => holdChange(g, next));
     else setProfile(next);
   }
 
@@ -209,7 +211,7 @@ export default function NewCasePage() {
   function clearResults() {
     setResult(null);
     setAnalyzeError(null);
-    setPendingProfile(null);
+    setGuard(dropChange);
   }
 
   async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -327,14 +329,14 @@ export default function NewCasePage() {
               <p id="profile-question" className="text-sm font-medium">
                 Changing the client profile clears the draft, including your edits.
               </p>
-              <Button variant="outline" size="sm" autoFocus onClick={() => setPendingProfile(null)}>
+              <Button variant="outline" size="sm" autoFocus onClick={() => setGuard(dropChange)}>
                 Cancel
               </Button>
               <Button
                 size="sm"
                 onClick={() => {
-                  setProfile(pendingProfile!);
-                  setPendingProfile(null);
+                  setProfile(guard.pending!);
+                  setGuard(dropChange);
                 }}
               >
                 Continue
@@ -383,7 +385,7 @@ export default function NewCasePage() {
         </CardContent>
       </Card>
 
-      {result && <Results result={result} profile={profile} onDraftEdited={setDraftEdited} />}
+      {result && <Results result={result} profile={profile} onDraftEdited={onDraftEdited} onDraftSend={onDraftSend} />}
     </div>
   );
 }
@@ -394,10 +396,12 @@ function Results({
   result,
   profile,
   onDraftEdited,
+  onDraftSend,
 }: {
   result: AnalysisResult;
   profile: ClientProfile;
   onDraftEdited: (edited: boolean) => void;
+  onDraftSend: () => void;
 }) {
   const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
   const [maskedOpened, setMaskedOpened] = useState(false);
@@ -476,6 +480,7 @@ function Results({
               profile={profile}
               blockedReasons={result.aiBlockedReasons}
               onDraftEdited={onDraftEdited}
+              onDraftSend={onDraftSend}
             />
           </TabsContent>
         </Tabs>

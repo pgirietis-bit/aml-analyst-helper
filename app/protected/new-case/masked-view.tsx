@@ -107,6 +107,8 @@ type MaskedViewProps = {
   blockedReasons: string[];
   /** Passed to NarrativePanel: whether a draft with edits is on screen. */
   onDraftEdited: (edited: boolean) => void;
+  /** Passed to NarrativePanel: a draft was requested. */
+  onDraftSend: () => void;
 };
 
 export function MaskedView(props: MaskedViewProps) {
@@ -117,7 +119,7 @@ export function MaskedView(props: MaskedViewProps) {
   );
 }
 
-function MaskedViewContent({ transactions, summary, profile, blockedReasons, onDraftEdited }: MaskedViewProps) {
+function MaskedViewContent({ transactions, summary, profile, blockedReasons, onDraftEdited, onDraftSend }: MaskedViewProps) {
   const [showJson, setShowJson] = useState(false);
   // Fail closed: only the "clean" state carries a payload (see lib/ai-view.ts).
   const view = useMemo(
@@ -180,7 +182,7 @@ function MaskedViewContent({ transactions, summary, profile, blockedReasons, onD
           ) : (
             <MaskedTables masked={view.masked} />
           )}
-          <NarrativePanel view={view} transactions={transactions} onEditedChange={onDraftEdited} />
+          <NarrativePanel view={view} transactions={transactions} onEditedChange={onDraftEdited} onSend={onDraftSend} />
         </>
       )}
     </div>

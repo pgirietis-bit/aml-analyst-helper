@@ -64,3 +64,20 @@ export function finishSend<V>(s: PanelState<V>, sentView: V, outcome: Outcome): 
   if (s.view !== sentView) return s;
   return "done" in outcome ? { ...s, sending: false, done: outcome.done } : { ...s, sending: false, error: outcome.error };
 }
+
+/** A change on the page that would clear an edited draft, waiting for the analyst's answer. */
+export type DraftGuard<C> = { edited: boolean; pending: C | null };
+
+export const noGuard: DraftGuard<never> = { edited: false, pending: null };
+
+/** Without edits there is nothing to ask about: a waiting change is dropped, not kept for later. */
+export const draftEditedChanged = <C>(g: DraftGuard<C>, edited: boolean): DraftGuard<C> => ({
+  edited,
+  pending: edited ? g.pending : null,
+});
+
+/** Holds the change when the draft has edits; otherwise the caller applies it now. */
+export const holdChange = <C>(g: DraftGuard<C>, change: C): DraftGuard<C> => (g.edited ? { ...g, pending: change } : g);
+
+/** The question is answered, or no longer applies (a new draft was requested). */
+export const dropChange = <C>(g: DraftGuard<C>): DraftGuard<C> => ({ ...g, pending: null });

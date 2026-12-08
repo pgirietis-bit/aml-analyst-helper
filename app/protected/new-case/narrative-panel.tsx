@@ -50,11 +50,14 @@ export function NarrativePanel({
   view,
   transactions,
   onEditedChange,
+  onSend,
 }: {
   view: CleanView;
   transactions: Transaction[];
   /** Tells the page whether a draft with edits is on screen, so it can ask before clearing it. */
   onEditedChange: (edited: boolean) => void;
+  /** A draft was requested: a question the page still has open no longer applies. */
+  onSend: () => void;
 }) {
   const [state, setState] = useState<PanelState<CleanView>>(() => freshState(view));
   // A new masked view (new file or a changed profile) clears the confirmation and any draft:
@@ -74,6 +77,7 @@ export function NarrativePanel({
 
   async function send() {
     const sentView = view;
+    onSend();
     setState(startSend);
     const outcome = toOutcome(await sendNarrativeRequest(sentView.safe), sentView.unmask);
     setState((s) => finishSend(s, sentView, outcome));

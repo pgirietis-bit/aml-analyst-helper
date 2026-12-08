@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { finishSend, freshState, startSend, toOutcome, type PanelState } from "../narrative/panel-state";
+import {
+  draftEditedChanged,
+  dropChange,
+  finishSend,
+  freshState,
+  holdChange,
+  noGuard,
+  startSend,
+  toOutcome,
+  type PanelState,
+} from "../narrative/panel-state";
 
 const VIEW = { id: 1 };
 const unmask = (text: string) => text;
@@ -38,5 +48,24 @@ describe("narrative panel state", () => {
   it("drops an answer that belongs to older data", () => {
     const other = freshState({ id: 2 });
     expect(finishSend(other, VIEW, answer("Late [rows 2]."))).toBe(other);
+  });
+});
+
+describe("a change that would clear an edited draft", () => {
+  const edited = draftEditedChanged<string>(noGuard, true);
+
+  it("waits only when the draft has edits", () => {
+    expect(holdChange<string>(noGuard, "profile").pending).toBeNull();
+    expect(holdChange(edited, "profile").pending).toBe("profile");
+  });
+
+  it("is forgotten once the draft is no longer edited, and does not come back", () => {
+    const replaced = draftEditedChanged(holdChange(edited, "stale"), false);
+    expect(replaced.pending).toBeNull();
+    expect(draftEditedChanged(replaced, true).pending).toBeNull();
+  });
+
+  it("is dropped on an answer or a new request, and the edits stay guarded", () => {
+    expect(dropChange(holdChange(edited, "profile"))).toEqual({ edited: true, pending: null });
   });
 });

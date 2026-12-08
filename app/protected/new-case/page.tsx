@@ -195,11 +195,21 @@ export default function NewCasePage() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   // Changing the key resets the (uncontrolled) file input, so the same file can be chosen again.
   const [fileInputKey, setFileInputKey] = useState(0);
+  // A profile change clears the AI draft: with edits in it, the change waits for the analyst's OK.
+  const [draftEdited, setDraftEdited] = useState(false);
+  const [pendingProfile, setPendingProfile] = useState<ClientProfile | null>(null);
+  const confirmingProfile = draftEdited && pendingProfile !== null;
+
+  function changeProfile(next: ClientProfile) {
+    if (draftEdited) setPendingProfile(next);
+    else setProfile(next);
+  }
 
   /** New input: the results on screen belong to the old one, so clear them until Analyze is clicked. */
   function clearResults() {
     setResult(null);
     setAnalyzeError(null);
+    setPendingProfile(null);
   }
 
   async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -245,8 +255,7 @@ export default function NewCasePage() {
   }
 
   function analyze() {
-    setAnalyzeError(null);
-    setResult(null);
+    clearResults();
     const tooLarge = checkInputLimits(csvText);
     if (tooLarge) {
       setAnalyzeError(tooLarge);
@@ -280,15 +289,17 @@ export default function NewCasePage() {
             <Input
               id="activity"
               value={profile.businessActivity}
-              onChange={(e) => setProfile({ ...profile, businessActivity: e.target.value })}
+              disabled={confirmingProfile}
+              onChange={(e) => changeProfile({ ...profile, businessActivity: e.target.value })}
             />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="risk">Risk level (optional)</Label>
             <Select
               value={profile.riskLevel || NOT_SET}
+              disabled={confirmingProfile}
               onValueChange={(v) =>
-                setProfile({ ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
+                changeProfile({ ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
               }
             >
               <SelectTrigger id="risk" className="w-full">
@@ -307,9 +318,29 @@ export default function NewCasePage() {
             <Input
               id="country"
               value={profile.country}
-              onChange={(e) => setProfile({ ...profile, country: e.target.value })}
+              disabled={confirmingProfile}
+              onChange={(e) => changeProfile({ ...profile, country: e.target.value })}
             />
           </div>
+          {confirmingProfile && (
+            <div role="alertdialog" aria-labelledby="profile-question" className="flex flex-wrap items-center gap-3 rounded-md border p-3 sm:col-span-2">
+              <p id="profile-question" className="text-sm font-medium">
+                Changing the client profile clears the draft, including your edits.
+              </p>
+              <Button variant="outline" size="sm" autoFocus onClick={() => setPendingProfile(null)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setProfile(pendingProfile!);
+                  setPendingProfile(null);
+                }}
+              >
+                Continue
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -352,14 +383,22 @@ export default function NewCasePage() {
         </CardContent>
       </Card>
 
-      {result && <Results result={result} profile={profile} />}
+      {result && <Results result={result} profile={profile} onDraftEdited={setDraftEdited} />}
     </div>
   );
 }
 
 // ---------- results ----------
 
-function Results({ result, profile }: { result: AnalysisResult; profile: ClientProfile }) {
+function Results({
+  result,
+  profile,
+  onDraftEdited,
+}: {
+  result: AnalysisResult;
+  profile: ClientProfile;
+  onDraftEdited: (edited: boolean) => void;
+}) {
   const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
   const [maskedOpened, setMaskedOpened] = useState(false);
 
@@ -431,7 +470,13 @@ function Results({ result, profile }: { result: AnalysisResult; profile: ClientP
           </TabsContent>
           {/* Kept mounted once opened, so switching tabs does not lose the AI draft. */}
           <TabsContent value="masked" forceMount={maskedOpened || undefined} className="data-[state=inactive]:hidden">
-            <MaskedView transactions={transactions} summary={summary} profile={profile} blockedReasons={result.aiBlockedReasons} />
+            <MaskedView
+              transactions={transactions}
+              summary={summary}
+              profile={profile}
+              blockedReasons={result.aiBlockedReasons}
+              onDraftEdited={onDraftEdited}
+            />
           </TabsContent>
         </Tabs>
       )}

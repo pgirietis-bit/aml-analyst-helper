@@ -191,6 +191,7 @@ The draft, its sources and the edits stay until a new draft arrives. If the requ
 - After any change, the citation result is replaced by **"Edited by you – citations not re-checked"**. The AI label stays.
 - **Edited text never leaves the browser:** it is not sent, stored or logged. "Send to AI" still sends only `safe.body`.
 - Edits are lost on reload or leaving the page. While there are unsaved edits, the browser's "Leave site?" warning is on, and a line under the editor says edits are lost on reload.
+- A client profile change clears the draft. With edits, it first asks: **"Changing the client profile clears the draft, including your edits."** with "Cancel" (keeps the old profile and the draft) and "Continue". Without edits it does not ask.
 - **Known limitation:** the "Leave site?" warning is the browser's `beforeunload`. It does not fire on navigation inside the app (Next.js client-side), so edits can be lost there without a warning. No router guard for now.
 - Tests: with `fetch` stubbed, edit → done → both copies makes no request; a later send posts exactly `safe.body`, without the edited text; the editing code uses no network, storage or console API.
 

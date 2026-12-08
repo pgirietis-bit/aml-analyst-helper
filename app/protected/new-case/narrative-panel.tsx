@@ -46,12 +46,27 @@ const formatTotals = (totals: CurrencyTotals) =>
     .map(([currency, total]) => `${formatAmount(total)} ${currency}`)
     .join(", ");
 
-export function NarrativePanel({ view, transactions }: { view: CleanView; transactions: Transaction[] }) {
+export function NarrativePanel({
+  view,
+  transactions,
+  onEditedChange,
+}: {
+  view: CleanView;
+  transactions: Transaction[];
+  /** Tells the page whether a draft with edits is on screen, so it can ask before clearing it. */
+  onEditedChange: (edited: boolean) => void;
+}) {
   const [state, setState] = useState<PanelState<CleanView>>(() => freshState(view));
   // A new masked view (new file or a changed profile) clears the confirmation and any draft:
   // they belong to the data the analyst reviewed before.
   if (state.view !== view) setState(freshState(view));
   const { reviewed, done, sending, error, confirming } = state;
+
+  const edited = done?.edited ?? false;
+  useEffect(() => {
+    onEditedChange(edited);
+    return () => onEditedChange(false);
+  }, [edited, onEditedChange]);
 
   const updateDone = useCallback((change: (done: Done) => Partial<Done>) => {
     setState((s) => (s.done ? { ...s, done: { ...s.done, ...change(s.done) } } : s));

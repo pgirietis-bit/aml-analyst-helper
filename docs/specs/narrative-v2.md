@@ -182,6 +182,8 @@ Pure logic in `lib/narrative/sources.ts`; UI in `app/protected/new-case/narrativ
 
 When a draft is shown, "Send to AI again" first asks, with "Cancel" and "Send again": **"Send to AI again? This replaces the current draft."**, or with edits **"Send to AI again? This replaces the draft, including your edits."** Cancel keeps the draft and edits and sends nothing. No new dependency.
 
+Every such question on the page: Esc means "Cancel" and does nothing else (the sources panel stays open, edit mode and the text stay), and after an answer the focus returns to the control that opened it.
+
 The draft, its sources and the edits stay until a new draft arrives. If the request fails, the error is shown and the old draft stays usable. Editing is paused while a request runs.
 
 ### 7.2 Edit text

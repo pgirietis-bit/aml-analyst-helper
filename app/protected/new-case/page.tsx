@@ -55,10 +55,14 @@ import type {
   Transaction,
 } from "@/lib/types";
 
+import { ConfirmBar } from "./confirm-bar";
 import { MaskedView } from "./masked-view";
 
 // Radix Select items cannot have an empty value, so "not set" uses a sentinel.
 const NOT_SET = "not-set";
+
+/** A profile change that waits for the analyst's answer. */
+type ProfileChange = { next: ClientProfile; openerId: string };
 
 type AnalysisResult = {
   transactions: Transaction[];
@@ -197,13 +201,13 @@ export default function NewCasePage() {
   // Changing the key resets the (uncontrolled) file input, so the same file can be chosen again.
   const [fileInputKey, setFileInputKey] = useState(0);
   // A profile change clears the AI draft: with edits in it, the change waits for the analyst's OK.
-  const [guard, setGuard] = useState<DraftGuard<ClientProfile>>(noGuard);
+  const [guard, setGuard] = useState<DraftGuard<ProfileChange>>(noGuard);
   const confirmingProfile = guard.pending !== null;
   const onDraftEdited = useCallback((edited: boolean) => setGuard((g) => draftEditedChanged(g, edited)), []);
   const onDraftSend = useCallback(() => setGuard(dropChange), []);
 
-  function changeProfile(next: ClientProfile) {
-    if (guard.edited) setGuard((g) => holdChange(g, next));
+  function changeProfile(openerId: string, next: ClientProfile) {
+    if (guard.edited) setGuard((g) => holdChange(g, { next, openerId }));
     else setProfile(next);
   }
 
@@ -292,7 +296,7 @@ export default function NewCasePage() {
               id="activity"
               value={profile.businessActivity}
               disabled={confirmingProfile}
-              onChange={(e) => changeProfile({ ...profile, businessActivity: e.target.value })}
+              onChange={(e) => changeProfile("activity", { ...profile, businessActivity: e.target.value })}
             />
           </div>
           <div className="grid gap-2">
@@ -301,7 +305,7 @@ export default function NewCasePage() {
               value={profile.riskLevel || NOT_SET}
               disabled={confirmingProfile}
               onValueChange={(v) =>
-                changeProfile({ ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
+                changeProfile("risk", { ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
               }
             >
               <SelectTrigger id="risk" className="w-full">
@@ -321,27 +325,22 @@ export default function NewCasePage() {
               id="country"
               value={profile.country}
               disabled={confirmingProfile}
-              onChange={(e) => changeProfile({ ...profile, country: e.target.value })}
+              onChange={(e) => changeProfile("country", { ...profile, country: e.target.value })}
             />
           </div>
-          {confirmingProfile && (
-            <div role="alertdialog" aria-labelledby="profile-question" className="flex flex-wrap items-center gap-3 rounded-md border p-3 sm:col-span-2">
-              <p id="profile-question" className="text-sm font-medium">
-                Changing the client profile clears the draft, including your edits.
-              </p>
-              <Button variant="outline" size="sm" autoFocus onClick={() => setGuard(dropChange)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setProfile(guard.pending!);
-                  setGuard(dropChange);
-                }}
-              >
-                Continue
-              </Button>
-            </div>
+          {guard.pending && (
+            <ConfirmBar
+              id="profile-question"
+              className="sm:col-span-2"
+              question="Changing the client profile clears the draft, including your edits."
+              confirmLabel="Continue"
+              openerId={guard.pending.openerId}
+              onCancel={() => setGuard(dropChange)}
+              onConfirm={() => {
+                setProfile(guard.pending!.next);
+                setGuard(dropChange);
+              }}
+            />
           )}
         </CardContent>
       </Card>

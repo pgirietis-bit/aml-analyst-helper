@@ -35,6 +35,8 @@ import {
 import { sendNarrativeRequest } from "@/lib/send-narrative";
 import type { CurrencyTotals, Transaction } from "@/lib/types";
 
+import { ConfirmBar } from "./confirm-bar";
+
 export const AI_LABEL = "AI-generated draft – review required. The analyst makes the final decision.";
 
 type CleanView = Extract<AiView, { status: "clean" }>;
@@ -108,26 +110,32 @@ export function NarrativePanel({
 
         <div>
           <Button
+            id="send-to-ai"
+            // While sending it only looks disabled, so it can still hold the focus.
+            aria-disabled={sending}
+            className="aria-disabled:cursor-default aria-disabled:opacity-50"
             // A draft on screen is only replaced after the analyst confirms.
-            onClick={done ? () => setState((s) => ({ ...s, confirming: true })) : send}
-            disabled={!reviewed || sending || confirming}
+            onClick={() => {
+              if (sending) return;
+              if (done) setState((s) => ({ ...s, confirming: true }));
+              else send();
+            }}
+            disabled={!reviewed || confirming}
           >
             {sending ? "Drafting…" : done ? "Send to AI again" : "Send to AI"}
           </Button>
         </div>
 
         {confirming && done && (
-          <div role="alertdialog" aria-labelledby="send-again-question" className="flex flex-wrap items-center gap-3 rounded-md border p-3">
-            <p id="send-again-question" className="text-sm font-medium">
-              Send to AI again? {done.edited ?"This replaces the draft, including your edits." : "This replaces the current draft."}
-            </p>
-            <Button variant="outline" size="sm" autoFocus onClick={() => setState((s) => ({ ...s, confirming: false }))}>
-              Cancel
-            </Button>
-            <Button size="sm" onClick={send} disabled={!reviewed}>
-              Send again
-            </Button>
-          </div>
+          <ConfirmBar
+            id="send-again-question"
+            question={`Send to AI again? ${done.edited ? "This replaces the draft, including your edits." : "This replaces the current draft."}`}
+            confirmLabel="Send again"
+            confirmDisabled={!reviewed}
+            openerId="send-to-ai"
+            onCancel={() => setState((s) => ({ ...s, confirming: false }))}
+            onConfirm={send}
+          />
         )}
 
         {error && (

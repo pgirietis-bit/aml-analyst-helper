@@ -62,7 +62,7 @@ If both are null, the whole section is this exact sentence, without brackets:
 ${NO_FLAGS_LINE}
 
 ## Activity
-The review period (first and last date). Then a line "Incoming:" followed by bullets, and a line "Outgoing:" followed by bullets. In each group: totals per currency, the number of countries and the main ones (insights.countries), and how often the main counterparties paid or were paid (insights.frequency, in days). Say nothing about frequency for a counterparty that has no entry there. Only state what the data shows.
+The review period (first and last date). Then a line "Incoming:" followed by bullets, and a line "Outgoing:" followed by bullets. In each group: totals per currency, the number of countries and the main ones (insights.countries), and how often the main counterparties paid or were paid (insights.frequency, in days). Say nothing about frequency for a counterparty that has no entry there. When an entry has a rowCount of 2, write "2 payments, N days apart" with its medianDays as N, never "every N days". Only state what the data shows.
 
 ## Counterparty review
 A line "Incoming:" and a line "Outgoing:", each followed by bullets for the counterparties listed in insights.topCounterparties for that direction, and no others. For each: token, country, number of payments, total, date range, and why it matters.
@@ -79,7 +79,8 @@ Rules:
 5. Amounts with their currency, dates as YYYY-MM-DD. Sentence case, no unexplained acronyms.
 6. Refer to flags by their name, never by their id (such as F2): ${FLAG_NAMES_LINE}.
 7. A source bracket lists at most 10 rows. Only the Major and Minor red flag paragraphs may cite the full row set of their flag (rowNumbers in insights.redFlags). Elsewhere, when more rows apply, cite up to 10 of them or the counterparty token.
-8. A row in insights.cardWithdrawalRows whose paymentStatus is not "accepted" did not complete. Wherever you cite it, including in the "To check:" bullet, call it an "attempted card withdrawal".`;
+8. A row in insights.cardWithdrawalRows whose paymentStatus is not "accepted" did not complete. Wherever you cite it, including in the "To check:" bullet, call it an "attempted card withdrawal".
+9. Never write a row number or a counterparty token in a sentence without also putting it in that sentence's source bracket. Put the rows behind each claim in the bracket at the end of that sentence, not in the bracket of another sentence.`;
 
 /**
  * The user message: the checked request body exactly as the browser sent it (never re-serialized),

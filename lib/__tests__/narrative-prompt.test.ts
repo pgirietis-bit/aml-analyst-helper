@@ -83,6 +83,19 @@ describe("narrative prompt", () => {
     );
   });
 
+  it("asks for every named row and counterparty in that sentence's source", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(
+      "Never write a row number or a counterparty token in a sentence without also putting it in that sentence's source bracket.",
+    );
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain("Put the rows behind each claim in the bracket at the end of that sentence");
+  });
+
+  it("words exactly 2 payments as a gap, not as a rhythm", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(
+      'When an entry has a rowCount of 2, write "2 payments, N days apart" with its medianDays as N, never "every N days".',
+    );
+  });
+
   it("the card bullet it quotes for demo case 1 raises no warning", () => {
     const csv = readFileSync(join(__dirname, "..", "..", "sample-data", "demo-case-1-pass-through-uae.csv"), "utf8");
     const transactions = parseTransactionsCsv(csv).transactions;

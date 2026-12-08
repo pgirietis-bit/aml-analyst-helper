@@ -394,6 +394,7 @@ const SourcePanel = memo(function SourcePanel({
                 <TableHead>Direction</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead>Counterparty</TableHead>
+                <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -407,11 +408,15 @@ const SourcePanel = memo(function SourcePanel({
                       {formatAmount(row.amount)} {row.currency}
                     </TableCell>
                     <TableCell>{row.counterpartyName || "-"}</TableCell>
+                    {/* A payment that did not go through must not read like a completed one. */}
+                    <TableCell className={`whitespace-nowrap${row.paymentStatus === "accepted" ? "" : " font-semibold text-destructive"}`}>
+                      {row.paymentStatus.replace("_", " ")}
+                    </TableCell>
                   </TableRow>
                 ) : (
                   <TableRow key={rowNumber}>
                     <TableCell>{rowNumber}</TableCell>
-                    <TableCell colSpan={4} className="text-destructive">
+                    <TableCell colSpan={5} className="text-destructive">
                       Not in the data – the draft cites a row that does not exist.
                     </TableCell>
                   </TableRow>

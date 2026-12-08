@@ -174,7 +174,7 @@ Pure logic in `lib/narrative/sources.ts`; UI in `app/protected/new-case/narrativ
 
 **Read view** (default). Names restored in the browser; headings, bullets and bold rendered without a new dependency; each source shown as a small superscript `[n]` button.
 
-**Sources panel.** Opens when a number is clicked; closes by clicking it again, "Close" or Esc. It shows the number, what it covers ("Rows 2, 3, 8, 9"), "cited N times", and an **unmasked** table: Row · Date · Direction · Amount · Counterparty. A counterparty source shows its name and totals; `[profile]` shows "Client profile". A row that does not exist is shown as such. Paragraphs citing the open source are highlighted. The panel replaces today's "Rows cited" table.
+**Sources panel.** Opens when a number is clicked; closes by clicking it again, "Close" or Esc. It shows the number, what it covers ("Rows 2, 3, 8, 9"), "cited N times", and an **unmasked** table: Row · Date · Direction · Amount · Counterparty · Status (`accepted`, `rejected` or `in progress`; the last two stand out). A counterparty source shows its name and totals; `[profile]` shows "Client profile". A row that does not exist is shown as such. Paragraphs citing the open source are highlighted. The panel replaces today's "Rows cited" table.
 
 **Copy** gives plain text with names restored and no markers. **Copy with sources** gives the text with `[n]` and a "Sources" list below it. The AI label is shown next to the draft in every mode.
 

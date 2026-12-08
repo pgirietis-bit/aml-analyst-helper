@@ -2,7 +2,7 @@
 // in so tests can replace them.
 import "server-only";
 
-import { checkCitations, withNoFlagsLine, type CitationWarning } from "./citations";
+import { checkCitations, type CitationWarning } from "./citations";
 import { requestNarrativeDraft, type DraftResult } from "./openrouter";
 import { RateLimiter } from "./rate-limit";
 import { NARRATIVE_LIMITS, validateNarrativePayload } from "./validate-payload";
@@ -144,9 +144,7 @@ export async function handleNarrativeRequest(request: Request, deps: NarrativeDe
   const draft = await deps.requestDraft(bodyText);
   if (!draft.ok) return fail(draft.error);
 
-  // When no flag fired, the Trigger section is written by code, before the checks.
-  const text = withNoFlagsLine(draft.text, validation.value.insights);
-  return json({ ok: true, draft: text, warnings: checkCitations(text, validation.value), model: draft.model });
+  return json({ ok: true, draft: draft.text, warnings: checkCitations(draft.text, validation.value), model: draft.model });
 }
 
 /** The real dependencies; the limiter lives as long as the server instance. */

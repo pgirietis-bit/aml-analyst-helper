@@ -5,7 +5,6 @@ import {
   describeWarning,
   parseCitations,
   splitParagraphs,
-  withNoFlagsLine,
   type CitationWarning,
 } from "../narrative/citations";
 import { ANALYST_DECISION_LINE, NO_FLAGS_LINE } from "../narrative/prompt";
@@ -13,17 +12,17 @@ import { knownData } from "./known-data";
 
 const known = knownData();
 
-const GOOD = `## Client profile
+const GOOD = `## Customer
 The client profile risk level is medium and the country is LT [rows 2, 3].
 
-## Alert trigger
+## Summary
 Two inbound transfers from COMPANY_1 were followed by outbound transfers within one day [rows 2, 3; COMPANY_1].
 
-## Counterparty overview
+## Counterparty review
 - COMPANY_1 sent 2 transfers totalling 9 800.00 EUR [rows 2-3].
 - PERSON_2 received 9 500.00 EUR [row 4; PERSON_2].
 
-## Red flags with evidence
+## Activity
 - Pass-through: 97% of inbound funds forwarded within 3 days [rows 2, 3, 4].
 - Expected monthly turnover: not available in the provided data.
 
@@ -103,7 +102,7 @@ describe("checkCitations", () => {
 
 describe("helpers", () => {
   it("splitParagraphs drops headings and splits list items", () => {
-    expect(splitParagraphs("## A\nfirst\nline\n\n- one\n- two\n1. three")).toEqual(["first line", "- one", "- two", "1. three"]);
+    expect(splitParagraphs("## Summary\nfirst\nline\n\n- one\n- two\n1. three")).toEqual(["first line", "- one", "- two", "1. three"]);
   });
 
   it("splitParagraphs treats short labels like \"Incoming:\" as headings, not uncited paragraphs", () => {
@@ -255,57 +254,37 @@ describe("wide-citation", () => {
 
 describe("no-flags line", () => {
   const none = knownData();
-  const withFlags = flagged.insights;
-  const occurrences = (text: string) => text.split(NO_FLAGS_LINE).length - 1;
-  const section = (name: string, body: string) => `## ${name}\n${body}`;
-  const build = (summary: string, trigger: string | null) =>
-    [
-      section("Summary", summary),
-      ...(trigger === null ? [] : [section("Trigger", trigger)]),
-      section("Activity", "Payments were received [row 2]."),
-      section("Draft conclusion", `No indicators were found [row 2].\n${ANALYST_DECISION_LINE}`),
-    ].join("\n\n");
-  const EXPECTED = build("Regular payments [row 2].", NO_FLAGS_LINE);
+  const draft = (trigger: string, summary = "Regular payments [row 2].") =>
+    `## Summary\n${summary}\n\n## Trigger\n${trigger}\n\n## Activity\nPayments were received [row 2].\n\n## Draft conclusion\nNo indicators were found [row 2].\n${ANALYST_DECISION_LINE}`;
+  const found = (text: string, known_ = none) => kinds(checkCitations(text, known_));
 
   it("is accepted without a source only as the exact sentence and only without flags", () => {
-    expect(checkCitations(EXPECTED, none)).toEqual([]);
-    expect(check(none, `${NO_FLAGS_LINE.slice(0, -1)} here.`)).toEqual(["uncited-paragraph"]);
-    expect(check(none, `**${NO_FLAGS_LINE}** Nothing else.`)).toEqual(["uncited-paragraph"]);
+    expect(found(draft(NO_FLAGS_LINE))).toEqual([]);
+    expect(found(draft(`${NO_FLAGS_LINE.slice(0, -1)} here.`))).toEqual(["uncited-paragraph", "unexpected-trigger-text"]);
+    expect(found(draft(`**${NO_FLAGS_LINE}**`))).toContain("uncited-paragraph");
     expect(check(flagged, MAJOR_LINE, NO_FLAGS_LINE)).toEqual(["uncited-paragraph"]);
   });
 
   it.each([
-    ["an empty section", ""],
-    ["other text", "Nothing was triggered [row 2].\n\n**Major red flag** – Keyword. Text. [row 2]"],
-    ["the line itself", NO_FLAGS_LINE],
-    ["the line twice, bold and cited", `**${NO_FLAGS_LINE}**\n- ${NO_FLAGS_LINE} [row 2]`],
-  ])("replaces a Trigger section with %s", (_name, trigger) => {
-    expect(withNoFlagsLine(build("Regular payments [row 2].", trigger), none.insights)).toBe(EXPECTED);
+    "Nothing was triggered [row 2].",
+    `${NO_FLAGS_LINE}\n\nBut see this [row 2].`,
+    `${NO_FLAGS_LINE} [row 2]`,
+    `${NO_FLAGS_LINE}\nNotes:`,
+    `${NO_FLAGS_LINE}\n## Notes [row 2]`,
+  ])("reports other text in the Trigger section: %s", (trigger) => {
+    expect(found(draft(trigger))).toContain("unexpected-trigger-text");
   });
 
-  it("ends up once when the model also writes it elsewhere", () => {
-    for (const summary of [
-      `Regular payments [row 2].\n${NO_FLAGS_LINE}`,
-      `Regular payments [row 2]. ${NO_FLAGS_LINE}`,
-      `${NO_FLAGS_LINE} Regular payments [row 2].`,
-      `Regular payments [row 2].\n- **${NO_FLAGS_LINE}** [row 2].`,
-    ]) {
-      const out = withNoFlagsLine(build(summary, NO_FLAGS_LINE), none.insights);
-      expect(occurrences(out)).toBe(1);
-      expect(out).toContain("Regular payments [row 2].");
-      expect(checkCitations(out, none)).toEqual([]);
-    }
+  it("does not report Trigger text when a flag fired", () => {
+    expect(found(draft(MAJOR_LINE), flagged)).not.toContain("unexpected-trigger-text");
   });
 
-  it("is inserted when the model leaves the section out", () => {
-    expect(withNoFlagsLine(build("Regular payments [row 2].", null), none.insights)).toBe(EXPECTED);
-    const bare = withNoFlagsLine(`Text [row 2].\n${ANALYST_DECISION_LINE}`, none.insights);
-    expect(bare).toBe(`Text [row 2].\n\n## Trigger\n${NO_FLAGS_LINE}\n\n${ANALYST_DECISION_LINE}`);
-  });
-
-  it("leaves a draft unchanged when a flag fired", () => {
-    const draft = build("Text [row 2].", MAJOR_LINE);
-    expect(withNoFlagsLine(draft, withFlags)).toBe(draft);
+  it.each([
+    draft(NO_FLAGS_LINE, `Regular payments [row 2]. ${NO_FLAGS_LINE}`),
+    draft(`${NO_FLAGS_LINE} ${NO_FLAGS_LINE}`),
+    draft(`${NO_FLAGS_LINE}\n\n${NO_FLAGS_LINE}`),
+  ])("reports the sentence written more than once", (text) => {
+    expect(found(text)).toContain("repeated-no-flags-line");
   });
 });
 
@@ -320,46 +299,45 @@ describe("new warning messages", () => {
   });
 });
 
-describe("headings written in other ways", () => {
-  const none = knownData().insights;
-  const rest = `Payments were received [row 2].\n${ANALYST_DECISION_LINE}`;
+describe("headings", () => {
+  it("only the six section names are headings", () => {
+    const names = ["Summary", "Customer", "Trigger", "Activity", "Counterparty review", "Draft conclusion"];
+    for (const name of names) expect(splitParagraphs(`## ${name}\n**${name}**\n**${name}:**\n${name}:`)).toEqual([]);
+    expect(splitParagraphs("## Activity and analysis\n\n## 3. Trigger\n\n**Activity (no concerns)**")).toHaveLength(3);
+  });
 
-  it.each(["Activity:", "Activity", "**Activity**", "3. Activity", "## 4. Activity"])(
-    "keeps the section that starts with %s after Trigger",
-    (heading) => {
-      const out = withNoFlagsLine(`## Trigger\nNothing here.\n\n${heading}\n${rest}`, none);
-      expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\n${heading}\n${rest}`);
-    },
-  );
+  it("checks any other # line like a paragraph", () => {
+    const warnings = checkCitations(draftOf("## This case should be closed [row 999]", "### No source here"), knownData());
+    expect(warnings).toContainEqual({ kind: "decision-wording", paragraph: 1 });
+    expect(warnings).toContainEqual({ kind: "unknown-row", row: 999 });
+    expect(warnings).toContainEqual({ kind: "uncited-paragraph", paragraph: 2 });
+  });
 
-  it.each(["## 3. Trigger", "## Trigger (rule-based flags)", "**Trigger:**", "Trigger:", "## Trigger – flags"])(
-    "recognises %s as the Trigger section",
-    (heading) => {
-      const out = withNoFlagsLine(`${heading}\nNothing here.\n\n## Activity\n${rest}`, none);
-      expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\n## Activity\n${rest}`);
-    },
-  );
+  it("checks a bold sentence like any paragraph, and keeps short bold labels", () => {
+    const warnings = checkCitations(draftOf("**This case should be closed [row 999].**"), knownData());
+    expect(warnings).toContainEqual({ kind: "decision-wording", paragraph: 1 });
+    expect(splitParagraphs("**Incoming:**\n**Outgoing**:")).toEqual([]);
+  });
 });
 
 describe("a draft cannot make the checks expensive", () => {
-  it("reads long crafted lines quickly", () => {
+  it("reads crafted drafts quickly", () => {
     const spaces = " ".repeat(20_000);
     const drafts = [
       `## ${spaces}x\u2028y`,
-      `## ${spaces}x\ry`,
       `## x${spaces}\u2029y`,
       `**Trigger**${spaces}x`,
+      `**${":".repeat(20_000)}x**`,
+      "Trigger:\n".repeat(2_500),
+      "## x\n".repeat(4_000),
       "[row ".repeat(4_000),
       "[".repeat(20_000),
       `[rows 1${spaces}x]`,
       `[rows ${spaces}1\u2028]`,
-      `${NO_FLAGS_LINE} ${"[".repeat(20_000)}`,
-      "(".repeat(20_000),
     ];
-    const known_ = knownData();
     const start = performance.now();
-    for (const draft of drafts) checkCitations(withNoFlagsLine(draft, known_.insights), known_);
-    // Generous for a slow CI machine; the old heading pattern needed minutes for one such line.
+    for (const draft of drafts) checkCitations(draft, knownData());
+    // Generous for a slow CI machine; an earlier heading pattern needed minutes for one such line.
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 
@@ -373,49 +351,5 @@ describe("a draft cannot make the checks expensive", () => {
     expect(warnings.some((w) => w.kind === "bad-citation" || w.kind === "uncited-paragraph")).toBe(false);
     expect(parseCitations(brackets(1_000)).flatMap((c) => c.rows)).toHaveLength(5_000);
     expect(describeWarning({ kind: "too-many-cited-rows" })).not.toBe("");
-  });
-});
-
-describe("no-flags line: text that cannot be placed for certain", () => {
-  const none = knownData();
-  const tail = `## Counterparty review\n- COMPANY_1 paid once [row 2].\n\n## Draft conclusion\nNo indicators were found [row 2].\n${ANALYST_DECISION_LINE}`;
-
-  it.each(["- Activity", "Activity and analysis", "**Activity and analysis**", "## Activity and analysis", "*Activity*"])(
-    "keeps everything under %s and warns",
-    (heading) => {
-      const model = `Nothing here [row 2].\n\n${heading}\nPayments were received [row 3].`;
-      for (const draft of [`## Trigger\n${model}\n\n${tail}`, `## Trigger\n${model}\n\n## Activity\nMore [row 2].\n\n${tail}`]) {
-        const out = withNoFlagsLine(draft, none.insights);
-        expect(out.startsWith(`## Trigger\n${NO_FLAGS_LINE}\n\n${model}`)).toBe(true);
-        expect(out).toContain(tail);
-        expect(kinds(checkCitations(out, none))).toContain("unexpected-trigger-text");
-      }
-    },
-  );
-
-  it("keeps the text when no Activity heading follows it", () => {
-    const out = withNoFlagsLine(`## Trigger\nNothing here [row 2].\n\n${tail}`, none.insights);
-    expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\nNothing here [row 2].\n\n${tail}`);
-    expect(kinds(checkCitations(out, none))).toEqual(["unexpected-trigger-text"]);
-  });
-
-  it("does not warn when only the line is there", () => {
-    const out = withNoFlagsLine(`## Trigger\n\n${tail}`, none.insights);
-    expect(out).toBe(`## Trigger\n${NO_FLAGS_LINE}\n\n${tail}`);
-    expect(checkCitations(out, none)).toEqual([]);
-  });
-});
-
-describe("bold lines", () => {
-  it("checks a bold sentence like any paragraph", () => {
-    const warnings = checkCitations(draftOf("**This case should be closed [row 999].**", "**No source here.**"), knownData());
-    expect(warnings).toContainEqual({ kind: "decision-wording", paragraph: 1 });
-    expect(warnings).toContainEqual({ kind: "unknown-row", row: 999 });
-    expect(warnings).toContainEqual({ kind: "uncited-paragraph", paragraph: 2 });
-  });
-
-  it("treats only exact section names and short labels as headings", () => {
-    expect(splitParagraphs("**Summary**\n**Draft conclusion:**\n**Incoming:**\n**Outgoing**:")).toEqual([]);
-    expect(splitParagraphs("**Activity and analysis**\n\n**Activity (no concerns)**")).toHaveLength(2);
   });
 });

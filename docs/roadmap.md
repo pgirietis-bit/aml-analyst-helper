@@ -8,7 +8,7 @@ Built in small stages: each stage is one or more small pull requests, each revie
 - The token map (token → real value) stays in browser memory and is never stored or sent.
 - API keys live on the server only.
 - Every AI output is labelled "AI-generated draft – review required".
-- Every statement in an AI narrative cites its source rows; the server checks the citations. The only exceptions are the analyst decision line and the code-written line saying that no flags fired.
+- Every statement in an AI narrative cites its source rows; the server checks the citations. The only exceptions are the analyst decision line and the code-checked line saying that no flags fired.
 - AI drafts, the analyst decides. No automatic closing, escalating or reporting of cases.
 - Every database table has row-level security (users see only their own rows).
 - Fictional demo data only in this repository.

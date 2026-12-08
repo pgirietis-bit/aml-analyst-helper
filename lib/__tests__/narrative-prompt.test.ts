@@ -60,9 +60,10 @@ describe("narrative prompt", () => {
     expect(NARRATIVE_SYSTEM_PROMPT).not.toMatch(/typolog|may indicate/i);
   });
 
-  it("does not ask the model to write the no-flags line", () => {
-    expect(NARRATIVE_SYSTEM_PROMPT.toLowerCase()).not.toContain(NO_FLAGS_LINE.slice(0, -1).toLowerCase());
-    expect(NARRATIVE_SYSTEM_PROMPT).toContain("leave the section empty");
+  it("asks for the exact no-flags sentence when no flag fired", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(
+      `If both are null, the whole section is this exact sentence, without brackets, written once and nowhere else:\n${NO_FLAGS_LINE}\n`,
+    );
   });
 
   it("the card bullet it quotes for demo case 1 raises no warning", () => {

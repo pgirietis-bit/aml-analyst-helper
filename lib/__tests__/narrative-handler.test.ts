@@ -33,7 +33,7 @@ function safeBody(): string {
   return safe.value.body;
 }
 
-const GOOD_DRAFT = `## Client profile\nMedium risk client [row 2].\n\n## Draft conclusion\nIndicators suggest further review [rows 2, 3].\n${ANALYST_DECISION_LINE}`;
+const GOOD_DRAFT = `## Customer\nMedium risk client [row 2].\n\n## Draft conclusion\nIndicators suggest further review [rows 2, 3].\n${ANALYST_DECISION_LINE}`;
 
 function deps(over: Partial<Deps> = {}): Deps & { requestDraft: ReturnType<typeof vi.fn> } {
   return {
@@ -98,7 +98,7 @@ describe("/api/narrative handler", () => {
     },
   );
 
-  it("writes the no-flags line itself, once, even when the model wrote it too", async () => {
+  it("returns the model's text unchanged and accepts its no-flags sentence", async () => {
     const csv = readFileSync(join(__dirname, "fixtures", "no-flags-case.csv"), "utf8");
     const parsed = parseTransactionsCsv(csv);
     const view = buildAiView(
@@ -110,12 +110,11 @@ describe("/api/narrative handler", () => {
     if (view.status !== "clean") throw new Error(`no-flags case is not clean: ${view.status}`);
     expect(JSON.parse(view.safe.body).flags).toEqual([]);
 
-    const text = `## Summary\nRegular payments [row 2]. ${NO_FLAGS_LINE}\n\n## Trigger\n${NO_FLAGS_LINE}\n\n## Draft conclusion\n- To check: whether the card withdrawal goes to the customer's own card [row 5].\n${ANALYST_DECISION_LINE}`;
+    const text = `## Summary\nRegular payments [row 2].\n\n## Trigger\n${NO_FLAGS_LINE}\n\n## Draft conclusion\n- To check: whether the card withdrawal goes to the customer's own card [row 5].\n${ANALYST_DECISION_LINE}`;
     const requestDraft = vi.fn(async () => ({ ok: true as const, text, model: "vendor/model" }));
     const { body: out } = await call(post(view.safe.body), deps({ requestDraft }));
 
-    expect(out.draft.split(NO_FLAGS_LINE)).toHaveLength(2);
-    expect(out.draft).toContain(`## Trigger\n${NO_FLAGS_LINE}\n`);
+    expect(out.draft).toBe(text);
     expect(out.warnings).toEqual([]);
   });
 

@@ -11,10 +11,7 @@ import { flagLabel } from "../flags";
 /** The exact closing line the draft must end with (checked by lib/narrative/citations.ts). */
 export const ANALYST_DECISION_LINE = "The final decision on this case is made by the analyst.";
 
-/**
- * The whole Trigger section when no flag fired. Written by the server (lib/narrative/citations.ts),
- * never by the model, so the prompt below must not contain it.
- */
+/** The whole Trigger section when no flag fired, without a source (checked by lib/narrative/citations.ts). */
 export const NO_FLAGS_LINE = "No rule-based flags fired.";
 
 /** Section headings, in order. */
@@ -58,7 +55,8 @@ If insights.redFlags.major is not null, write one paragraph in exactly this form
 **Major red flag** – <label>. <One sentence on what the data shows.> [source]
 If insights.redFlags.minor is not null, add a blank line and a second paragraph in the same form starting with **Minor red flag**.
 <label> is the "label" of that entry in insights.redFlags, copied exactly. Do not list row numbers in the sentence; rows go only in the source bracket.
-If both are null, write the heading and leave the section empty: the application fills it in.
+If both are null, the whole section is this exact sentence, without brackets, written once and nowhere else:
+${NO_FLAGS_LINE}
 
 ## Activity
 The review period (first and last date). Then a line "Incoming:" followed by bullets, and a line "Outgoing:" followed by bullets. In each group: totals per currency, the number of countries and the main ones (insights.countries), and how often the main counterparties paid or were paid (insights.frequency, in days). Say nothing about frequency for a counterparty that has no entry there. Only state what the data shows.

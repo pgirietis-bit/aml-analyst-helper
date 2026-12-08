@@ -2,7 +2,6 @@
 // Pure and shared: the server runs it on the masked draft, the browser uses parseCitations to show
 // the cited rows under the draft.
 
-import type { CaseInsights } from "../case-insights";
 import { flagsConfig } from "../flags-config";
 import { ANALYST_DECISION_LINE, NARRATIVE_SECTIONS, NO_FLAGS_LINE } from "./prompt";
 import { SERVER_TOKEN_KINDS, type ValidPayload } from "./validate-payload";
@@ -48,7 +47,8 @@ export type CitationWarning =
   | { kind: "unsupported-conclusion"; paragraph: number }
   | { kind: "card-attempt-wording"; paragraph: number }
   | { kind: "too-many-cited-rows" }
-  | { kind: "unexpected-trigger-text" };
+  | { kind: "unexpected-trigger-text" }
+  | { kind: "repeated-no-flags-line" };
 
 /** What the draft is checked against: taken from the checked payload. */
 export type KnownData = Pick<ValidPayload, "rowNumbers" | "tokens" | "insights" | "firedFlags" | "rows">;
@@ -130,140 +130,63 @@ const DISMISSAL = new RegExp(
 const SECTION_NAMES: readonly string[] = NARRATIVE_SECTIONS.map((s) => s.toLowerCase());
 
 /**
- * The name of a heading line, lower case and without its number or "(...)" note, else null. Any
- * "#" line is a heading; a bold or plain line only when it is a section name ("Activity:").
+ * The section a heading line opens, else null. Only the six section names are headings, written as
+ * "## Name", "**Name**" or "Name:". String operations only: no pattern that could backtrack.
  */
-function headingName(line: string): string | null {
-  const trimmed = line.trim();
-  const marked = /^#{1,6}\s+(\S.*)$/.exec(trimmed);
-  const name = (marked ? marked[1] : trimmed)
-    .replace(/\*\*|__/g, "")
-    .trim()
-    .replace(/^\d{1,2}[.)]\s*/, "")
-    .replace(/:$/, "")
-    .replace(/\([^()]*\)$/, "")
-    .trim()
-    .replace(/:$/, "")
-    .toLowerCase();
-  return marked || SECTION_NAMES.includes(name) ? name : null;
+function sectionHeading(line: string): string | null {
+  let level = 0;
+  while (line[level] === "#") level++;
+  const marked = level >= 1 && level <= 6 && (line[level] === " " || line[level] === "\t");
+  let name = marked ? line.slice(level).trim() : line;
+  const colon = name.endsWith(":");
+  if (colon) name = name.slice(0, -1);
+  const bold = name.length > 4 && name.startsWith("**") && name.endsWith("**");
+  if (bold) name = name.slice(2, -2);
+  name = name.trim();
+  if (name.endsWith(":")) name = name.slice(0, -1);
+  const lower = name.toLowerCase();
+  return (marked || bold || colon) && SECTION_NAMES.includes(lower) ? lower : null;
 }
-
-/** The no-flags sentence where a sentence starts, with a source the model may have added. */
-const NO_FLAGS_SENTENCE = new RegExp(
-  `(^\\s*(?:(?:[-*•]|\\d+[.)])\\s+)?[*_]*|[.!?\\]][*_]*\\s+)${escapeRegExp(NO_FLAGS_LINE)}[*_]*(?:\\s*\\[[^\\]\\n]*\\]\\.?)?`,
-  "gi",
-);
-
-/** The sections that follow Trigger. */
-const LATER_SECTIONS = SECTION_NAMES.slice(SECTION_NAMES.indexOf("trigger") + 1);
-
-const isTriggerHeading = (name: string | null) => name !== null && /^trigger(?:\s*[–—:-].*)?$/.test(name);
-
-/** Only a recognised section heading ends the Trigger section. */
-const endsTrigger = (line: string) => {
-  const name = headingName(line);
-  return name !== null && name !== "trigger" && SECTION_NAMES.includes(name);
-};
-
-/** Where the section that starts at `lines[from]` ends. */
-function triggerEnd(lines: string[], from: number): number {
-  let end = from + 1;
-  while (end < lines.length && !endsTrigger(lines[end])) end++;
-  return end;
-}
-
-/** A line that could be a later section's heading written in a way that is not recognised. */
-const looksLikeLaterSection = (line: string) => {
-  const text = plain(line).replace(/^[#*_>\s]+/, "").toLowerCase();
-  return LATER_SECTIONS.some((s) => text.startsWith(s));
-};
 
 /**
- * When no flag fired, writes NO_FLAGS_LINE as the Trigger section and removes the model's own
- * copies of that sentence, so the draft holds it once. Otherwise the draft is returned unchanged.
- *
- * Other text under Trigger is replaced only when it certainly belongs there: the Activity heading
- * follows it and no line looks like a later section. Else it is kept under the line, and
- * checkCitations reports it.
+ * Reads a draft once: its paragraphs (blank-line blocks, every list item on its own), and whether
+ * the Trigger section holds anything but the no-flags line. Section headings and short labels are
+ * not paragraphs; any other "#" line is one, and is checked.
  */
-export function withNoFlagsLine(draft: string, insights: Pick<CaseInsights, "redFlags">): string {
-  if (insights.redFlags.major || insights.redFlags.minor) return draft;
-
-  const lines = draft.split(LINE_BREAK).flatMap((line) => {
-    const rest = line.replace(NO_FLAGS_SENTENCE, "$1");
-    // Nothing but a list marker, bold marks or a source is left: drop the line.
-    if (rest !== line && plain(rest.replace(/\[[^[\]]*\]/g, "")).replace(/[-*•_.\s]/g, "") === "") return [];
-    return [rest.trimEnd()];
-  });
-
-  const out: string[] = [];
-  let placed = false;
-  const place = () => {
-    if (out.length > 0 && out[out.length - 1] !== "") out.push("");
-    out.push("## Trigger", NO_FLAGS_LINE, "");
-    placed = true;
-  };
-  for (let i = 0; i < lines.length; ) {
-    if (!isTriggerHeading(headingName(lines[i]))) {
-      out.push(lines[i++]);
-      continue;
-    }
-    const end = triggerEnd(lines, i);
-    const body = lines.slice(i + 1, end);
-    const text = body.filter((line) => line !== "" && !isAnalystLine(line.trim()));
-    const certain =
-      text.length === 0 || (headingName(lines[end] ?? "") === "activity" && !text.some(looksLikeLaterSection));
-    if (!placed) place();
-    // The analyst line stays even if the model put it here.
-    for (const line of body) if (!certain || isAnalystLine(line.trim())) out.push(line);
-    i = end;
-  }
-
-  if (!placed) {
-    let at = out.findIndex((line) => LATER_SECTIONS.includes(headingName(line) ?? ""));
-    if (at < 0) at = out.findIndex((line) => isAnalystLine(line.trim()));
-    const after = at < 0 ? [] : out.splice(at);
-    place();
-    out.push(...after);
-  }
-  return out.join("\n").trimEnd();
-}
-
-/** True when a Trigger section holds more than the no-flags line. */
-function hasOtherTriggerText(draft: string): boolean {
-  const lines = draft.split(LINE_BREAK);
-  return lines.some(
-    (line, i) =>
-      isTriggerHeading(headingName(line)) &&
-      splitParagraphs(lines.slice(i + 1, triggerEnd(lines, i)).join("\n")).some(
-        (p) => p !== NO_FLAGS_LINE && !isAnalystLine(p),
-      ),
-  );
-}
-
-/** Splits a draft into paragraphs: blank-line blocks, and every list item on its own. Headings and short labels are dropped. */
-export function splitParagraphs(text: string): string[] {
-  const out: string[] = [];
+function readDraft(text: string): { paragraphs: string[]; otherTriggerText: boolean } {
+  const paragraphs: string[] = [];
   let current: string[] = [];
+  let section: string | null = null;
+  let otherTriggerText = false;
   const flush = () => {
     const p = current.join(" ").trim();
-    if (p !== "") out.push(p);
+    if (p !== "") paragraphs.push(p);
     current = [];
   };
   for (const line of text.split(LINE_BREAK)) {
     const t = line.trim();
-    // A bold line is a heading only when it is a section name or a short label such as "**Incoming:**".
-    const bold = /^\*\*([^*]+)\*\*(:?)$/.exec(t);
-    const unbolded = bold ? `${bold[1].trim()}${bold[2]}` : t;
-    const boldSection = bold !== null && SECTION_NAMES.includes(unbolded.replace(/:+$/, "").toLowerCase());
-    if (t === "" || /^#{1,6}\s/.test(t) || boldSection || isLabelLine(unbolded)) {
+    const heading = sectionHeading(t);
+    if (t === "" || heading !== null) {
       flush();
+      section = heading ?? section;
       continue;
     }
     if (isAnalystLine(t)) {
       // The closing line is its own paragraph even when the model writes it right under the conclusion.
       flush();
-      out.push(t);
+      paragraphs.push(t);
+      continue;
+    }
+    if (section === "trigger" && t !== NO_FLAGS_LINE) otherTriggerText = true;
+    // A short label such as "Incoming:" or "**Incoming:**".
+    const bold = t.startsWith("**") && t.replace(/\*\*/g, "");
+    if (isLabelLine(bold || t)) {
+      flush();
+      continue;
+    }
+    if (t.startsWith("#")) {
+      flush();
+      paragraphs.push(t);
       continue;
     }
     // List items, red flag lines and checks start their own paragraph, also without a blank line.
@@ -271,7 +194,12 @@ export function splitParagraphs(text: string): string[] {
     current.push(t);
   }
   flush();
-  return out;
+  return { paragraphs, otherTriggerText };
+}
+
+/** The paragraphs of a draft that the checks read. */
+export function splitParagraphs(text: string): string[] {
+  return readDraft(text).paragraphs;
 }
 
 /** Every citation in a text, in order. Brackets that look like citations but cannot be read are skipped. */
@@ -341,7 +269,9 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
   let toCheck = 0;
   const cardChecks: { paragraph: number; citesCardRow: boolean }[] = [];
 
-  splitParagraphs(draft).forEach((paragraph, index) => {
+  const { paragraphs, otherTriggerText } = readDraft(draft);
+
+  paragraphs.forEach((paragraph, index) => {
     const n = index + 1;
     const text = plain(paragraph);
     if (/\bF[1-5]\b/.test(paragraph)) warnings.push({ kind: "flag-id-in-text", paragraph: n });
@@ -415,7 +345,8 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     }
   });
 
-  if (noFlags && hasOtherTriggerText(draft)) warnings.push({ kind: "unexpected-trigger-text" });
+  if (noFlags && otherTriggerText) warnings.push({ kind: "unexpected-trigger-text" });
+  if (draft.toLowerCase().split(NO_FLAGS_LINE.toLowerCase()).length > 2) warnings.push({ kind: "repeated-no-flags-line" });
   if (major && !hasMajorLine) warnings.push({ kind: "missing-trigger" });
   if (toCheck > MAX_TO_CHECK) warnings.push({ kind: "too-many-to-check" });
   if (cardRows.size > 0) {
@@ -427,7 +358,7 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
 
   // A token anywhere in the text that the data does not have would unmask to nothing.
   for (const t of draft.match(TOKEN_IN_TEXT) ?? []) if (!known.tokens.has(t)) unknownTokens.add(t);
-  if (!splitParagraphs(draft).some(isAnalystLine)) warnings.push({ kind: "missing-analyst-line" });
+  if (!paragraphs.some(isAnalystLine)) warnings.push({ kind: "missing-analyst-line" });
 
   if (budget.exceeded) warnings.push({ kind: "too-many-cited-rows" });
   for (const row of [...unknownRows].sort((a, b) => a - b).slice(0, MAX_UNKNOWN_WARNINGS)) {
@@ -471,7 +402,9 @@ export function describeWarning(w: CitationWarning): string {
     case "unsupported-conclusion":
       return `Paragraph ${w.paragraph} has a source that does not support what it names.`;
     case "unexpected-trigger-text":
-      return "No flags fired, but the Trigger section has other text. It was kept: check it.";
+      return "No flags fired, but the Trigger section has other text. Check it.";
+    case "repeated-no-flags-line":
+      return `The draft says "${NO_FLAGS_LINE}" more than once.`;
     case "too-many-cited-rows":
       return "The draft cites too many rows. Some sources were not checked.";
     case "card-attempt-wording":

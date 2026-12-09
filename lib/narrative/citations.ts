@@ -302,6 +302,7 @@ const STATUS_PHRASES = Object.entries(flagsConfig.statusClaims.words).flatMap(([
   phrases.map((p) => ({ status, words: p.replace(/-/g, " ").split(" ") })),
 );
 const NEGATIONS: readonly string[] = flagsConfig.statusClaims.negations;
+const EXCLUSIONS: readonly string[] = flagsConfig.statusClaims.exclusions;
 const QUANTIFIERS: readonly string[] = flagsConfig.statusClaims.quantifiers;
 const QUANTIFIER_NEGATIONS: readonly string[] = flagsConfig.statusClaims.quantifierNegations;
 const isNegation = (w: string | undefined) => w !== undefined && (NEGATIONS.includes(w) || /n['’]t$/.test(w));
@@ -309,8 +310,8 @@ const isNegation = (w: string | undefined) => w !== undefined && (NEGATIONS.incl
 /**
  * True when a text states a payment status that the rows it cites do not have (`status-mismatch`).
  * A claim is a status word from `flagsConfig.statusClaims`. It is not checked when it is negated
- * ("not yet completed") or follows "not all / not every". Otherwise its status must be held by at
- * least one cited row; after a quantifier ("both were rejected") by every cited row, unless the
+ * ("not yet completed"), follows "excluding" / "except" (within 5 words) or follows "not all /
+ * not every". Otherwise its status must be held by at least one cited row; after a quantifier ("both were rejected") by every cited row, unless the
  * text names more than one status. Only the rows that exist are read.
  */
 export function statesWrongStatus(unitText: string, rowStatuses: readonly string[]): boolean {
@@ -321,6 +322,8 @@ export function statesWrongStatus(unitText: string, rowStatuses: readonly string
     for (const phrase of STATUS_PHRASES) {
       if (!phrase.words.every((w, k) => words[i + k] === w)) continue;
       if (isNegation(words[i - 1]) || isNegation(words[i - 2])) continue;
+      // "excluding the rejected and in-progress rows" names rows that are not cited.
+      if (words.slice(Math.max(0, i - 5), i).some((w) => EXCLUSIONS.includes(w))) continue;
       let q = -1;
       for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
         if (QUANTIFIERS.includes(words[j])) {

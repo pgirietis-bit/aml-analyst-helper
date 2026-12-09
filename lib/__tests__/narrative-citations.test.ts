@@ -477,6 +477,12 @@ describe("status-mismatch", () => {
     expect(flagged(demo1, text)).toBe(false);
   });
 
+  it("does not check statuses named as excluded (found in a real draft)", () => {
+    expect(flagged(demo1, "Total 11,145.20 EUR, excluding the rejected and in-progress rows. [rows 3-9]")).toBe(false);
+    expect(flagged(demo1, "All payments except the pending one were accepted. [rows 3-9]")).toBe(false);
+    expect(flagged(demo1, "The payments were rejected, excluding row 9. [rows 3-9]")).toBe(true);
+  });
+
   it("accepts mixed statuses that are both named", () => {
     expect(flagged(demo1, "One payment was accepted and one was rejected. [rows 9, 10]")).toBe(false);
     expect(flagged(demo1, "Accepted and rejected payments. [rows 9, 10]")).toBe(false);

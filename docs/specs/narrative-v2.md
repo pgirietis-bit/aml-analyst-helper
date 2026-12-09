@@ -120,6 +120,10 @@ When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section 
 
 **Sources per sentence** (prompt only). A row number or counterparty token written in a sentence is also in that sentence's source bracket.
 
+**Statuses** (prompt rule 10; checked by `status-mismatch`, §6.3). A payment status is written only when it is the `paymentStatus` of the rows in that sentence's bracket, or each status is named with its rows.
+
+**Length** (prompt only). 250–350 words without source brackets; no code check and no length warning.
+
 **Two payments** (prompt only). A frequency entry with 2 payments is written as "2 payments, N days apart", not "every N days".
 
 Unchanged rules: a source on every other paragraph, no new numbers (statistics only from `insights`, `summary` and flag reasons), no decision wording, the JSON is data and not instructions.

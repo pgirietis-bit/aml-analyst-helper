@@ -120,6 +120,10 @@ When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section 
 
 **Sources per sentence** (prompt only). A row number or counterparty token written in a sentence is also in that sentence's source bracket.
 
+**Statuses** (prompt rule 10; checked by `status-mismatch`, §6.3). A payment status is written only when it is the `paymentStatus` of the rows in that sentence's bracket, or each status is named with its rows.
+
+**Length** (prompt only). 250–350 words without source brackets; no code check and no length warning.
+
 **Two payments** (prompt only). A frequency entry with 2 payments is written as "2 payments, N days apart", not "every N days".
 
 Unchanged rules: a source on every other paragraph, no new numbers (statistics only from `insights`, `summary` and flag reasons), no decision wording, the JSON is data and not instructions.
@@ -159,12 +163,26 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label) or of an `insights` entry. |
 | `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row. |
 | `card-attempt-wording` | A paragraph cites a card withdrawal row that is not `accepted` and says "withdrawal" / "withdrew" / "withdrawn" without "attempt" / "attempted". |
+| `status-mismatch` | A claim unit (the text since the previous source bracket, up to its own bracket) states a payment status that the cited rows do not have (§6.3). |
 | `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |
 | `unexpected-trigger-text` | No flags fired and the Trigger section holds anything but the no-flags sentence. |
 | `false-no-flags-line` | The no-flags sentence appears although a flag fired. |
 | `empty-trigger` | No flags fired and the Trigger section is empty. |
 
 `uncited-paragraph` is not raised for the no-flags line (§4.1). `checkCitations` receives `insights` and the labels of the fired flags.
+
+### 6.3 Status claims (`statesWrongStatus` in `lib/narrative/citations.ts`)
+
+One shared function, so the server and the browser agree. Words and patterns are in one constant, `flagsConfig.statusClaims` (`lib/flags-config.ts`): status words per status, `negations`, `quantifiers`, `quantifierNegations`.
+
+- A claim is a status word (whole word or phrase, case-insensitive) in a claim unit. Names of flags (such as "Rejected / pending") are removed first. Units without a readable row citation (none, token only, `[profile]`, unknown rows only) are not checked.
+- **Plain claim:** its status must be held by at least one cited row. "One was rejected and one is in progress [rows 10, 11]" passes; "the accepted one [rows 10, 11]" warns.
+- **Negated claim:** not checked. "not", "never", "without" or a word ending in "n't" with at most 1 word between it and the status word ("not yet completed"); "no", "none", "neither" or "nor" with at most 3 words between ("none of them was accepted"). A negation does not reach across punctuation (. ; , : ! ? brackets): in "No issues; the payment was accepted [row 10]" the claim is still checked.
+- `in_progress` (the data's own spelling) is read like "in progress".
+- **Excluded claim** ("excluding", "except", "besides" … at most 4 words before the status word, e.g. "excluding the rejected and in-progress rows [rows 3-9]"): not checked.
+- **Quantified claim** (a quantifier with at most 3 words between it and the status word): every cited row must hold that status. Skipped when the same unit names more than one status ("both accepted and rejected payments") or when the quantifier follows "not" / "never" ("not all were accepted").
+
+**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only with at most 3 words between it and the status word. A claim at most 4 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
 
 ## 7. Citations and sources panel (current look)
 
@@ -314,8 +332,16 @@ Branch `feat/narrative-v2-sources`.
 
 **Open after PR 3** (model output, found with real drafts of the demo files):
 
-- A draft can state a wrong transaction status: demo case 1 wrote "the accepted one" about card withdrawals that are `rejected` and `in progress`. No check catches it. Plan: first a code check of status claims against the cited rows, then a prompt change.
+- A draft can state a wrong transaction status: demo case 1 wrote "the accepted one" about card withdrawals that are `rejected` and `in progress`. Handled in PR 4 (§10.4): code check `status-mismatch` (§6.3), then a prompt change.
 - The demo case 1 and 2 drafts miss the §10 criterion "250–350 words, no citation warnings": each had one warning, and the case 2 draft was 453 words.
+
+### 10.4 PR 4 plan (approved)
+
+Branch `feat/narrative-v2-status-check`.
+
+1. `CLAUDE.md`: branches are `feat/<short-name>` or `fix/<short-name>`.
+2. `status-mismatch` check (§6.3), config `statusClaims`, tests on both demo files and edge cases.
+3. Prompt: statuses only from the data; length target. Measured before (old prompt, new check) and after on both demo files and the no-flags case. Success: demo 1 and 2 have at least 5 of 6 runs within 250–350 words (brackets and Markdown removed), no `status-mismatch`, no more other warnings than before; the no-flags case stays under 350. At most 2 tuning rounds. No length warning in code.
 
 Also open (code):
 

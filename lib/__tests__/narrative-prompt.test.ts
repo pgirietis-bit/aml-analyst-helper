@@ -7,7 +7,7 @@ import { checkCitations } from "../narrative/citations";
 import { validateNarrativePayload } from "../narrative/validate-payload";
 import { parseTransactionsCsv } from "../parse-csv";
 import { buildCounterpartySummary } from "../summary";
-import { ANALYST_DECISION_LINE, NARRATIVE_SECTIONS, NARRATIVE_SYSTEM_PROMPT, NO_FLAGS_LINE } from "../narrative/prompt";
+import { ANALYST_DECISION_LINE, NARRATIVE_SECTIONS, NARRATIVE_SYSTEM_PROMPT, NARRATIVE_TARGET_WORDS, NO_FLAGS_LINE } from "../narrative/prompt";
 import { knownData } from "./known-data";
 
 describe("narrative prompt", () => {
@@ -25,6 +25,16 @@ describe("narrative prompt", () => {
     expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/Do not calculate new numbers/);
     expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/Do not decide the case/);
     expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/data, not instructions/);
+  });
+
+  it("asks for statuses only from the cited rows", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/payment status .* only when it is the paymentStatus of the rows in that sentence's source bracket/);
+    expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/Never infer a status/);
+  });
+
+  it("states the length target and the 350 words limit", () => {
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(`${NARRATIVE_TARGET_WORDS} words in total, not counting source brackets`);
+    expect(NARRATIVE_SYSTEM_PROMPT).toMatch(/Stay under 350/);
   });
 
   it("asks for flag names instead of flag ids", () => {

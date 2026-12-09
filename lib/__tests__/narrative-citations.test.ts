@@ -130,6 +130,7 @@ const flagged = knownData({
   flags: [PASS, REJECTED],
   major: PASS,
   minor: REJECTED,
+  rejected: [9],
   rowTokens: { 2: ["COMPANY_1"], 4: ["PERSON_2"] },
 });
 const MAJOR_LINE = "**Major red flag** – Pass-through. Funds left within one day. [rows 2, 3]";
@@ -162,7 +163,7 @@ describe("red flag lines", () => {
   it("trigger-mismatch: another label, or a line for a flag that is null", () => {
     expect(check(flagged, MAJOR_LINE.replace("Pass-through", "Keyword"), MINOR_LINE)).toEqual(["trigger-mismatch"]);
     expect(check(flagged, MAJOR_LINE, MINOR_LINE.replace("Rejected / pending", "Pass-through"))).toEqual(["trigger-mismatch"]);
-    const majorOnly = knownData({ flags: [PASS], major: PASS });
+    const majorOnly = knownData({ flags: [PASS], major: PASS, rejected: [9] });
     expect(check(majorOnly, MAJOR_LINE, MINOR_LINE)).toEqual(["trigger-mismatch"]);
     expect(check(majorOnly, MAJOR_LINE)).toEqual([]);
   });
@@ -429,5 +430,152 @@ describe("no-flags sentence and Trigger section", () => {
     expect(check(flagged, MAJOR_LINE, "## Trigger", "## Activity\nPaid [row 2].")).not.toContain("empty-trigger");
     expect(describeWarning({ kind: "empty-trigger" })).not.toBe("");
     expect(describeWarning({ kind: "false-no-flags-line" })).not.toBe("");
+  });
+});
+
+describe("status-mismatch", () => {
+  const demo = (n: 1 | 2) => {
+    const body = JSON.parse(readFileSync(join(__dirname, "__golden__", `demo-case-${n}.body.json`), "utf8"));
+    const checked = validateNarrativePayload(body);
+    if (!checked.ok) throw new Error("demo payload did not pass");
+    return checked.value;
+  };
+  const demo1 = demo(1);
+  const demo2 = demo(2);
+  const flagged = (data: typeof demo1, text: string) =>
+    checkCitations(text, data).some((w) => w.kind === "status-mismatch");
+
+  it("demo 1 rows are as expected", () => {
+    expect([9, 10, 11].map((r) => demo1.rows.get(r)?.status)).toEqual(["accepted", "rejected", "in_progress"]);
+  });
+
+  it("warns on the real bug: 'the accepted one' citing a rejected and an in-progress row", () => {
+    expect(flagged(demo1, "The accepted one went to the customer's card. [rows 10, 11]")).toBe(true);
+  });
+
+  it.each([
+    "One was rejected and one is in progress. [rows 10, 11]",
+    "The withdrawal was declined. [row 10]",
+    "The withdrawal is pending. [row 11]",
+    "The completed transfer went to the UAE. [row 9]",
+    "One withdrawal failed and one is still processing. [rows 10, 11]",
+  ])("accepts a status the cited rows have: %s", (text) => {
+    expect(flagged(demo1, text)).toBe(false);
+  });
+
+  it("demo 2 (all accepted): completed passes, rejected warns", () => {
+    expect(flagged(demo2, "The payments were completed. [rows 2-9]")).toBe(false);
+    expect(flagged(demo2, "The payment was rejected. [row 5]")).toBe(true);
+  });
+
+  it.each([
+    "The withdrawal was not accepted. [row 10]",
+    "The withdrawal was not yet completed. [row 11]",
+    "It never went through. [row 10]",
+    "It wasn't approved. [row 10]",
+  ])("does not check a negated claim: %s", (text) => {
+    expect(flagged(demo1, text)).toBe(false);
+  });
+
+  it("does not check statuses named as excluded (found in a real draft)", () => {
+    expect(flagged(demo1, "Total 11,145.20 EUR, excluding the rejected and in-progress rows. [rows 3-9]")).toBe(false);
+    expect(flagged(demo1, "All payments except the pending one were accepted. [rows 3-9]")).toBe(false);
+    expect(flagged(demo1, "The payments were rejected, excluding row 9. [rows 3-9]")).toBe(true);
+    // Known limitation (spec 6.3): a claim after these words is not checked, right or wrong.
+    expect(flagged(demo1, "Both were excluded, excluding the accepted ones. [rows 10, 11]")).toBe(false);
+  });
+
+  it.each([
+    "Neither was accepted. [rows 10, 11]",
+    "None of them was accepted. [rows 10, 11]",
+    "No card withdrawal was accepted. [rows 10, 11]",
+    "Nor was it completed. [row 10]",
+  ])("does not check a claim after neither / none / no / nor: %s", (text) => {
+    expect(flagged(demo1, text)).toBe(false);
+  });
+
+  it("a negation does not reach across punctuation", () => {
+    expect(flagged(demo1, "No issues; the payment was accepted. [row 10]")).toBe(true);
+    expect(flagged(demo1, "None, the payment was accepted. [row 10]")).toBe(true);
+    expect(flagged(demo1, "Not sure. It was accepted. [row 10]")).toBe(true);
+  });
+
+  it("a negation further than its window is not read", () => {
+    expect(flagged(demo1, "None of the other three payments was accepted. [row 10]")).toBe(true);
+    expect(flagged(demo1, "Not one of them was accepted. [row 10]")).toBe(true);
+  });
+
+  it("reads in_progress like in progress", () => {
+    expect(flagged(demo1, "The payment is in_progress. [row 9]")).toBe(true);
+    expect(flagged(demo1, "The payment is in_progress. [row 11]")).toBe(false);
+  });
+
+  it("accepts mixed statuses that are both named", () => {
+    expect(flagged(demo1, "One payment was accepted and one was rejected. [rows 9, 10]")).toBe(false);
+    expect(flagged(demo1, "Accepted and rejected payments. [rows 9, 10]")).toBe(false);
+  });
+
+  describe("quantifiers", () => {
+    it("every cited row must have the status after both / all / every / each", () => {
+      expect(flagged(demo1, "Both were rejected. [rows 10, 11]")).toBe(true);
+      expect(flagged(demo1, "All payments were completed. [rows 2-11]")).toBe(true);
+      expect(flagged(demo1, "Each withdrawal was declined. [rows 10, 11]")).toBe(true);
+      expect(flagged(demo1, "All payments were accepted. [rows 2-9]")).toBe(false);
+      expect(flagged(demo1, "Both were not accepted. [rows 10, 11]")).toBe(false);
+    });
+
+    it("reads a quantifier with 3 words between it and the status word, not with 4", () => {
+      expect(flagged(demo1, "Both withdrawals were then rejected. [rows 10, 11]")).toBe(true);
+      expect(flagged(demo1, "Both of the withdrawals were rejected. [rows 10, 11]")).toBe(false);
+    });
+
+    it("is skipped when the unit names more than one status", () => {
+      expect(flagged(demo1, "Both accepted and rejected payments. [rows 9, 10]")).toBe(false);
+    });
+
+    it("is skipped after 'not all / not every / not both / not each'", () => {
+      expect(flagged(demo1, "Not all were accepted. [rows 9, 10]")).toBe(false);
+      expect(flagged(demo1, "Not every payment was completed. [rows 9, 10]")).toBe(false);
+      expect(flagged(demo1, "Not both were rejected. [rows 10, 11]")).toBe(false);
+      expect(flagged(demo1, "Not each was declined. [rows 10, 11]")).toBe(false);
+    });
+
+    it("counts only a quantifier within 3 words before the status word", () => {
+      expect(flagged(demo1, "All of the payments to the same recipient were rejected. [rows 10, 11]")).toBe(false);
+      expect(flagged(demo1, "All payments were accepted. [row 9] Row 10 was declined. [row 10]")).toBe(false);
+    });
+  });
+
+  it("checks each claim against the bracket that ends its own unit", () => {
+    expect(flagged(demo1, "Row 9 was accepted [row 9]. Row 10 was rejected [row 10].")).toBe(false);
+    expect(flagged(demo1, "Row 9 was rejected [row 9]. Row 10 was accepted [row 10].")).toBe(true);
+  });
+
+  it("does nothing without a citation, with a token or profile citation, or with unknown rows only", () => {
+    expect(flagged(demo1, "The payment was accepted.")).toBe(false);
+    expect(flagged(demo1, "The payment was accepted. [COMPANY_1]")).toBe(false);
+    expect(flagged(demo1, "The client was approved. [profile]")).toBe(false);
+    expect(flagged(demo1, "The payment was accepted. [row 999]")).toBe(false);
+  });
+
+  it("does not read a flag name such as 'Rejected / pending' as a claim", () => {
+    const rejectedFlag = knownData({
+      rows: [2],
+      flags: [{ label: "Rejected / pending", rowNumbers: [2] }],
+      major: { id: "F4", label: "Rejected / pending", severity: "yellow", rowNumbers: [2] } as never,
+    });
+    const text = "**Major red flag** – Rejected / pending. The account has a flag. [row 2]";
+    expect(checkCitations(text, rejectedFlag).some((w) => w.kind === "status-mismatch")).toBe(false);
+  });
+
+  it("reads whole words only", () => {
+    expect(flagged(demo1, "The acceptedness of pendingX payments. [row 9]")).toBe(false);
+    expect(flagged(demo1, "COMPANY_1 failed_1 is a token. [row 9]")).toBe(false);
+  });
+
+  it("keeps the example drafts free of the warning and describes it without draft text", () => {
+    expect(checkCitations(GOOD, known).some((w) => w.kind === "status-mismatch")).toBe(false);
+    const w: CitationWarning = { kind: "status-mismatch", paragraph: 3 };
+    expect(describeWarning(w)).toBe("Paragraph 3 states a payment status that its cited rows do not have.");
   });
 });

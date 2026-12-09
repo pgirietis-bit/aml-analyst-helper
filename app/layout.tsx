@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import { headers } from "next/headers";
 import { ThemeProvider } from "next-themes";
+import { SessionGuard } from "@/components/session-guard";
 import "./globals.css";
 
 const defaultUrl = process.env.VERCEL_URL
@@ -39,7 +40,7 @@ export default async function RootLayout({
           disableTransitionOnChange
           nonce={nonce}
         >
-          {children}
+          <SessionGuard>{children}</SessionGuard>
         </ThemeProvider>
       </body>
     </html>

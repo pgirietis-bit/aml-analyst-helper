@@ -49,6 +49,25 @@ export const flagsConfig = deepFreeze({
     "no concern", "no concerns", "false positive", "false positives",
   ],
 
+  /**
+   * Status words the draft check reads (lib/narrative/citations.ts, `status-mismatch`). Lower case,
+   * whole words or phrases, one space between words. The lists are partial on purpose: ambiguous
+   * words ("processed", "paid", "returned", "cancelled", "reversed") are left out.
+   */
+  statusClaims: {
+    words: {
+      accepted: ["accepted", "approved", "completed", "successful", "successfully", "succeeded", "settled", "executed", "went through"],
+      rejected: ["rejected", "declined", "failed", "unsuccessful", "refused", "bounced"],
+      in_progress: ["pending", "in progress", "in-progress", "processing"],
+    },
+    /** Up to 2 words before a status word: the claim is negated and not checked. */
+    negations: ["not", "never", "no", "without"],
+    /** Directly before a status word (up to 3 words): every cited row must have that status. */
+    quantifiers: ["all", "both", "every", "each"],
+    /** Before a quantifier: "not all were accepted" says nothing exact, so it is not checked. */
+    quantifierNegations: ["not", "never"],
+  },
+
   /** Country code -> name, used only to make flag reasons readable. Unknown codes are shown as the code. */
   countryNames: {
     // Red and yellow lists

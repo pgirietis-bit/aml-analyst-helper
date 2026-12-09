@@ -47,6 +47,7 @@ export type CitationWarning =
   | { kind: "wide-citation"; paragraph: number }
   | { kind: "unsupported-conclusion"; paragraph: number }
   | { kind: "card-attempt-wording"; paragraph: number }
+  | { kind: "status-mismatch"; paragraph: number }
   | { kind: "too-many-cited-rows" }
   | { kind: "unexpected-trigger-text" }
   | { kind: "false-no-flags-line" }
@@ -286,6 +287,58 @@ function codeRowSets(known: KnownData, flagRows: ReadonlyMap<string, Set<number>
   return new Set(sets.map(rowSetKey));
 }
 
+const ALL_FLAG_LABELS = [...new Set(Object.values(flagsConfig.flagLabels).flatMap((l) => Object.values(l)))].sort(
+  (a, b) => b.length - a.length,
+);
+
+/** Words of a text as the status check reads them: lower case, "in-progress" as "in progress". */
+function statusWords(text: string): string[] {
+  let t = text.toLowerCase().replace(/in-progress/g, "in progress");
+  for (const label of ALL_FLAG_LABELS) t = t.split(label.toLowerCase()).join(" ");
+  return t.split(/[^\p{L}\p{N}'’_]+/u).filter((w) => w !== "");
+}
+
+const STATUS_PHRASES = Object.entries(flagsConfig.statusClaims.words).flatMap(([status, phrases]) =>
+  phrases.map((p) => ({ status, words: p.replace(/-/g, " ").split(" ") })),
+);
+const NEGATIONS: readonly string[] = flagsConfig.statusClaims.negations;
+const QUANTIFIERS: readonly string[] = flagsConfig.statusClaims.quantifiers;
+const QUANTIFIER_NEGATIONS: readonly string[] = flagsConfig.statusClaims.quantifierNegations;
+const isNegation = (w: string | undefined) => w !== undefined && (NEGATIONS.includes(w) || /n['’]t$/.test(w));
+
+/**
+ * True when a text states a payment status that the rows it cites do not have (`status-mismatch`).
+ * A claim is a status word from `flagsConfig.statusClaims`. It is not checked when it is negated
+ * ("not yet completed") or follows "not all / not every". Otherwise its status must be held by at
+ * least one cited row; after a quantifier ("both were rejected") by every cited row, unless the
+ * text names more than one status. Only the rows that exist are read.
+ */
+export function statesWrongStatus(unitText: string, rowStatuses: readonly string[]): boolean {
+  if (rowStatuses.length === 0) return false;
+  const words = statusWords(normalise(unitText));
+  const claims: { status: string; quantified: boolean }[] = [];
+  for (let i = 0; i < words.length; i++) {
+    for (const phrase of STATUS_PHRASES) {
+      if (!phrase.words.every((w, k) => words[i + k] === w)) continue;
+      if (isNegation(words[i - 1]) || isNegation(words[i - 2])) continue;
+      let q = -1;
+      for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+        if (QUANTIFIERS.includes(words[j])) {
+          q = j;
+          break;
+        }
+      }
+      if (q >= 0 && QUANTIFIER_NEGATIONS.includes(words[q - 1])) continue;
+      claims.push({ status: phrase.status, quantified: q >= 0 });
+    }
+  }
+  const held = new Set(rowStatuses);
+  const mixed = new Set(claims.map((c) => c.status)).size > 1;
+  return claims.some((c) =>
+    c.quantified && !mixed ? rowStatuses.some((s) => s !== c.status) : !held.has(c.status),
+  );
+}
+
 /**
  * Checks a masked draft against the submitted data. Warnings never contain draft text, only row
  * numbers, tokens (already masked) and paragraph numbers (1-based, headings not counted).
@@ -325,8 +378,12 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     let wide = false;
     const rows = new Set<number>();
     const tokens = new Set<string>();
+    let unitStart = 0;
+    let wrongStatus = false;
     for (const b of brackets) {
       const c = parseCitationBody(b[1], budget);
+      const unitText = paragraph.slice(unitStart, b.index);
+      unitStart = b.index + b[0].length;
       if (!c) {
         // Past the row budget a bracket is not read; that is reported once for the draft.
         if (budget.exceeded) cited = true;
@@ -334,6 +391,8 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
         continue;
       }
       cited = true;
+      const statuses = c.rows.flatMap((r) => known.rows.get(r)?.status ?? []);
+      if (statesWrongStatus(unitText, statuses)) wrongStatus = true;
       for (const r of c.rows) rows.add(r);
       for (const t of c.tokens) tokens.add(t);
       const distinct = new Set(c.rows);
@@ -342,6 +401,7 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
       for (const t of c.tokens) if (!known.tokens.has(t)) unknownTokens.add(t);
     }
     if (bad) warnings.push({ kind: "bad-citation", paragraph: n });
+    if (wrongStatus) warnings.push({ kind: "status-mismatch", paragraph: n });
     const noFlagsLine = noFlags && paragraph === NO_FLAGS_LINE;
     if (!cited && !isNotAvailable(paragraph) && !noFlagsLine) warnings.push({ kind: "uncited-paragraph", paragraph: n });
     if (wide) warnings.push({ kind: "wide-citation", paragraph: n });
@@ -455,6 +515,8 @@ export function describeWarning(w: CitationWarning): string {
       return "No flags fired, but the Trigger section is empty.";
     case "too-many-cited-rows":
       return "The draft cites too many rows. Some sources were not checked.";
+    case "status-mismatch":
+      return `Paragraph ${w.paragraph} states a payment status that its cited rows do not have.`;
     case "card-attempt-wording":
       return `Paragraph ${w.paragraph} cites a card withdrawal that did not complete without calling it attempted.`;
   }

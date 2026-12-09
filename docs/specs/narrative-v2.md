@@ -159,12 +159,24 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label) or of an `insights` entry. |
 | `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row. |
 | `card-attempt-wording` | A paragraph cites a card withdrawal row that is not `accepted` and says "withdrawal" / "withdrew" / "withdrawn" without "attempt" / "attempted". |
+| `status-mismatch` | A claim unit (the text since the previous source bracket, up to its own bracket) states a payment status that the cited rows do not have (§6.3). |
 | `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |
 | `unexpected-trigger-text` | No flags fired and the Trigger section holds anything but the no-flags sentence. |
 | `false-no-flags-line` | The no-flags sentence appears although a flag fired. |
 | `empty-trigger` | No flags fired and the Trigger section is empty. |
 
 `uncited-paragraph` is not raised for the no-flags line (§4.1). `checkCitations` receives `insights` and the labels of the fired flags.
+
+### 6.3 Status claims (`statesWrongStatus` in `lib/narrative/citations.ts`)
+
+One shared function, so the server and the browser agree. Words and patterns are in one constant, `flagsConfig.statusClaims` (`lib/flags-config.ts`): status words per status, `negations`, `quantifiers`, `quantifierNegations`.
+
+- A claim is a status word (whole word or phrase, case-insensitive) in a claim unit. Names of flags (such as "Rejected / pending") are removed first. Units without a readable row citation (none, token only, `[profile]`, unknown rows only) are not checked.
+- **Plain claim:** its status must be held by at least one cited row. "One was rejected and one is in progress [rows 10, 11]" passes; "the accepted one [rows 10, 11]" warns.
+- **Negated claim** ("not", "never", "no", "without" or "n't" within 2 words before the status word): not checked.
+- **Quantified claim** (a quantifier within 3 words before the status word): every cited row must hold that status. Skipped when the same unit names more than one status ("both accepted and rejected payments") or when the quantifier follows "not" / "never" ("not all were accepted").
+
+**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only within 3 words of the status word. The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
 
 ## 7. Citations and sources panel (current look)
 
@@ -314,8 +326,16 @@ Branch `feat/narrative-v2-sources`.
 
 **Open after PR 3** (model output, found with real drafts of the demo files):
 
-- A draft can state a wrong transaction status: demo case 1 wrote "the accepted one" about card withdrawals that are `rejected` and `in progress`. No check catches it. Plan: first a code check of status claims against the cited rows, then a prompt change.
+- A draft can state a wrong transaction status: demo case 1 wrote "the accepted one" about card withdrawals that are `rejected` and `in progress`. Handled in PR 4 (§10.4): code check `status-mismatch` (§6.3), then a prompt change.
 - The demo case 1 and 2 drafts miss the §10 criterion "250–350 words, no citation warnings": each had one warning, and the case 2 draft was 453 words.
+
+### 10.4 PR 4 plan (approved)
+
+Branch `feat/narrative-v2-status-check`.
+
+1. `CLAUDE.md`: branches are `feat/<short-name>` or `fix/<short-name>`.
+2. `status-mismatch` check (§6.3), config `statusClaims`, tests on both demo files and edge cases.
+3. Prompt: statuses only from the data; length target. Measured before (old prompt, new check) and after on both demo files and the no-flags case. Success: demo 1 and 2 have at least 5 of 6 runs within 250–350 words (brackets and Markdown removed), no `status-mismatch`, no more other warnings than before; the no-flags case stays under 350. At most 2 tuning rounds. No length warning in code.
 
 Also open (code):
 

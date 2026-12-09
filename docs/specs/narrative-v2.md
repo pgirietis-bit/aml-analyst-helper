@@ -323,6 +323,13 @@ Also open (code):
 - Low: a slow sample or file load can overwrite a newer choice, and a waiting "Analyze" can use the older text.
 - Low: a late clipboard result can show "Copied" or "Copy failed" on a newer draft.
 - Low: the copy buttons do not say that real names go to the clipboard.
+- Low: a copied name that starts with `=`, `+`, `-` or `@` runs as a formula when pasted into a spreadsheet. Fix: prefix such values with `'` in the copies.
+- Low: line breaks or `**` inside a counterparty name change the layout of the read view and the copies. Fix: collapse line breaks and escape `**` in names.
+- Low: if reading an answer throws, the page inputs stay locked until reload. Fix: unlock them in a `finally`.
+
+Later work (not in the logout fix):
+
+- Automatic sign-out after a period of inactivity, with the same blanking and full page load as Logout.
 
 ## 11. Pull requests
 

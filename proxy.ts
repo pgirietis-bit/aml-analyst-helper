@@ -10,6 +10,8 @@ function supabaseOrigin(): string | null {
   }
 }
 
+export const NO_STORE = "private, no-store";
+
 export function buildCsp(nonce: string): string {
   const isDev = process.env.NODE_ENV === "development";
   const supabase = supabaseOrigin();
@@ -41,6 +43,8 @@ export async function proxy(request: NextRequest) {
     new NextRequest(request, { headers: requestHeaders }),
   );
   response.headers.set("Content-Security-Policy", csp);
+  // Every page and API response is per user: the browser must not store it (history, back-forward cache).
+  response.headers.set("Cache-Control", NO_STORE);
   return response;
 }
 

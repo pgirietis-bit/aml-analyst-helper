@@ -177,11 +177,12 @@ One shared function, so the server and the browser agree. Words and patterns are
 
 - A claim is a status word (whole word or phrase, case-insensitive) in a claim unit. Names of flags (such as "Rejected / pending") are removed first. Units without a readable row citation (none, token only, `[profile]`, unknown rows only) are not checked.
 - **Plain claim:** its status must be held by at least one cited row. "One was rejected and one is in progress [rows 10, 11]" passes; "the accepted one [rows 10, 11]" warns.
-- **Negated claim** ("not", "never", "no", "without" or "n't" within 2 words before the status word): not checked.
-- **Excluded claim** ("excluding", "except", "besides" … within 5 words before the status word, e.g. "excluding the rejected and in-progress rows [rows 3-9]"): not checked.
-- **Quantified claim** (a quantifier within 3 words before the status word): every cited row must hold that status. Skipped when the same unit names more than one status ("both accepted and rejected payments") or when the quantifier follows "not" / "never" ("not all were accepted").
+- **Negated claim:** not checked. "not", "never", "without" or a word ending in "n't" with at most 1 word between it and the status word ("not yet completed"); "no", "none", "neither" or "nor" with at most 3 words between ("none of them was accepted"). A negation does not reach across punctuation (. ; , : ! ? brackets): in "No issues; the payment was accepted [row 10]" the claim is still checked.
+- `in_progress` (the data's own spelling) is read like "in progress".
+- **Excluded claim** ("excluding", "except", "besides" … at most 4 words before the status word, e.g. "excluding the rejected and in-progress rows [rows 3-9]"): not checked.
+- **Quantified claim** (a quantifier with at most 3 words between it and the status word): every cited row must hold that status. Skipped when the same unit names more than one status ("both accepted and rejected payments") or when the quantifier follows "not" / "never" ("not all were accepted").
 
-**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only within 3 words of the status word. A claim within 5 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
+**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only with at most 3 words between it and the status word. A claim at most 4 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
 
 ## 7. Citations and sources panel (current look)
 

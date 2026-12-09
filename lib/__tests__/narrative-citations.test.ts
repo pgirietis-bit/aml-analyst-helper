@@ -485,6 +485,31 @@ describe("status-mismatch", () => {
     expect(flagged(demo1, "Both were excluded, excluding the accepted ones. [rows 10, 11]")).toBe(false);
   });
 
+  it.each([
+    "Neither was accepted. [rows 10, 11]",
+    "None of them was accepted. [rows 10, 11]",
+    "No card withdrawal was accepted. [rows 10, 11]",
+    "Nor was it completed. [row 10]",
+  ])("does not check a claim after neither / none / no / nor: %s", (text) => {
+    expect(flagged(demo1, text)).toBe(false);
+  });
+
+  it("a negation does not reach across punctuation", () => {
+    expect(flagged(demo1, "No issues; the payment was accepted. [row 10]")).toBe(true);
+    expect(flagged(demo1, "None, the payment was accepted. [row 10]")).toBe(true);
+    expect(flagged(demo1, "Not sure. It was accepted. [row 10]")).toBe(true);
+  });
+
+  it("a negation further than its window is not read", () => {
+    expect(flagged(demo1, "None of the other three payments was accepted. [row 10]")).toBe(true);
+    expect(flagged(demo1, "Not one of them was accepted. [row 10]")).toBe(true);
+  });
+
+  it("reads in_progress like in progress", () => {
+    expect(flagged(demo1, "The payment is in_progress. [row 9]")).toBe(true);
+    expect(flagged(demo1, "The payment is in_progress. [row 11]")).toBe(false);
+  });
+
   it("accepts mixed statuses that are both named", () => {
     expect(flagged(demo1, "One payment was accepted and one was rejected. [rows 9, 10]")).toBe(false);
     expect(flagged(demo1, "Accepted and rejected payments. [rows 9, 10]")).toBe(false);
@@ -497,6 +522,11 @@ describe("status-mismatch", () => {
       expect(flagged(demo1, "Each withdrawal was declined. [rows 10, 11]")).toBe(true);
       expect(flagged(demo1, "All payments were accepted. [rows 2-9]")).toBe(false);
       expect(flagged(demo1, "Both were not accepted. [rows 10, 11]")).toBe(false);
+    });
+
+    it("reads a quantifier with 3 words between it and the status word, not with 4", () => {
+      expect(flagged(demo1, "Both withdrawals were then rejected. [rows 10, 11]")).toBe(true);
+      expect(flagged(demo1, "Both of the withdrawals were rejected. [rows 10, 11]")).toBe(false);
     });
 
     it("is skipped when the unit names more than one status", () => {

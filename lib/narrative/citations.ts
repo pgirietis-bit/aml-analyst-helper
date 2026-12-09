@@ -291,21 +291,44 @@ const ALL_FLAG_LABELS = [...new Set(Object.values(flagsConfig.flagLabels).flatMa
   (a, b) => b.length - a.length,
 );
 
-/** Words of a text as the status check reads them: lower case, "in-progress" as "in progress". */
-function statusWords(text: string): string[] {
-  let t = text.toLowerCase().replace(/in-progress/g, "in progress");
+/** A word as the status check reads it, and whether punctuation (. ; , : ! ? brackets) comes right before it. */
+type StatusWord = { w: string; brk: boolean };
+
+/** Words of a text as the status check reads them: lower case, "in-progress" and "in_progress" as "in progress". */
+function statusWords(text: string): StatusWord[] {
+  let t = text.toLowerCase().replace(/in[-_]progress/g, "in progress");
   for (const label of ALL_FLAG_LABELS) t = t.split(label.toLowerCase()).join(" ");
-  return t.split(/[^\p{L}\p{N}'’_]+/u).filter((w) => w !== "");
+  const words: StatusWord[] = [];
+  let brk = false;
+  for (const m of t.matchAll(/[\p{L}\p{N}'’_]+|[.;,:!?()]/gu)) {
+    if (/^[.;,:!?()]$/.test(m[0])) brk = true;
+    else {
+      words.push({ w: m[0], brk });
+      brk = false;
+    }
+  }
+  return words;
 }
 
 const STATUS_PHRASES = Object.entries(flagsConfig.statusClaims.words).flatMap(([status, phrases]) =>
   phrases.map((p) => ({ status, words: p.replace(/-/g, " ").split(" ") })),
 );
 const NEGATIONS: readonly string[] = flagsConfig.statusClaims.negations;
+const WIDE_NEGATIONS: readonly string[] = flagsConfig.statusClaims.wideNegations;
 const EXCLUSIONS: readonly string[] = flagsConfig.statusClaims.exclusions;
 const QUANTIFIERS: readonly string[] = flagsConfig.statusClaims.quantifiers;
 const QUANTIFIER_NEGATIONS: readonly string[] = flagsConfig.statusClaims.quantifierNegations;
-const isNegation = (w: string | undefined) => w !== undefined && (NEGATIONS.includes(w) || /n['’]t$/.test(w));
+const isNear = (w: string) => NEGATIONS.includes(w) || /n['’]t$/.test(w);
+
+/** True when a negation stands before words[i], with no punctuation in between (it would end the clause). */
+function isNegated(words: StatusWord[], i: number): boolean {
+  for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+    if (words[j + 1].brk) return false;
+    const w = words[j].w;
+    if (WIDE_NEGATIONS.includes(w) || (j >= i - 2 && isNear(w))) return true;
+  }
+  return false;
+}
 
 /**
  * True when a text states a payment status that the rows it cites do not have (`status-mismatch`).
@@ -317,21 +340,22 @@ const isNegation = (w: string | undefined) => w !== undefined && (NEGATIONS.incl
 export function statesWrongStatus(unitText: string, rowStatuses: readonly string[]): boolean {
   if (rowStatuses.length === 0) return false;
   const words = statusWords(normalise(unitText));
+  const plain = words.map((x) => x.w);
   const claims: { status: string; quantified: boolean }[] = [];
   for (let i = 0; i < words.length; i++) {
     for (const phrase of STATUS_PHRASES) {
-      if (!phrase.words.every((w, k) => words[i + k] === w)) continue;
-      if (isNegation(words[i - 1]) || isNegation(words[i - 2])) continue;
+      if (!phrase.words.every((w, k) => plain[i + k] === w)) continue;
+      if (isNegated(words, i)) continue;
       // "excluding the rejected and in-progress rows" names rows that are not cited.
-      if (words.slice(Math.max(0, i - 5), i).some((w) => EXCLUSIONS.includes(w))) continue;
+      if (plain.slice(Math.max(0, i - 5), i).some((w) => EXCLUSIONS.includes(w))) continue;
       let q = -1;
       for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
-        if (QUANTIFIERS.includes(words[j])) {
+        if (QUANTIFIERS.includes(plain[j])) {
           q = j;
           break;
         }
       }
-      if (q >= 0 && QUANTIFIER_NEGATIONS.includes(words[q - 1])) continue;
+      if (q >= 0 && QUANTIFIER_NEGATIONS.includes(plain[q - 1])) continue;
       claims.push({ status: phrase.status, quantified: q >= 0 });
     }
   }

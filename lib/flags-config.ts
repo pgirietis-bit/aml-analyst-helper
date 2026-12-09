@@ -60,11 +60,13 @@ export const flagsConfig = deepFreeze({
       rejected: ["rejected", "declined", "failed", "unsuccessful", "refused", "bounced"],
       in_progress: ["pending", "in progress", "in-progress", "processing"],
     },
-    /** Up to 2 words before a status word: the claim is negated and not checked. */
-    negations: ["not", "never", "no", "without"],
-    /** Up to 5 words before a status word: it names rows that are left out ("excluding the rejected rows"). */
+    /** At most 1 word between it and the status word ("not yet completed"): the claim is negated, not checked. */
+    negations: ["not", "never", "without"],
+    /** At most 3 words between it and the status word ("none of them was accepted"): same. */
+    wideNegations: ["no", "none", "neither", "nor"],
+    /** At most 4 words between it and the status word: it names rows that are left out ("excluding the rejected rows"). */
     exclusions: ["excluding", "excluded", "exclude", "excludes", "except", "besides"],
-    /** Directly before a status word (up to 3 words): every cited row must have that status. */
+    /** At most 3 words between it and the status word: every cited row must have that status. */
     quantifiers: ["all", "both", "every", "each"],
     /** Before a quantifier: "not all were accepted" says nothing exact, so it is not checked. */
     quantifierNegations: ["not", "never"],

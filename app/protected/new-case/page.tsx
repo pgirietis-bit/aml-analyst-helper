@@ -3,7 +3,7 @@
 // Raw data stays in this component's memory: no API calls, no Supabase, no
 // localStorage. The file is read in the browser and analyzed locally.
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isCountryCode } from "@/lib/country-codes";
 import { csvCell } from "@/lib/csv-export";
 import { counterpartyKey, flagLabel } from "@/lib/flags";
+import { draftEditedChanged, dropChange, holdChange, noGuard, type DraftGuard } from "@/lib/narrative/panel-state";
 import { checkInputLimits, MAX_INPUT_BYTES, parseTransactionsCsv } from "@/lib/parse-csv";
 import {
   buildCounterpartySummary,
@@ -54,10 +55,14 @@ import type {
   Transaction,
 } from "@/lib/types";
 
+import { ConfirmBar } from "./confirm-bar";
 import { MaskedView } from "./masked-view";
 
 // Radix Select items cannot have an empty value, so "not set" uses a sentinel.
 const NOT_SET = "not-set";
+
+/** A change that would clear the AI draft. `card` is where its question is shown. */
+type DraftChange = { card: "profile" | "input"; openerId: string; apply: () => void };
 
 type AnalysisResult = {
   transactions: Transaction[];
@@ -195,16 +200,61 @@ export default function NewCasePage() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   // Changing the key resets the (uncontrolled) file input, so the same file can be chosen again.
   const [fileInputKey, setFileInputKey] = useState(0);
+  // A new profile or new input clears the AI draft: with edits in it, the change waits for the analyst's OK.
+  const [guard, setGuard] = useState<DraftGuard<DraftChange>>(noGuard);
+  const confirming = guard.pending !== null;
+  const [resending, setResending] = useState(false);
+  // No new input or profile while a question is open or a new draft is being written.
+  const locked = confirming || resending;
+  const onDraftEdited = useCallback((edited: boolean) => setGuard((g) => draftEditedChanged(g, edited)), []);
+  const onDraftSend = useCallback(() => setGuard(dropChange), []);
+
+  /** Applies a change now, or asks first when the draft has edits. */
+  function guarded(change: DraftChange) {
+    if (guard.edited) setGuard((g) => holdChange(g, change));
+    else change.apply();
+  }
+
+  const changeProfile = (openerId: string, next: ClientProfile) =>
+    guarded({ card: "profile", openerId, apply: () => setProfile(next) });
+
+  const changeInput = (openerId: string, apply: () => void) => guarded({ card: "input", openerId, apply });
+
+  function draftQuestion(card: DraftChange["card"], question: string, className?: string) {
+    const change = guard.pending;
+    if (change?.card !== card) return null;
+    return (
+      <ConfirmBar
+        id={`${card}-question`}
+        className={className}
+        question={question}
+        confirmLabel="Continue"
+        openerId={change.openerId}
+        onCancel={() => setGuard(dropChange)}
+        onConfirm={() => {
+          setGuard(dropChange);
+          change.apply();
+        }}
+      />
+    );
+  }
 
   /** New input: the results on screen belong to the old one, so clear them until Analyze is clicked. */
   function clearResults() {
     setResult(null);
     setAnalyzeError(null);
+    setGuard(dropChange);
   }
 
-  async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    // While the question is open, the input must not show a file that is not loaded.
+    if (guard.edited) setFileInputKey((k) => k + 1);
+    changeInput("file", () => readFile(file));
+  }
+
+  async function readFile(file: File) {
     clearResults();
     if (file.size > MAX_INPUT_BYTES) {
       setCsvText("");
@@ -245,8 +295,7 @@ export default function NewCasePage() {
   }
 
   function analyze() {
-    setAnalyzeError(null);
-    setResult(null);
+    clearResults();
     const tooLarge = checkInputLimits(csvText);
     if (tooLarge) {
       setAnalyzeError(tooLarge);
@@ -280,15 +329,17 @@ export default function NewCasePage() {
             <Input
               id="activity"
               value={profile.businessActivity}
-              onChange={(e) => setProfile({ ...profile, businessActivity: e.target.value })}
+              disabled={locked}
+              onChange={(e) => changeProfile("activity", { ...profile, businessActivity: e.target.value })}
             />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="risk">Risk level (optional)</Label>
             <Select
               value={profile.riskLevel || NOT_SET}
+              disabled={locked}
               onValueChange={(v) =>
-                setProfile({ ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
+                changeProfile("risk", { ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
               }
             >
               <SelectTrigger id="risk" className="w-full">
@@ -307,9 +358,11 @@ export default function NewCasePage() {
             <Input
               id="country"
               value={profile.country}
-              onChange={(e) => setProfile({ ...profile, country: e.target.value })}
+              disabled={locked}
+              onChange={(e) => changeProfile("country", { ...profile, country: e.target.value })}
             />
           </div>
+          {draftQuestion("profile", "Changing the client profile clears the draft, including your edits.", "sm:col-span-2")}
         </CardContent>
       </Card>
 
@@ -318,17 +371,25 @@ export default function NewCasePage() {
           <CardTitle>Transactions (CSV)</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
+          {draftQuestion("input", "This clears the draft, including your edits.")}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">Fictional sample cases:</span>
             {SAMPLE_CASES.map((sample) => (
-              <Button key={sample.file} variant="outline" size="sm" onClick={() => loadSample(sample)}>
+              <Button
+                key={sample.file}
+                id={`sample-${sample.file}`}
+                variant="outline"
+                size="sm"
+                disabled={locked}
+                onClick={() => changeInput(`sample-${sample.file}`, () => loadSample(sample))}
+              >
                 {sample.label}
               </Button>
             ))}
           </div>
           <div className="grid gap-2">
             <Label htmlFor="file">Upload a .csv file</Label>
-            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" onChange={onFileChange} />
+            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" disabled={locked} onChange={onFileChange} />
             {fileName && <p className="text-xs text-muted-foreground">Loaded: {fileName}</p>}
             {fileError && <p className="text-xs text-destructive">{fileError}</p>}
           </div>
@@ -339,12 +400,16 @@ export default function NewCasePage() {
               rows={8}
               className="font-mono text-xs"
               value={csvText}
-              onChange={(e) => onTextChange(e.target.value)}
+              disabled={locked}
+              onChange={(e) => {
+                const value = e.target.value;
+                changeInput("paste", () => onTextChange(value));
+              }}
               placeholder="date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status"
             />
           </div>
           <div>
-            <Button onClick={analyze} disabled={csvText.trim() === ""}>
+            <Button id="analyze" onClick={() => changeInput("analyze", analyze)} disabled={csvText.trim() === "" || locked}>
               Analyze
             </Button>
             {analyzeError && <p className="mt-2 text-sm text-destructive">{analyzeError}</p>}
@@ -352,14 +417,34 @@ export default function NewCasePage() {
         </CardContent>
       </Card>
 
-      {result && <Results result={result} profile={profile} />}
+      {result && (
+        <Results
+          result={result}
+          profile={profile}
+          onDraftEdited={onDraftEdited}
+          onDraftSend={onDraftSend}
+          onResendingChange={setResending}
+        />
+      )}
     </div>
   );
 }
 
 // ---------- results ----------
 
-function Results({ result, profile }: { result: AnalysisResult; profile: ClientProfile }) {
+function Results({
+  result,
+  profile,
+  onDraftEdited,
+  onDraftSend,
+  onResendingChange,
+}: {
+  result: AnalysisResult;
+  profile: ClientProfile;
+  onDraftEdited: (edited: boolean) => void;
+  onDraftSend: () => void;
+  onResendingChange: (resending: boolean) => void;
+}) {
   const { transactions, warnings, summary, rowsTotal, rowsSkipped, incompleteReasons } = result;
   const [maskedOpened, setMaskedOpened] = useState(false);
 
@@ -431,7 +516,15 @@ function Results({ result, profile }: { result: AnalysisResult; profile: ClientP
           </TabsContent>
           {/* Kept mounted once opened, so switching tabs does not lose the AI draft. */}
           <TabsContent value="masked" forceMount={maskedOpened || undefined} className="data-[state=inactive]:hidden">
-            <MaskedView transactions={transactions} summary={summary} profile={profile} blockedReasons={result.aiBlockedReasons} />
+            <MaskedView
+              transactions={transactions}
+              summary={summary}
+              profile={profile}
+              blockedReasons={result.aiBlockedReasons}
+              onDraftEdited={onDraftEdited}
+              onDraftSend={onDraftSend}
+              onResendingChange={onResendingChange}
+            />
           </TabsContent>
         </Tabs>
       )}

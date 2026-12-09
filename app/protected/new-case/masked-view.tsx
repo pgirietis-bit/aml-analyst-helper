@@ -105,6 +105,12 @@ type MaskedViewProps = {
   profile: ClientProfile;
   /** Fixed messages from the parser (ParseResult.aiBlockedReasons): when any, nothing is masked or shown. */
   blockedReasons: string[];
+  /** Passed to NarrativePanel: whether a draft with edits is on screen. */
+  onDraftEdited: (edited: boolean) => void;
+  /** Passed to NarrativePanel: a draft was requested. */
+  onDraftSend: () => void;
+  /** Passed to NarrativePanel: a new draft is being written over an old one. */
+  onResendingChange: (resending: boolean) => void;
 };
 
 export function MaskedView(props: MaskedViewProps) {
@@ -115,7 +121,7 @@ export function MaskedView(props: MaskedViewProps) {
   );
 }
 
-function MaskedViewContent({ transactions, summary, profile, blockedReasons }: MaskedViewProps) {
+function MaskedViewContent({ transactions, summary, profile, blockedReasons, onDraftEdited, onDraftSend, onResendingChange }: MaskedViewProps) {
   const [showJson, setShowJson] = useState(false);
   // Fail closed: only the "clean" state carries a payload (see lib/ai-view.ts).
   const view = useMemo(
@@ -178,7 +184,13 @@ function MaskedViewContent({ transactions, summary, profile, blockedReasons }: M
           ) : (
             <MaskedTables masked={view.masked} />
           )}
-          <NarrativePanel view={view} transactions={transactions} />
+          <NarrativePanel
+            view={view}
+            transactions={transactions}
+            onEditedChange={onDraftEdited}
+            onSend={onDraftSend}
+            onResendingChange={onResendingChange}
+          />
         </>
       )}
     </div>

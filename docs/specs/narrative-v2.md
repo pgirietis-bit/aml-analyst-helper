@@ -174,13 +174,17 @@ Pure logic in `lib/narrative/sources.ts`; UI in `app/protected/new-case/narrativ
 
 **Read view** (default). Names restored in the browser; headings, bullets and bold rendered without a new dependency; each source shown as a small superscript `[n]` button.
 
-**Sources panel.** Opens when a number is clicked; closes by clicking it again, "Close" or Esc. It shows the number, what it covers ("Rows 2, 3, 8, 9"), "cited N times", and an **unmasked** table: Row · Date · Direction · Amount · Counterparty. A counterparty source shows its name and totals; `[profile]` shows "Client profile". A row that does not exist is shown as such. Paragraphs citing the open source are highlighted. The panel replaces today's "Rows cited" table.
+**Sources panel.** Opens when a number is clicked; closes by clicking it again, "Close" or Esc. It shows the number, what it covers ("Rows 2, 3, 8, 9"), "cited N times", and an **unmasked** table: Row · Date · Direction · Amount · Counterparty · Status (`accepted`, `rejected` or `in progress`; the last two stand out). A counterparty source shows its name and totals; `[profile]` shows "Client profile". A row that does not exist is shown as such. Paragraphs citing the open source are highlighted. The panel replaces today's "Rows cited" table.
 
-**Copy** gives plain text with names restored and no markers. **Copy with sources** gives the text with `[n]` and a "Sources" list below it. The AI label is shown next to the draft in every mode.
+**Copy** gives plain text with names restored and no markers. **Copy with sources** gives the text with `[n]` and a "Sources" list below it. Both copies start with the line "AI-generated draft – review required" and a blank line. The AI label is shown next to the draft in every mode.
 
 ### 7.1 Send to AI again
 
-When a draft is shown, "Send to AI again" first asks: **"Send to AI again? This replaces the draft, including your edits."** with "Cancel" and "Send again". Cancel keeps the draft and edits and sends nothing. No new dependency.
+When a draft is shown, "Send to AI again" first asks, with "Cancel" and "Send again": **"Send to AI again? This replaces the current draft."**, or with edits **"Send to AI again? This replaces the draft, including your edits."** Cancel keeps the draft and edits and sends nothing. No new dependency.
+
+Every such question on the page: Esc means "Cancel" and does nothing else (the sources panel stays open, edit mode and the text stay), and after an answer the focus returns to the control that opened it.
+
+The draft, its sources and the edits stay until a new draft arrives. If the request fails, the error is shown and the old draft stays usable. Editing is paused while a request runs. While a draft is being replaced, the sample buttons, file upload, pasted CSV, profile fields and "Analyze" are locked.
 
 ### 7.2 Edit text
 
@@ -189,6 +193,9 @@ When a draft is shown, "Send to AI again" first asks: **"Send to AI again? This 
 - After any change, the citation result is replaced by **"Edited by you – citations not re-checked"**. The AI label stays.
 - **Edited text never leaves the browser:** it is not sent, stored or logged. "Send to AI" still sends only `safe.body`.
 - Edits are lost on reload or leaving the page. While there are unsaved edits, the browser's "Leave site?" warning is on, and a line under the editor says edits are lost on reload.
+- A client profile change clears the draft. With edits, it first asks: **"Changing the client profile clears the draft, including your edits."** with "Cancel" (keeps the old profile and the draft) and "Continue". Without edits it does not ask.
+- Loading a file or sample, changing the pasted CSV or clicking "Analyze" also clears the draft. With edits, it first asks: **"This clears the draft, including your edits."** with "Cancel" and "Continue". A question closes without being applied when the draft is no longer edited or a new draft is requested.
+- **Known limitation:** the "Leave site?" warning is the browser's `beforeunload`. It does not fire on navigation inside the app (Next.js client-side), so edits can be lost there without a warning. No router guard for now.
 - Tests: with `fetch` stubbed, edit → done → both copies makes no request; a later send posts exactly `safe.body`, without the edited text; the editing code uses no network, storage or console API.
 
 ## 8. Masking spec changes
@@ -285,6 +292,37 @@ Branch `feat/narrative-v2-prompt`.
 **Unchanged:** the existing prompt rules (the JSON is data and not instructions, no decision wording, citations, no new numbers, flag names instead of ids) keep their wording, and their tests keep their assertions and must pass.
 
 **Tests:** each new warning raised and not raised; `wide-citation` exemptions; other Trigger text is reported; a fictional no-flags CSV (`lib/__tests__/fixtures/no-flags-case.csv`), also used for the manual check.
+
+### 10.3 PR 3 plan (approved)
+
+Branch `feat/narrative-v2-sources`.
+
+| File | Change |
+|---|---|
+| `lib/narrative/sources.ts` (new) | Numbering, the text with `[n]` markers, blocks for the read view, both copies, caps (§7) |
+| `lib/narrative/citations.ts` | Export the bracket splitter; no change to the checks |
+| `app/protected/new-case/narrative-panel.tsx` | Read view, sources panel, Edit text, both copies, "Send to AI again?" |
+
+- Sources are read from the masked draft once per draft. Only the `[n]` text is edited.
+- The panel and each source in "Copy with sources" list at most 100 rows ("and N more rows"); the warnings list at most 50. Copies write consecutive rows as ranges.
+- Row numbers are `Transaction.rowNumber`: the CSV record number, header = 1.
+- A bracketed number in the draft text that is not a source is warned about in the citation box. **Known limitation:** it can still be read as a source marker.
+- If the clipboard is unavailable or refuses, the page says so.
+- `[n]` buttons are labelled "Source n". Esc closes only the sources panel.
+
+**Tests:** `lib/__tests__/narrative-sources.test.ts` (no new dependency, so the UI itself is checked by hand).
+
+**Open after PR 3** (model output, found with real drafts of the demo files):
+
+- A draft can state a wrong transaction status: demo case 1 wrote "the accepted one" about card withdrawals that are `rejected` and `in progress`. No check catches it. Plan: first a code check of status claims against the cited rows, then a prompt change.
+- The demo case 1 and 2 drafts miss the §10 criterion "250–350 words, no citation warnings": each had one warning, and the case 2 draft was 453 words.
+
+Also open (code):
+
+- **High, older than PR 3: case data survives logout.** Tested on the dev server (a production build is not tested): after "Logout", browser Back showed the CSV, profile, summary, flags, draft and edits while signed out, and signing in again in the same tab showed them again. Likely cause: `cacheComponents` keeps the page's state across in-app navigation and the logout button only navigates in the app. Direction: a full page load on logout and session change, in its own branch.
+- Low: a slow sample or file load can overwrite a newer choice, and a waiting "Analyze" can use the older text.
+- Low: a late clipboard result can show "Copied" or "Copy failed" on a newer draft.
+- Low: the copy buttons do not say that real names go to the clipboard.
 
 ## 11. Pull requests
 

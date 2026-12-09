@@ -18,7 +18,7 @@ Base: official `with-supabase` Next.js starter.
 - Reports and review summaries: max ~20 lines, findings only (severity, file, one-line fix). No recap of what went well.
 
 ## Git workflow
-- **Every new feature gets its own branch**, created from an up-to-date `main` (`git checkout main && git pull`, then `git checkout -b feature/<short-name>`, e.g. `feature/csv-upload`). Never work directly on `main`.
+- **Every new feature or fix gets its own branch**, created from an up-to-date `main` (`git checkout main && git pull`, then `git checkout -b feat/<short-name>` for features or `git checkout -b fix/<short-name>` for fixes, e.g. `feat/csv-upload`, `fix/logout-clears-case-data`). Never work directly on `main`.
 - When the feature is done and tests pass, tell me and **wait for my permission to push**. Only after I say so, push the branch and open a pull request to `main` with a clear description of what was done and how to test it.
 - **Never merge without my explicit approval.** Wait until I say the PR can be merged.
 - After merging: switch to `main`, pull, then **delete the branch both locally and on GitHub** (`git branch -d <branch>` and `git push origin --delete <branch>`).

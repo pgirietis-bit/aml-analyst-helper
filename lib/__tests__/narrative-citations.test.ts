@@ -481,6 +481,8 @@ describe("status-mismatch", () => {
     expect(flagged(demo1, "Total 11,145.20 EUR, excluding the rejected and in-progress rows. [rows 3-9]")).toBe(false);
     expect(flagged(demo1, "All payments except the pending one were accepted. [rows 3-9]")).toBe(false);
     expect(flagged(demo1, "The payments were rejected, excluding row 9. [rows 3-9]")).toBe(true);
+    // Known limitation (spec 6.3): a claim after these words is not checked, right or wrong.
+    expect(flagged(demo1, "Both were excluded, excluding the accepted ones. [rows 10, 11]")).toBe(false);
   });
 
   it("accepts mixed statuses that are both named", () => {

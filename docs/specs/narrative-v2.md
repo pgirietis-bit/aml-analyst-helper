@@ -181,7 +181,7 @@ One shared function, so the server and the browser agree. Words and patterns are
 - **Excluded claim** ("excluding", "except", "besides" … within 5 words before the status word, e.g. "excluding the rejected and in-progress rows [rows 3-9]"): not checked.
 - **Quantified claim** (a quantifier within 3 words before the status word): every cited row must hold that status. Skipped when the same unit names more than one status ("both accepted and rejected payments") or when the quantifier follows "not" / "never" ("not all were accepted").
 
-**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only within 3 words of the status word. The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
+**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only within 3 words of the status word. A claim within 5 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
 
 ## 7. Citations and sources panel (current look)
 

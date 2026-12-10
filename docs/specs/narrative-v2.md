@@ -70,7 +70,7 @@ Code picks, AI words it. Input: the payload's `flags`.
 2. Rank: red before yellow, then more rows, then `majorFlagOrder`.
 3. `major` is the first group, `minor` the second (so it always has a different label). Either may be `null`.
 
-`majorFlagOrder = ["F2", "F1", "F3", "F5", "F4"]` is one constant in `lib/flags-config.ts`. Confirming the order with the analyst reviewer is a follow-up, not a blocker.
+`majorFlagOrder = ["F2", "F3", "F1", "F5", "F4"]` (Pass-through, Many small inbound, Country, Keyword, Rejected / pending) is one constant in `lib/flags-config.ts`. The order is confirmed with the analyst reviewer.
 
 `label` is a fixed string from `lib/flags-config.ts` (the labels move there from `lib/flags.ts`; `flagLabel` reads them). It is never built from data.
 
@@ -262,8 +262,6 @@ Updated in the same commit as the payload change:
 - [ ] `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build` pass.
 - [ ] Manual, both demo files: numbering, panel (click, Close, Esc), Edit text, both copies, reload warning, "Send to AI again?" (Cancel and Send again).
 - [ ] Manual, real model: drafts of both demo cases are about 250–350 words with no citation warnings.
-
-Follow-up (not a blocker): the analyst reviewer confirms `majorFlagOrder`.
 
 ### 10.1 PR 1 plan (approved)
 

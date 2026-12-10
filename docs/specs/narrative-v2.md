@@ -70,18 +70,19 @@ Code picks, AI words it. Input: the payload's `flags`.
 2. Rank: red before yellow, then more rows, then `majorFlagOrder`.
 3. `major` is the first group, `minor` the second (so it always has a different label). Either may be `null`.
 
-`majorFlagOrder = ["F2", "F1", "F3", "F5", "F4"]` is one constant in `lib/flags-config.ts`. Confirming the order with the analyst reviewer is a follow-up, not a blocker.
+`majorFlagOrder = ["F2", "F3", "F1", "F5", "F4"]` (Pass-through, Many small inbound, Country, Keyword, Rejected / pending) is one constant in `lib/flags-config.ts`. The order is confirmed with the analyst reviewer.
 
 `label` is a fixed string from `lib/flags-config.ts` (the labels move there from `lib/flags.ts`; `flagLabel` reads them). It is never built from data.
 
 ### 2.5 Card withdrawal rows
 
-A row is a card withdrawal when **both** are true:
+A row is a card withdrawal when **all** are true:
 
 - `direction` is `OUT`;
+- `isAtm` is `false` (a row that is both is an ATM withdrawal: ATM wins);
 - `paymentType`, lower-cased with every run of non-letters turned into one space and trimmed, equals an entry of `cardWithdrawalTypes` in `lib/flags-config.ts` (initially only `"withdrawal to card"`).
 
-**Any payment status counts.** ATM withdrawals (`isAtm`) and `card_payment` purchases do not. `cardWithdrawalRows` is sorted ascending.
+**Any payment status counts.** ATM withdrawals (`isAtm`, even with a card withdrawal `paymentType`) and `card_payment` purchases do not. `cardWithdrawalRows` is sorted ascending.
 
 Expected on the demo files: case 1 → `[10, 11]` (ATM rows 6, 7 and card payment row 4 are not included); case 2 → `[54]`.
 
@@ -106,7 +107,7 @@ Six headings: **Summary · Customer · Trigger · Activity · Counterparty revie
 | Trigger | `**Major red flag** – <label>. <One sentence.> [source]`, then the same for `**Minor red flag**`, as separate paragraphs. The Minor paragraph is required when `redFlags.minor` is set, whatever its severity. Labels come from `insights.redFlags`. No flag ids and no row lists in the sentence; rows go only in the source bracket. No flags: the section is the fixed sentence (§4.1). |
 | Activity | Review period, then `Incoming:` and `Outgoing:` groups: totals per currency, number of countries and the main ones, payment frequency of the main counterparties. |
 | Counterparty review | `Incoming:` and `Outgoing:` bullets for the `insights.topCounterparties` keys only: token, country, number of payments, total, date range, why it matters. |
-| Draft conclusion | `The strongest indicator is <label> …` (a flag that fired), never dismissing any flag. No flags: it starts with the fixed sentence (§4.1) and does not call the activity "normal" or "legitimate" or say there is "no concern" (asked for in the prompt, not checked by code). Up to 3 `To check:` bullets. If `cardWithdrawalRows` is not empty, one of them is `To check: whether the card withdrawal goes to the customer's own card [rows …]`. Ends with `ANALYST_DECISION_LINE`. |
+| Draft conclusion | `The strongest indicator is <label> …` (a flag that fired), never dismissing any flag. No flags: it starts with the fixed sentence (§4.1) and does not call the activity "normal" or "legitimate" or say there is "no concern" (asked for in the prompt, not checked by code). Up to 3 `To check:` bullets. If `cardWithdrawalRows` is not empty, one of them is `To check: whether the card withdrawal goes to the customer's own card [rows …]`. If there are accepted outgoing ATM rows, one of them is `To check: whether the customer withdrew the cash in <country> themselves [rows …]` (§4.1). Ends with `ANALYST_DECISION_LINE`. |
 
 ### 4.1 No-flags line
 
@@ -115,6 +116,8 @@ When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section 
 **Headings.** Only the six section names are headings, and only `Incoming:` and `Outgoing:` are sub-headings. Any other line, also a `#` line, is a paragraph and is checked like one. Wording checks read the text without Markdown marks and with single spaces.
 
 **Attempted card withdrawals.** A row in `cardWithdrawalRows` whose status is not `accepted` is written as an "attempted card withdrawal", also in the `To check:` bullet.
+
+**ATM withdrawals.** Rows with `isAtm`, direction `OUT` and status `accepted` get one `To check:` item, `whether the customer withdrew the cash in <country> themselves`, citing those rows. `<country>` is the `counterpartyCountry` code; several countries go in the same item ("in RU and LT"). Incoming ATM rows (deposits) and rejected or in-progress ATM rows are not in it (no cash was paid out). The server reads `isAtm`, the direction and the status per row from the checked transactions; nothing is added to `insights`. A row that is both ATM and card withdrawal is ATM only (§2.5); if it is not accepted it gets no `To check:` item and stays visible under Rejected / pending.
 
 **Rows per source.** A source bracket lists at most 10 rows. The Major / Minor red flag paragraphs may cite the full row set of their flag.
 
@@ -160,8 +163,9 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `dismissed-flag` | A phrase from `dismissalPhrases` appears (one list in `lib/flags-config.ts`, e.g. "can be disregarded", "not suspicious", "no concern", "false positive"). Case-insensitive, whole words. Only when a flag fired. |
 | `too-many-to-check` | More than 3 `To check:` items. |
 | `missing-card-check` | `cardWithdrawalRows` is not empty and no `To check:` item contains the word "card". |
-| `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label) or of an `insights` entry. |
-| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row. |
+| `missing-atm-check` | There are accepted outgoing ATM rows (`isAtm`) and no `To check:` item contains "withdrew the cash". |
+| `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label), of an `insights` entry or of the accepted outgoing ATM rows. |
+| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row, or no ATM item ("withdrew the cash") cites an accepted outgoing ATM row. |
 | `card-attempt-wording` | A paragraph cites a card withdrawal row that is not `accepted` and says "withdrawal" / "withdrew" / "withdrawn" without "attempt" / "attempted". |
 | `status-mismatch` | A claim unit (the text since the previous source bracket, up to its own bracket) states a payment status that the cited rows do not have (§6.3). |
 | `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |
@@ -182,7 +186,7 @@ One shared function, so the server and the browser agree. Words and patterns are
 - **Excluded claim** ("excluding", "except", "besides" … at most 4 words before the status word, e.g. "excluding the rejected and in-progress rows [rows 3-9]"): not checked.
 - **Quantified claim** (a quantifier with at most 3 words between it and the status word): every cited row must hold that status. Skipped when the same unit names more than one status ("both accepted and rejected payments") or when the quantifier follows "not" / "never" ("not all were accepted").
 
-**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only with at most 3 words between it and the status word. A claim at most 4 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
+**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only with at most 3 words between it and the status word. A claim at most 4 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6). isAtm is not verified server-side; a tampered client can only affect its own draft's wording checks.
 
 ## 7. Citations and sources panel (current look)
 
@@ -262,8 +266,6 @@ Updated in the same commit as the payload change:
 - [ ] `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build` pass.
 - [ ] Manual, both demo files: numbering, panel (click, Close, Esc), Edit text, both copies, reload warning, "Send to AI again?" (Cancel and Send again).
 - [ ] Manual, real model: drafts of both demo cases are about 250–350 words with no citation warnings.
-
-Follow-up (not a blocker): the analyst reviewer confirms `majorFlagOrder`.
 
 ### 10.1 PR 1 plan (approved)
 

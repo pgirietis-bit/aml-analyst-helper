@@ -233,6 +233,45 @@ describe("draft conclusion", () => {
     expect(check(rejected, bullet("attempted card withdrawal"))).toEqual([]);
     expect(check(knownData({ cardRows: [10] }), bullet("card withdrawal"))).toEqual([]);
   });
+
+  const atm = knownData({ atmRows: [6, 7] });
+  const ATM_CHECK = "- To check: whether the customer withdrew the cash in RU themselves [rows 6, 7].";
+
+  it("missing-atm-check: accepted ATM rows without a check about the cash", () => {
+    expect(check(atm, ATM_CHECK)).toEqual([]);
+    expect(check(atm, "- To check: source of funds [row 2].")).toEqual(["missing-atm-check"]);
+    expect(check(knownData(), "- To check: source of funds [row 2].")).toEqual([]);
+  });
+
+  it("missing-atm-check: one item lists every ATM country", () => {
+    const known_ = knownData({ atmRows: [6, 7, 8] });
+    expect(check(known_, "- To check: whether the customer withdrew the cash in RU and LT themselves [rows 6, 7, 8].")).toEqual([]);
+  });
+
+  it("missing-atm-check: only accepted ATM rows need the item", () => {
+    expect(check(knownData({ atmRows: [6], rejected: [6] }), "- To check: source of funds [row 2].")).toEqual([]);
+  });
+
+  it("unsupported-conclusion: the ATM check cites no ATM row", () => {
+    expect(check(atm, ATM_CHECK.replace("[rows 6, 7]", "[row 2]"))).toEqual(["unsupported-conclusion"]);
+  });
+
+  it("missing-atm-check: an incoming ATM row (a deposit) needs no item", () => {
+    expect(check(knownData({ atmRows: [6], incoming: [6] }), "- To check: source of funds [row 2].")).toEqual([]);
+  });
+
+  it("unsupported-conclusion: the ATM check cites only an incoming ATM row", () => {
+    const known_ = knownData({ atmRows: [6, 7], incoming: [6] });
+    expect(check(known_, ATM_CHECK.replace("[rows 6, 7]", "[row 6]"))).toEqual(["unsupported-conclusion"]);
+    expect(check(known_, ATM_CHECK.replace("[rows 6, 7]", "[row 7]"))).toEqual([]);
+  });
+
+  it("card and ATM items together raise no warning; a card item about cash is not the ATM item", () => {
+    const both = knownData({ cardRows: [10, 11], atmRows: [6, 7] });
+    expect(check(both, CARD_CHECK, ATM_CHECK)).toEqual([]);
+    const cashCard = "- To check: whether the cash sent by card goes to the customer's own card [rows 10, 11].";
+    expect(check(both, cashCard)).toEqual(["missing-atm-check"]);
+  });
 });
 
 describe("wide-citation", () => {
@@ -263,6 +302,11 @@ describe("wide-citation", () => {
     const known_ = knownData({ rows, cardRows });
     expect(check(known_, "- To check: the card [rows 2-13].")).toEqual([]);
     expect(check(known_, "- To check: the card [rows 2-14].")).toEqual(["wide-citation"]);
+  });
+
+  it("is not raised for exactly the accepted ATM rows", () => {
+    const known_ = knownData({ rows, atmRows: range(2, 13) });
+    expect(check(known_, "- To check: whether the customer withdrew the cash in RU themselves [rows 2-13].")).toEqual([]);
   });
 });
 

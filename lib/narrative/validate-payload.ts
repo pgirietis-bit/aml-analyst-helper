@@ -165,8 +165,8 @@ export type ValidPayload = {
   insights: CaseInsights;
   /** Every flag of the payload: its display name and rows. */
   firedFlags: readonly { label: string; rowNumbers: readonly number[] }[];
-  /** Status and counterparty tokens of every transaction, by row number. */
-  rows: ReadonlyMap<number, { status: string; tokens: readonly string[] }>;
+  /** Status, direction, ATM marker and counterparty tokens of every transaction, by row number. */
+  rows: ReadonlyMap<number, { status: string; direction: string; isAtm: boolean; tokens: readonly string[] }>;
 };
 
 export type ValidationResult =
@@ -451,6 +451,8 @@ export function validateNarrativePayload(body: unknown): ValidationResult {
           t.rowNumber,
           {
             status: t.paymentStatus,
+            direction: t.direction,
+            isAtm: t.isAtm,
             tokens: [t.counterpartyName, t.counterpartyIban].filter((v): v is string => v !== null && isToken(v)),
           },
         ]),

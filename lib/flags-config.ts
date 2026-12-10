@@ -38,7 +38,7 @@ export const flagsConfig = deepFreeze({
   },
 
   /** Tie-break order when picking the major and minor red flag (lib/case-insights.ts). */
-  majorFlagOrder: ["F2", "F1", "F3", "F5", "F4"] as FlagId[],
+  majorFlagOrder: ["F2", "F3", "F1", "F5", "F4"] as FlagId[],
 
   /** OUT payment types that are a withdrawal to a card: lower case, words separated by one space. */
   cardWithdrawalTypes: ["withdrawal to card"],

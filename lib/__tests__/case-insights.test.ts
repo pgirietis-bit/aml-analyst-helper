@@ -187,8 +187,10 @@ describe("red flags", () => {
   it("ranks red first, then more rows, then majorFlagOrder", () => {
     expect(insightsOf([], [flag("F5", "yellow", [1, 2, 3]), flag("F3", "red", [4])]).redFlags.major?.id).toBe("F3");
     expect(insightsOf([], [flag("F2", "yellow", [1]), flag("F5", "yellow", [2, 3])]).redFlags.major?.id).toBe("F5");
-    const tie = insightsOf([], [flag("F4", "yellow", [1]), flag("F5", "yellow", [2]), flag("F1", "yellow", [3]), flag("F2", "yellow", [4])]);
-    expect([tie.redFlags.major?.id, tie.redFlags.minor?.id]).toEqual(["F2", "F1"]);
+    const tie = insightsOf([], [flag("F4", "yellow", [1]), flag("F5", "yellow", [2]), flag("F1", "yellow", [3]), flag("F3", "yellow", [4]), flag("F2", "yellow", [5])]);
+    expect([tie.redFlags.major?.id, tie.redFlags.minor?.id]).toEqual(["F2", "F3"]);
+    const tail = insightsOf([], [flag("F4", "yellow", [1]), flag("F5", "yellow", [2]), flag("F1", "yellow", [3])]);
+    expect([tail.redFlags.major?.id, tail.redFlags.minor?.id]).toEqual(["F1", "F5"]);
   });
 
   it("groups by label: highest severity and the distinct rows", () => {
@@ -218,6 +220,15 @@ describe("card withdrawal rows", () => {
       out(""),
     ];
     expect(insightsOf(rows).cardWithdrawalRows).toEqual([rows[0].rowNumber, rows[1].rowNumber]);
+  });
+
+  it("leaves out a card withdrawal type on an ATM row (ATM wins)", () => {
+    const rows = [
+      tx({ direction: "OUT", paymentType: "withdrawal_to_card", counterpartyName: "ATM_1", isAtm: true }),
+      tx({ direction: "OUT", paymentType: "withdrawal_to_card", counterpartyName: "ATM_2", isAtm: true, paymentStatus: "rejected" }),
+      tx({ direction: "OUT", paymentType: "withdrawal_to_card" }),
+    ];
+    expect(insightsOf(rows).cardWithdrawalRows).toEqual([rows[2].rowNumber]);
   });
 
   it.each([

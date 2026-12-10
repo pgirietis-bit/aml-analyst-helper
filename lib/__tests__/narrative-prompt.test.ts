@@ -125,6 +125,20 @@ describe("narrative prompt", () => {
     expect(kinds).not.toContain("card-attempt-wording");
     expect(kinds).not.toContain("unsupported-conclusion");
     expect(kinds).not.toContain("missing-card-check");
+
+    // The two ATM rows of this case are accepted, in RU.
+    expect([6, 7].map((r) => checked.value.rows.get(r))).toMatchObject([
+      { isAtm: true, status: "accepted" },
+      { isAtm: true, status: "accepted" },
+    ]);
+    const atmWording = "To check: whether the customer withdrew the cash in <country> themselves";
+    expect(NARRATIVE_SYSTEM_PROMPT).toContain(atmWording);
+    const atmBullet = `- ${atmWording.replace("<country>", "RU")} [rows 6, 7].`;
+    const both = checkCitations(`- ${bullet} [rows 10, 11].\n${atmBullet}`, checked.value).map((w) => w.kind);
+    expect(both).not.toContain("missing-atm-check");
+    expect(both).not.toContain("missing-card-check");
+    expect(both).not.toContain("unsupported-conclusion");
+    expect(kinds).toContain("missing-atm-check");
   });
 
   it("a draft that follows the prompt passes the citation check", () => {

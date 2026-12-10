@@ -107,7 +107,7 @@ Six headings: **Summary · Customer · Trigger · Activity · Counterparty revie
 | Trigger | `**Major red flag** – <label>. <One sentence.> [source]`, then the same for `**Minor red flag**`, as separate paragraphs. The Minor paragraph is required when `redFlags.minor` is set, whatever its severity. Labels come from `insights.redFlags`. No flag ids and no row lists in the sentence; rows go only in the source bracket. No flags: the section is the fixed sentence (§4.1). |
 | Activity | Review period, then `Incoming:` and `Outgoing:` groups: totals per currency, number of countries and the main ones, payment frequency of the main counterparties. |
 | Counterparty review | `Incoming:` and `Outgoing:` bullets for the `insights.topCounterparties` keys only: token, country, number of payments, total, date range, why it matters. |
-| Draft conclusion | `The strongest indicator is <label> …` (a flag that fired), never dismissing any flag. No flags: it starts with the fixed sentence (§4.1) and does not call the activity "normal" or "legitimate" or say there is "no concern" (asked for in the prompt, not checked by code). Up to 3 `To check:` bullets. If `cardWithdrawalRows` is not empty, one of them is `To check: whether the card withdrawal goes to the customer's own card [rows …]`. Ends with `ANALYST_DECISION_LINE`. |
+| Draft conclusion | `The strongest indicator is <label> …` (a flag that fired), never dismissing any flag. No flags: it starts with the fixed sentence (§4.1) and does not call the activity "normal" or "legitimate" or say there is "no concern" (asked for in the prompt, not checked by code). Up to 3 `To check:` bullets. If `cardWithdrawalRows` is not empty, one of them is `To check: whether the card withdrawal goes to the customer's own card [rows …]`. If there are accepted ATM rows, one of them is `To check: whether the customer withdrew the cash in <country> themselves [rows …]` (§4.1). Ends with `ANALYST_DECISION_LINE`. |
 
 ### 4.1 No-flags line
 
@@ -116,6 +116,8 @@ When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section 
 **Headings.** Only the six section names are headings, and only `Incoming:` and `Outgoing:` are sub-headings. Any other line, also a `#` line, is a paragraph and is checked like one. Wording checks read the text without Markdown marks and with single spaces.
 
 **Attempted card withdrawals.** A row in `cardWithdrawalRows` whose status is not `accepted` is written as an "attempted card withdrawal", also in the `To check:` bullet.
+
+**ATM withdrawals.** Rows with `isAtm` and status `accepted` get one `To check:` item, `whether the customer withdrew the cash in <country> themselves`, citing those rows. `<country>` is the `counterpartyCountry` code; several countries go in the same item ("in RU and LT"). Rejected and in-progress ATM rows are not in it (no cash was paid out). The server reads `isAtm` and the status per row from the checked transactions; nothing is added to `insights`. A row that is both ATM and card withdrawal is ATM only (§2.5); if it is not accepted it gets no `To check:` item and stays visible under Rejected / pending.
 
 **Rows per source.** A source bracket lists at most 10 rows. The Major / Minor red flag paragraphs may cite the full row set of their flag.
 
@@ -161,8 +163,9 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `dismissed-flag` | A phrase from `dismissalPhrases` appears (one list in `lib/flags-config.ts`, e.g. "can be disregarded", "not suspicious", "no concern", "false positive"). Case-insensitive, whole words. Only when a flag fired. |
 | `too-many-to-check` | More than 3 `To check:` items. |
 | `missing-card-check` | `cardWithdrawalRows` is not empty and no `To check:` item contains the word "card". |
-| `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label) or of an `insights` entry. |
-| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row. |
+| `missing-atm-check` | There are accepted ATM rows (`isAtm`) and no `To check:` item contains "withdrew the cash". |
+| `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label), of an `insights` entry or of the accepted ATM rows. |
+| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row, or no ATM item ("withdrew the cash") cites an accepted ATM row. |
 | `card-attempt-wording` | A paragraph cites a card withdrawal row that is not `accepted` and says "withdrawal" / "withdrew" / "withdrawn" without "attempt" / "attempted". |
 | `status-mismatch` | A claim unit (the text since the previous source bracket, up to its own bracket) states a payment status that the cited rows do not have (§6.3). |
 | `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |

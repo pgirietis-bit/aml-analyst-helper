@@ -44,6 +44,7 @@ export type CitationWarning =
   | { kind: "dismissed-flag"; paragraph: number }
   | { kind: "too-many-to-check" }
   | { kind: "missing-card-check" }
+  | { kind: "missing-atm-check" }
   | { kind: "wide-citation"; paragraph: number }
   | { kind: "unsupported-conclusion"; paragraph: number }
   | { kind: "card-attempt-wording"; paragraph: number }
@@ -273,8 +274,17 @@ function rowsByLabel(flags: KnownData["firedFlags"]): Map<string, Set<number>> {
   return byLabel;
 }
 
+/** Accepted ATM withdrawals (`isAtm`): the rows the ATM "To check:" item is about. */
+function atmWithdrawalRows(known: KnownData): Set<number> {
+  return new Set([...known.rows].filter(([, r]) => r.isAtm && r.status === "accepted").map(([n]) => n));
+}
+
 /** The row sets computed by code: a bracket that is exactly one of them may be long. */
-function codeRowSets(known: KnownData, flagRows: ReadonlyMap<string, Set<number>>): Set<string> {
+function codeRowSets(
+  known: KnownData,
+  flagRows: ReadonlyMap<string, Set<number>>,
+  atmRows: ReadonlySet<number>,
+): Set<string> {
   const { countries, frequency, redFlags, cardWithdrawalRows } = known.insights;
   const sets: Iterable<number>[] = [
     ...known.firedFlags.map((f) => f.rowNumbers),
@@ -283,6 +293,7 @@ function codeRowSets(known: KnownData, flagRows: ReadonlyMap<string, Set<number>
     ...frequency.map((f) => f.rowNumbers),
     ...[redFlags.major, redFlags.minor].flatMap((f) => (f ? [f.rowNumbers] : [])),
     cardWithdrawalRows,
+    atmRows,
   ];
   return new Set(sets.map(rowSetKey));
 }
@@ -378,16 +389,18 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
   const { major, minor } = known.insights.redFlags;
   const noFlags = !major && !minor;
   const cardRows = new Set(known.insights.cardWithdrawalRows);
+  const atmRows = atmWithdrawalRows(known);
   const flagRows = rowsByLabel(known.firedFlags);
   // Longest first, so a name that starts with another name is matched whole.
   const labels = [...flagRows.keys()].sort((a, b) => b.length - a.length);
-  const wholeSets = codeRowSets(known, flagRows);
+  const wholeSets = codeRowSets(known, flagRows, atmRows);
   const counterpartyTokens = new Set([...known.rows.values()].flatMap((r) => r.tokens));
   const budget: RowBudget = { left: MAX_DRAFT_ROWS, exceeded: false };
   let hasMajorLine = false;
   let hasMinorLine = false;
   let toCheck = 0;
   const cardChecks: { paragraph: number; citesCardRow: boolean }[] = [];
+  const atmChecks: { paragraph: number; citesAtmRow: boolean }[] = [];
 
   const { paragraphs, emptyTrigger, otherTriggerText } = readDraft(draft);
 
@@ -465,6 +478,8 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     if (/^To check:/i.test(text)) {
       toCheck++;
       if (/\bcards?\b/i.test(text)) cardChecks.push({ paragraph: n, citesCardRow: [...rows].some((r) => cardRows.has(r)) });
+      // The prompt's exact phrase, so a card item that mentions cash is not taken for the ATM item.
+      if (/\bwithdrew the cash\b/i.test(text)) atmChecks.push({ paragraph: n, citesAtmRow: [...rows].some((r) => atmRows.has(r)) });
     }
 
     const citesAttempt = [...rows].some((r) => cardRows.has(r) && known.rows.get(r)?.status !== "accepted");
@@ -484,6 +499,12 @@ export function checkCitations(draft: string, known: KnownData): CitationWarning
     if (cardChecks.length === 0) warnings.push({ kind: "missing-card-check" });
     else if (!cardChecks.some((c) => c.citesCardRow)) {
       warnings.push({ kind: "unsupported-conclusion", paragraph: cardChecks[0].paragraph });
+    }
+  }
+  if (atmRows.size > 0) {
+    if (atmChecks.length === 0) warnings.push({ kind: "missing-atm-check" });
+    else if (!atmChecks.some((c) => c.citesAtmRow)) {
+      warnings.push({ kind: "unsupported-conclusion", paragraph: atmChecks[0].paragraph });
     }
   }
 
@@ -530,6 +551,8 @@ export function describeWarning(w: CitationWarning): string {
       return `The draft has more than ${MAX_TO_CHECK} "To check:" items.`;
     case "missing-card-check":
       return "There are card withdrawals, but no \"To check:\" item about the card.";
+    case "missing-atm-check":
+      return "There are ATM withdrawals, but no \"To check:\" item about the cash withdrawal.";
     case "wide-citation":
       return `Paragraph ${w.paragraph} has a source with more than ${MAX_CITED_ROWS} rows.`;
     case "unsupported-conclusion":

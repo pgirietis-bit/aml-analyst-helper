@@ -117,7 +117,7 @@ When `redFlags.major` and `redFlags.minor` are both `null`, the Trigger section 
 
 **Attempted card withdrawals.** A row in `cardWithdrawalRows` whose status is not `accepted` is written as an "attempted card withdrawal", also in the `To check:` bullet.
 
-**ATM withdrawals.** Rows with `isAtm` and status `accepted` get one `To check:` item, `whether the customer withdrew the cash in <country> themselves`, citing those rows. `<country>` is the `counterpartyCountry` code; several countries go in the same item ("in RU and LT"). Rejected and in-progress ATM rows are not in it (no cash was paid out). The server reads `isAtm` and the status per row from the checked transactions; nothing is added to `insights`. A row that is both ATM and card withdrawal is ATM only (§2.5); if it is not accepted it gets no `To check:` item and stays visible under Rejected / pending.
+**ATM withdrawals.** Rows with `isAtm`, direction `OUT` and status `accepted` get one `To check:` item, `whether the customer withdrew the cash in <country> themselves`, citing those rows. `<country>` is the `counterpartyCountry` code; several countries go in the same item ("in RU and LT"). Incoming ATM rows (deposits) and rejected or in-progress ATM rows are not in it (no cash was paid out). The server reads `isAtm`, the direction and the status per row from the checked transactions; nothing is added to `insights`. A row that is both ATM and card withdrawal is ATM only (§2.5); if it is not accepted it gets no `To check:` item and stays visible under Rejected / pending.
 
 **Rows per source.** A source bracket lists at most 10 rows. The Major / Minor red flag paragraphs may cite the full row set of their flag.
 
@@ -163,9 +163,9 @@ Existing checks stay. New warnings (never refusals; messages hold paragraph numb
 | `dismissed-flag` | A phrase from `dismissalPhrases` appears (one list in `lib/flags-config.ts`, e.g. "can be disregarded", "not suspicious", "no concern", "false positive"). Case-insensitive, whole words. Only when a flag fired. |
 | `too-many-to-check` | More than 3 `To check:` items. |
 | `missing-card-check` | `cardWithdrawalRows` is not empty and no `To check:` item contains the word "card". |
-| `missing-atm-check` | There are accepted ATM rows (`isAtm`) and no `To check:` item contains "withdrew the cash". |
+| `missing-atm-check` | There are accepted outgoing ATM rows (`isAtm`) and no `To check:` item contains "withdrew the cash". |
 | `wide-citation` | One bracket covers more than 10 rows, unless its rows are exactly the row set of a fired flag (one flag, or all flags with one label), of an `insights` entry or of the accepted ATM rows. |
-| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row, or no ATM item ("withdrew the cash") cites an accepted ATM row. |
+| `unsupported-conclusion` | The "strongest indicator" paragraph cites no row of the flag it names, or names a counterparty token that is neither cited nor on a cited row. Or no `To check:` item about the card cites a card withdrawal row, or no ATM item ("withdrew the cash") cites an accepted outgoing ATM row. |
 | `card-attempt-wording` | A paragraph cites a card withdrawal row that is not `accepted` and says "withdrawal" / "withdrew" / "withdrawn" without "attempt" / "attempted". |
 | `status-mismatch` | A claim unit (the text since the previous source bracket, up to its own bracket) states a payment status that the cited rows do not have (§6.3). |
 | `too-many-cited-rows` | The draft's brackets name more than 5,000 rows in total (ranges expanded). Further brackets are not read. At most 20 unknown rows and 20 unknown tokens are listed. |
@@ -186,7 +186,7 @@ One shared function, so the server and the browser agree. Words and patterns are
 - **Excluded claim** ("excluding", "except", "besides" … at most 4 words before the status word, e.g. "excluding the rejected and in-progress rows [rows 3-9]"): not checked.
 - **Quantified claim** (a quantifier with at most 3 words between it and the status word): every cited row must hold that status. Skipped when the same unit names more than one status ("both accepted and rejected payments") or when the quantifier follows "not" / "never" ("not all were accepted").
 
-**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only with at most 3 words between it and the status word. A claim at most 4 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6).
+**Known limitations.** Negated claims are not verified against the rows. With mixed cited rows the check cannot tell which row a claim refers to. A quantifier counts only with at most 3 words between it and the status word. A claim at most 4 words after "excluding", "except" or "besides" is not checked at all, so a wrong claim there is missed (for example "excluding the accepted ones [rows 10, 11]"). The word lists are partial (for example "processed", "paid", "cancelled", "reversed" are not read). It is a quality aid, not a security boundary (§6). isAtm is not verified server-side; a tampered client can only affect its own draft's wording checks.
 
 ## 7. Citations and sources panel (current look)
 

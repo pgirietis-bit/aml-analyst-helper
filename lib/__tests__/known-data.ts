@@ -10,8 +10,10 @@ type Options = {
   cardRows?: number[];
   /** Rows that are not accepted. */
   rejected?: number[];
-  /** ATM withdrawal rows (`isAtm`). */
+  /** ATM rows (`isAtm`). */
   atmRows?: number[];
+  /** Incoming rows; all others are OUT. */
+  incoming?: number[];
   /** Counterparty tokens by row number. */
   rowTokens?: Record<number, string[]>;
   insights?: Partial<CaseInsights>;
@@ -31,6 +33,7 @@ export function knownData(o: Options = {}): KnownData {
         r,
         {
           status: o.rejected?.includes(r) ? "rejected" : "accepted",
+          direction: o.incoming?.includes(r) ? "IN" : "OUT",
           isAtm: o.atmRows?.includes(r) ?? false,
           tokens: o.rowTokens?.[r] ?? [],
         },

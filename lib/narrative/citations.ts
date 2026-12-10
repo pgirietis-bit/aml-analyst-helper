@@ -274,9 +274,9 @@ function rowsByLabel(flags: KnownData["firedFlags"]): Map<string, Set<number>> {
   return byLabel;
 }
 
-/** Accepted ATM withdrawals (`isAtm`): the rows the ATM "To check:" item is about. */
+/** Accepted outgoing ATM rows (`isAtm`): the rows the ATM "To check:" item is about. Incoming ATM rows are deposits. */
 function atmWithdrawalRows(known: KnownData): Set<number> {
-  return new Set([...known.rows].filter(([, r]) => r.isAtm && r.status === "accepted").map(([n]) => n));
+  return new Set([...known.rows].filter(([, r]) => r.isAtm && r.direction === "OUT" && r.status === "accepted").map(([n]) => n));
 }
 
 /** The row sets computed by code: a bracket that is exactly one of them may be long. */

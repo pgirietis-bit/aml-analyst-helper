@@ -256,6 +256,16 @@ describe("draft conclusion", () => {
     expect(check(atm, ATM_CHECK.replace("[rows 6, 7]", "[row 2]"))).toEqual(["unsupported-conclusion"]);
   });
 
+  it("missing-atm-check: an incoming ATM row (a deposit) needs no item", () => {
+    expect(check(knownData({ atmRows: [6], incoming: [6] }), "- To check: source of funds [row 2].")).toEqual([]);
+  });
+
+  it("unsupported-conclusion: the ATM check cites only an incoming ATM row", () => {
+    const known_ = knownData({ atmRows: [6, 7], incoming: [6] });
+    expect(check(known_, ATM_CHECK.replace("[rows 6, 7]", "[row 6]"))).toEqual(["unsupported-conclusion"]);
+    expect(check(known_, ATM_CHECK.replace("[rows 6, 7]", "[row 7]"))).toEqual([]);
+  });
+
   it("card and ATM items together raise no warning; a card item about cash is not the ATM item", () => {
     const both = knownData({ cardRows: [10, 11], atmRows: [6, 7] });
     expect(check(both, CARD_CHECK, ATM_CHECK)).toEqual([]);

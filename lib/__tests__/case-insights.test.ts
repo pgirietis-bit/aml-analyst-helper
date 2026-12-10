@@ -222,6 +222,15 @@ describe("card withdrawal rows", () => {
     expect(insightsOf(rows).cardWithdrawalRows).toEqual([rows[0].rowNumber, rows[1].rowNumber]);
   });
 
+  it("leaves out a card withdrawal type on an ATM row (ATM wins)", () => {
+    const rows = [
+      tx({ direction: "OUT", paymentType: "withdrawal_to_card", counterpartyName: "ATM_1", isAtm: true }),
+      tx({ direction: "OUT", paymentType: "withdrawal_to_card", counterpartyName: "ATM_2", isAtm: true, paymentStatus: "rejected" }),
+      tx({ direction: "OUT", paymentType: "withdrawal_to_card" }),
+    ];
+    expect(insightsOf(rows).cardWithdrawalRows).toEqual([rows[2].rowNumber]);
+  });
+
   it.each([
     [DEMO_1, [10, 11]],
     [DEMO_2, [54]],

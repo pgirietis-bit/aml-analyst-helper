@@ -176,10 +176,10 @@ function redFlags(flags: MaskedFlag[]): CaseInsights["redFlags"] {
   return { major: ranked[0] ?? null, minor: ranked[1] ?? null };
 }
 
-/** An OUT row whose payment type is a configured card withdrawal, with any status (§2.5). */
+/** An OUT row whose payment type is a configured card withdrawal, with any status, and not an ATM row (§2.5). */
 function isCardWithdrawal(t: MaskedTransaction): boolean {
   const type = t.paymentType.toLowerCase().replace(/[^\p{L}]+/gu, " ").trim();
-  return t.direction === "OUT" && flagsConfig.cardWithdrawalTypes.includes(type);
+  return t.direction === "OUT" && !t.isAtm && flagsConfig.cardWithdrawalTypes.includes(type);
 }
 
 export function computeInsights(transactions: MaskedTransaction[], flags: MaskedFlag[]): CaseInsights {

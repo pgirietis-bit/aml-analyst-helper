@@ -76,12 +76,13 @@ Code picks, AI words it. Input: the payload's `flags`.
 
 ### 2.5 Card withdrawal rows
 
-A row is a card withdrawal when **both** are true:
+A row is a card withdrawal when **all** are true:
 
 - `direction` is `OUT`;
+- `isAtm` is `false` (a row that is both is an ATM withdrawal: ATM wins);
 - `paymentType`, lower-cased with every run of non-letters turned into one space and trimmed, equals an entry of `cardWithdrawalTypes` in `lib/flags-config.ts` (initially only `"withdrawal to card"`).
 
-**Any payment status counts.** ATM withdrawals (`isAtm`) and `card_payment` purchases do not. `cardWithdrawalRows` is sorted ascending.
+**Any payment status counts.** ATM withdrawals (`isAtm`, even with a card withdrawal `paymentType`) and `card_payment` purchases do not. `cardWithdrawalRows` is sorted ascending.
 
 Expected on the demo files: case 1 → `[10, 11]` (ATM rows 6, 7 and card payment row 4 are not included); case 2 → `[54]`.
 

@@ -57,6 +57,7 @@ import type {
 
 import { ConfirmBar } from "./confirm-bar";
 import { MaskedView } from "./masked-view";
+import { OutOfScopeNote } from "./out-of-scope-note";
 
 // Radix Select items cannot have an empty value, so "not set" uses a sentinel.
 const NOT_SET = "not-set";
@@ -564,6 +565,7 @@ function TopSummary({
         <div className="mt-1 text-sm">Data incomplete: {incompleteReasons.join("; ")}. Check the warnings below.</div>
       )}
     </div>
+    <OutOfScopeNote />
     <div className="grid gap-4 sm:grid-cols-4">
       {tiles.map((t) => (
         <Card key={t.label}>

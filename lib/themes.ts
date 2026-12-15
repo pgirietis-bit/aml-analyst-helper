@@ -40,10 +40,18 @@ export function resolveColourway(theme: string | undefined, systemDark: boolean)
   return COLOURWAYS.some((c) => c.id === theme) ? (theme as Colourway) : "daylight";
 }
 
-/** What to store when the analyst picks a colourway: keep Match system on if it was on, switching pair if needed. */
-export function themeForPick(picked: Colourway, matchSystem: boolean): ThemeId {
-  if (!matchSystem) return picked;
-  return `system-${COLOURWAYS.find((c) => c.id === picked)!.pair}`;
+/**
+ * What to store when the analyst picks a colourway.
+ * - Match system off: the picked colourway.
+ * - Match system on, picked from the other pair: stay on and follow that pair.
+ * - Match system on, picked the other half of the current pair: the analyst wants that colourway now,
+ *   so Match system turns off. (Re-picking what is on screen changes nothing.)
+ */
+export function themeForPick(picked: Colourway, current: string | undefined, systemDark: boolean): ThemeId {
+  if (!isSystemTheme(current)) return picked;
+  const pickedPair = COLOURWAYS.find((c) => c.id === picked)!.pair;
+  if (pickedPair !== pairOf(current)) return `system-${pickedPair}`;
+  return picked === resolveColourway(current, systemDark) ? current : picked;
 }
 
 /** What to store when Match system is switched on or off. */

@@ -80,7 +80,7 @@ export function UserMenu({ email }: { email: string }) {
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Theme</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={current}
-          onValueChange={(value: string) => setTheme(themeForPick(value as Colourway, matchSystem))}
+          onValueChange={(value: string) => setTheme(themeForPick(value as Colourway, theme, systemDark))}
         >
           {COLOURWAYS.map((c) => (
             <DropdownMenuRadioItem key={c.id} value={c.id} className="gap-2.5">

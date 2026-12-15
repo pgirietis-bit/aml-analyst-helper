@@ -5,7 +5,7 @@ import { axisTicks, buildMoneyFlow, shortDate, type FlowMark } from "@/lib/money
 import type { Flag, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-// Geometry from the design (canvas "Dupin app", Step 4 Overview). Text is always 11 px:
+// Chart geometry. Text is always 11 px:
 // the SVG is drawn at the width it is shown at, never scaled.
 const H = 252;
 const AXIS = 118;

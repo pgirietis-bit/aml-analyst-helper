@@ -4,7 +4,7 @@ import type { Direction, Flag, Severity, Transaction } from "./types";
  * Layout data for the money-flow chart on Overview (components/case-ui/money-flow.tsx).
  * Pure and deterministic, so it is unit-tested; the component only turns it into SVG.
  *
- * Rules (docs/design/handoff.md, "Money flow"):
+ * Rules:
  * - Payments on the same day, in the same direction, currency and status group (accepted or not) share one mark.
  * - Money in goes up from the axis, money out goes down. Stem length follows the amount.
  * - Rejected and in-progress payments get their own mark, drawn crossed out; they are never in totals.

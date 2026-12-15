@@ -27,11 +27,11 @@ export default function ProtectedLayout({
 }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-8 border-b px-5 wide:px-8">
-        <Link href="/protected/new-case" className="text-lg font-semibold tracking-[-0.01em] text-foreground no-underline">
+      <header className="flex h-14 shrink-0 items-center gap-4 border-b px-5 sm:gap-8 wide:px-8">
+        <Link href="/protected/new-case" className="whitespace-nowrap text-base font-semibold tracking-[-0.01em] text-foreground no-underline sm:text-lg">
           {APP_NAME}
         </Link>
-        <nav aria-label="Main" className="flex gap-6">
+        <nav aria-label="Main" className="flex gap-6 whitespace-nowrap">
           <Link href="/protected/new-case" className="text-foreground underline underline-offset-[6px]">
             New case
           </Link>

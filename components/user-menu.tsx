@@ -66,14 +66,14 @@ export function UserMenu({ email }: { email: string }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-w-0 items-center gap-2 py-1.5 text-[13px] text-foreground">
+      <DropdownMenuTrigger aria-label={email} className="flex min-w-0 items-center gap-2 py-1.5 text-[13px] text-foreground">
         <span
           aria-hidden="true"
           className="flex h-6 w-6 shrink-0 items-center justify-center border bg-muted text-[11px] font-semibold uppercase"
         >
           {email.slice(0, 1)}
         </span>
-        <span className="truncate">{email}</span>
+        <span className="hidden truncate sm:inline">{email}</span>
         <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">

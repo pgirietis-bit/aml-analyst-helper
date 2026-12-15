@@ -48,3 +48,4 @@ Built in small stages: each stage is one or more small pull requests, each revie
 - "Final version" export for quality control: the narrative without the "To check" items.
 - Investigate before the demo security scan: two inline-style CSP errors appear on every protected page load in a production build (since 2026-12-09).
 - money-flow reads Pass-through reasonParams (outRow/inRows); update it when feat/pass-through-transit (new F2 shape, F6) is merged.
+- Money flow: should flagged or excluded inflows show ▲/●/× like outflows? (design question, before the Overview PR)

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { LogoutButton } from "@/components/logout-button";
+import { APP_NAME } from "@/lib/app-config";
 import { Button } from "@/components/ui/button";
 import { getUser } from "@/lib/supabase/require-user";
 
@@ -32,7 +33,7 @@ async function HomeActions() {
 export default function Home() {
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-6 p-5 text-center">
-      <h1 className="text-4xl font-bold">AML Case Assistant</h1>
+      <h1 className="text-4xl font-bold">{APP_NAME}</h1>
       <p className="max-w-xl text-muted-foreground">
         Document AML alert investigations faster. Sensitive data is masked in your browser before
         anything reaches AI. AI drafts, the analyst decides.

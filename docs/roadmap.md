@@ -46,3 +46,4 @@ Built in small stages: each stage is one or more small pull requests, each revie
 - Compliance documentation for customers: data processing agreement, list of subprocessors, AI Act transparency assessment, security overview.
 - "Alert from your system" field: the analyst pastes the alert from their own monitoring system as context for the narrative. Ask about it at demos.
 - "Final version" export for quality control: the narrative without the "To check" items.
+- Investigate before the demo security scan: two inline-style CSP errors appear on every protected page load in a production build (since 2026-12-09).

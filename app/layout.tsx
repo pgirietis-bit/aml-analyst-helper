@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { ThemeProvider } from "next-themes";
 import { SessionGuard } from "@/components/session-guard";
+import { APP_NAME } from "@/lib/app-config";
+import { DEFAULT_THEME, THEME_IDS } from "@/lib/themes";
 import "./globals.css";
 
 const defaultUrl = process.env.VERCEL_URL
@@ -11,12 +13,20 @@ const defaultUrl = process.env.VERCEL_URL
 
 export const metadata: Metadata = {
   metadataBase: new URL(defaultUrl),
-  title: "Next.js and Supabase Starter Kit",
-  description: "The fastest way to build apps with Next.js and Supabase",
+  title: APP_NAME,
+  description: "Case workspace for AML analysts: flags, counterparties and a cited narrative draft",
 };
 
+// Self-hosted by next/font at build time, so the CSP (font-src 'self') is satisfied.
 const geistSans = Geist({
   variable: "--font-geist-sans",
+  display: "swap",
+  subsets: ["latin"],
+});
+
+// Mono is for data only: amounts, dates, IBANs, row numbers, tokens, file names.
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
   display: "swap",
   subsets: ["latin"],
 });
@@ -31,12 +41,15 @@ export default async function RootLayout({
 }>) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.className} antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
+      <body className="font-sans text-sm antialiased">
         <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
+          attribute="data-theme"
+          themes={THEME_IDS}
+          defaultTheme={DEFAULT_THEME}
+          enableSystem={false}
+          enableColorScheme={false}
+          storageKey="app-theme"
           disableTransitionOnChange
           nonce={nonce}
         >

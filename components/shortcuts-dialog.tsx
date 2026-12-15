@@ -10,13 +10,8 @@ export function openShortcuts() {
   window.dispatchEvent(new Event(OPEN_EVENT));
 }
 
-/** The keys the app answers to. Keep in step with hooks/use-shortcuts.ts. */
+/** The keys the app answers to. Only list keys that work; more come with the case workspace. */
 export const SHORTCUTS: { keys: string; does: string }[] = [
-  { keys: "[ and ]", does: "Previous and next stage" },
-  { keys: "J and K", does: "Next and previous flag or row" },
-  { keys: "Enter", does: "Show or hide reasons" },
-  { keys: "G then T", does: "Go to Transactions" },
-  { keys: "C, on Narrative", does: "Copy the draft, with names restored" },
   { keys: "Esc", does: "Close a menu, panel or dialog" },
   { keys: "?", does: "This list" },
 ];
@@ -59,7 +54,7 @@ export function ShortcutsDialog() {
             <Dialog.Title className="text-base font-semibold">Keyboard shortcuts</Dialog.Title>
             <Dialog.Close className="ml-auto text-[13px] text-link underline underline-offset-[3px]">Close</Dialog.Close>
           </div>
-          <Dialog.Description className="sr-only">Keys that work anywhere in a case, except while typing in a field.</Dialog.Description>
+          <Dialog.Description className="sr-only">Keys that work anywhere in the app, except while typing in a field.</Dialog.Description>
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr>

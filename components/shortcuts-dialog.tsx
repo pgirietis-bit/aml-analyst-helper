@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "radix-ui";
 
-const OPEN_EVENT = "dupin:open-shortcuts";
+const OPEN_EVENT = "app:open-shortcuts";
 
 /** Opens the shortcuts list from anywhere (the user menu uses it). */
 export function openShortcuts() {
   window.dispatchEvent(new Event(OPEN_EVENT));
 }
 
-/** The keys Dupin answers to. Keep in step with hooks/use-shortcuts.ts. */
+/** The keys the app answers to. Keep in step with hooks/use-shortcuts.ts. */
 export const SHORTCUTS: { keys: string; does: string }[] = [
   { keys: "[ and ]", does: "Previous and next stage" },
   { keys: "J and K", does: "Next and previous flag or row" },

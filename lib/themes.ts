@@ -1,5 +1,5 @@
 /**
- * Dupin's four colourways and "Match system". The CSS for each lives in app/globals.css,
+ * The four colourways and "Match system". The CSS for each lives in app/globals.css,
  * keyed by the data-theme attribute that next-themes sets on <html>.
  */
 

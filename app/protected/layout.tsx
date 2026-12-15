@@ -1,6 +1,7 @@
 import { EnvVarWarning } from "@/components/env-var-warning";
 import { AuthButton } from "@/components/auth-button";
 import { ShortcutsDialog } from "@/components/shortcuts-dialog";
+import { APP_NAME } from "@/lib/app-config";
 import { requireUser } from "@/lib/supabase/require-user";
 import { hasEnvVars } from "@/lib/utils";
 import Link from "next/link";
@@ -16,9 +17,8 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * App shell: one 56 px header (Dupin, the main nav, the user menu). Theme lives in the user menu.
- * The content column below is the old one, so today's New case page keeps working. PR 3 removes it:
- * from then on pages own their width (docs/design/handoff.md, "Layout").
+ * App shell: one 56 px header (the app name, the main nav, the user menu). Theme lives in the user menu.
+ * The content column below is a temporary shared width; later the pages will own their width.
  */
 export default function ProtectedLayout({
   children,
@@ -29,7 +29,7 @@ export default function ProtectedLayout({
     <div className="flex min-h-screen flex-col">
       <header className="flex h-14 shrink-0 items-center gap-8 border-b px-5 wide:px-8">
         <Link href="/protected/new-case" className="text-lg font-semibold tracking-[-0.01em] text-foreground no-underline">
-          Dupin
+          {APP_NAME}
         </Link>
         <nav aria-label="Main" className="flex gap-6">
           <Link href="/protected/new-case" className="text-foreground underline underline-offset-[6px]">

@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { ThemeProvider } from "next-themes";
 import { SessionGuard } from "@/components/session-guard";
+import { APP_NAME } from "@/lib/app-config";
 import { DEFAULT_THEME, THEME_IDS } from "@/lib/themes";
 import "./globals.css";
 
@@ -12,7 +13,7 @@ const defaultUrl = process.env.VERCEL_URL
 
 export const metadata: Metadata = {
   metadataBase: new URL(defaultUrl),
-  title: "Dupin",
+  title: APP_NAME,
   description: "Case workspace for AML analysts: flags, counterparties and a cited narrative draft",
 };
 
@@ -48,7 +49,7 @@ export default async function RootLayout({
           defaultTheme={DEFAULT_THEME}
           enableSystem={false}
           enableColorScheme={false}
-          storageKey="dupin-theme"
+          storageKey="app-theme"
           disableTransitionOnChange
           nonce={nonce}
         >

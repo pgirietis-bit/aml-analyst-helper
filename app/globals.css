@@ -3,9 +3,9 @@
 @tailwind utilities;
 
 /*
-  Dupin colour tokens: four colourways the analyst picks in the user menu.
+  Colour tokens: four colourways the analyst picks in the user menu.
   Values are HSL for the shadcn variables; the hex each one comes from is in the comment.
-  Every text pair passes 4.5:1 and every control border 3:1 (docs/design/handoff.md).
+  Every text pair passes 4.5:1 and every control border 3:1.
   data-theme is set by next-themes (app/layout.tsx):
     daylight, night-mint, neutral-light, neutral-dark       one colourway
     system-signature, system-neutral                        "Match system": light or dark of that pair

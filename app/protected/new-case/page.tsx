@@ -3,12 +3,13 @@
 // Raw data stays in this component's memory: no API calls, no Supabase, no
 // localStorage. The file is read in the browser and analyzed locally.
 
-import { useCallback, useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { CircleAlert, Download, FileText, Minus, Plus } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Section } from "@/components/case-ui/section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -184,9 +185,32 @@ function downloadCsv(filename: string, content: string) {
 
 /** Fictional demo files, served from public/samples/ (copies of sample-data/, kept equal by a test). */
 const SAMPLE_CASES = [
-  { file: "demo-case-1-pass-through-uae.csv", label: "Load sample case 1: pass-through" },
-  { file: "demo-case-2-online-pharma-funnel.csv", label: "Load sample case 2: online pharma funnel" },
+  { file: "demo-case-1-pass-through-uae.csv", label: "Pass-through (10 rows)" },
+  { file: "demo-case-2-online-pharma-funnel.csv", label: "Online pharma funnel (53 rows)" },
 ] as const;
+
+const NOT_CSV_ERROR = "Only .csv files can be analyzed.";
+const CSV_HEADER_PLACEHOLDER =
+  "date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status";
+
+/** An error is ink with an icon, never red: red only means high risk. */
+function InlineError({ message }: { message: string }) {
+  return (
+    <p role="alert" className="mt-3 flex items-start gap-2 text-sm text-foreground">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      {message}
+    </p>
+  );
+}
+
+function profileSummary(profile: ClientProfile): string {
+  const parts = [
+    profile.riskLevel && `Risk level: ${profile.riskLevel[0].toUpperCase()}${profile.riskLevel.slice(1)}`,
+    profile.country.trim() && `Country: ${profile.country.trim()}`,
+    profile.businessActivity.trim() && `Business activity: ${profile.businessActivity.trim()}`,
+  ].filter(Boolean);
+  return parts.join(", ");
+}
 
 export default function NewCasePage() {
   const [csvText, setCsvText] = useState("");
@@ -197,10 +221,14 @@ export default function NewCasePage() {
     riskLevel: "",
     country: "",
   });
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [pasteMode, setPasteMode] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   // Changing the key resets the (uncontrolled) file input, so the same file can be chosen again.
   const [fileInputKey, setFileInputKey] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // A new profile or new input clears the AI draft: with edits in it, the change waits for the analyst's OK.
   const [guard, setGuard] = useState<DraftGuard<DraftChange>>(noGuard);
   const confirming = guard.pending !== null;
@@ -247,12 +275,22 @@ export default function NewCasePage() {
     setGuard(dropChange);
   }
 
-  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  /** The same checks for the file picker and for a dropped file. */
+  function handleFile(file: File) {
+    // The picker's "All files" option and a drop both bypass accept=".csv", so the name is checked here.
+    if (!/\.csv$/i.test(file.name)) {
+      setFileError(NOT_CSV_ERROR);
+      setFileInputKey((k) => k + 1);
+      return;
+    }
     // While the question is open, the input must not show a file that is not loaded.
     if (guard.edited) setFileInputKey((k) => k + 1);
-    changeInput("file", () => readFile(file));
+    changeInput(fileName === null && csvText === "" ? "choose-file" : "replace-file", () => readFile(file));
+  }
+
+  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) handleFile(file);
   }
 
   async function readFile(file: File) {
@@ -268,6 +306,7 @@ export default function NewCasePage() {
       setCsvText(await file.text());
       setFileName(file.name);
       setFileError(null);
+      setPasteMode(false);
     } catch {
       setFileError("The file could not be read.");
     }
@@ -282,6 +321,7 @@ export default function NewCasePage() {
       setFileName(sample.file);
       setFileError(null);
       setFileInputKey((k) => k + 1);
+      setPasteMode(false);
     } catch {
       setFileError("The sample case could not be loaded.");
     }
@@ -295,8 +335,18 @@ export default function NewCasePage() {
     clearResults();
   }
 
+  function removeFile() {
+    clearResults();
+    setCsvText("");
+    setFileName(null);
+    setFileError(null);
+    setFileInputKey((k) => k + 1);
+    setTimeout(() => document.getElementById("choose-file")?.focus());
+  }
+
   function analyze() {
     clearResults();
+    setFileError(null);
     const tooLarge = checkInputLimits(csvText);
     if (tooLarge) {
       setAnalyzeError(tooLarge);
@@ -310,122 +360,226 @@ export default function NewCasePage() {
     }
   }
 
+  const error = fileError ?? analyzeError;
+  const hasInput = csvText !== "" || fileName !== null;
+  const canAnalyze = csvText.trim() !== "";
+  const sampleValue = SAMPLE_CASES.find((s) => s.file === fileName)?.file ?? "";
+  const summary = profileSummary(profile);
+
+  // Both the drop area and the file row take a dropped file: a drop the page ignores would make the browser open the file.
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      if (!locked) setDragging(true);
+    },
+    onDragLeave: () => setDragging(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragging(false);
+      const file = e.dataTransfer.files[0];
+      if (file && !locked) handleFile(file);
+    },
+  };
+
+  const chooseFileButton = (id: string, label: string) => (
+    <Button id={id} variant="outline" disabled={locked} onClick={() => fileInputRef.current?.click()}>
+      {label}
+    </Button>
+  );
+
   return (
-    <div className="flex w-full flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-bold">New case</h1>
-        <p className="text-sm text-muted-foreground">
-          The file is analysed in this browser. Only masked data is sent to AI, and only when you click Send to AI.
-          Nothing is stored.
-        </p>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="mx-auto flex w-full min-w-0 max-w-[1120px] flex-1 flex-col gap-4 px-5 pt-8 wide:px-8">
+        <div>
+          <h1 className="text-2xl font-normal tracking-[-0.02em]">New case</h1>
+          <p className="mt-1 max-w-[680px] text-sm text-muted-foreground">
+            The file is analysed in this browser. Only masked data is sent to AI, and only when you click Send to AI.
+            Nothing is stored.
+          </p>
+        </div>
+
+        <div>
+          <Section id="transactions-section" label="Transactions" sub="CSV">
+            {draftQuestion("input", "This clears the draft, including your edits.", "mb-3")}
+            <input
+              key={fileInputKey}
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              disabled={locked}
+              onChange={onFileChange}
+            />
+            {pasteMode ? (
+              <div className="grid gap-2">
+                <Label htmlFor="paste" className="sr-only">
+                  CSV text
+                </Label>
+                <Textarea
+                  id="paste"
+                  rows={8}
+                  className="font-mono text-xs"
+                  value={csvText}
+                  disabled={locked}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    changeInput("paste", () => onTextChange(value));
+                  }}
+                  placeholder={CSV_HEADER_PLACEHOLDER}
+                />
+              </div>
+            ) : hasInput ? (
+              <div className="flex flex-wrap items-center gap-3 border border-input bg-card px-4 py-3" {...dropProps}>
+                <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="data min-w-0 flex-1 truncate font-medium">{fileName ?? "Pasted CSV"}</span>
+                {chooseFileButton("replace-file", "Replace")}
+                <Button
+                  id="remove-file"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() => changeInput("remove-file", removeFile)}
+                >
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <div
+                id="dropzone"
+                className={`flex flex-col items-center gap-3 border-[1.5px] border-dashed p-12 text-center ${
+                  dragging ? "border-foreground bg-accent" : "border-input bg-card"
+                }`}
+                {...dropProps}
+              >
+                <FileText className="size-8 text-muted-foreground" aria-hidden="true" />
+                <p className="text-base">Drop a CSV file here</p>
+                {chooseFileButton("choose-file", "Choose file")}
+                <p className="text-xs text-muted-foreground">One account per file, up to 10 MB</p>
+              </div>
+            )}
+            {error && <InlineError message={error} />}
+            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-[13px]">
+              <Button
+                id="paste-toggle"
+                variant="link"
+                className="h-auto p-0 text-[13px]"
+                disabled={locked}
+                onClick={() => setPasteMode((p) => !p)}
+              >
+                {pasteMode ? "Choose a file instead" : "Paste CSV text instead"}
+              </Button>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="sample" className="text-[13px] font-normal">
+                  Fictional sample
+                </Label>
+                <Select
+                  value={sampleValue}
+                  disabled={locked}
+                  onValueChange={(v) => {
+                    const sample = SAMPLE_CASES.find((s) => s.file === v);
+                    if (sample) changeInput("sample", () => loadSample(sample));
+                  }}
+                >
+                  <SelectTrigger id="sample" className="min-w-52">
+                    <SelectValue placeholder="Choose a sample" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SAMPLE_CASES.map((s) => (
+                      <SelectItem key={s.file} value={s.file}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </Section>
+
+          <Section id="profile-section" label="Client profile">
+            <button
+              id="profile-toggle"
+              type="button"
+              aria-expanded={profileOpen}
+              aria-controls="profile-fields"
+              disabled={locked}
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-left"
+              onClick={() => setProfileOpen((o) => !o)}
+            >
+              {profileOpen ? <Minus className="size-4 self-center" aria-hidden="true" /> : <Plus className="size-4 self-center" aria-hidden="true" />}
+              <span className="text-sm font-semibold">Add client profile</span>
+              <span className="text-xs text-muted-foreground">
+                {summary || "Optional: risk level, country, business activity"}
+              </span>
+            </button>
+            {draftQuestion("profile", "Changing the client profile clears the draft, including your edits.", "mt-3")}
+            {profileOpen && (
+              <div id="profile-fields" className="mt-4 grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-2">
+                  <Label htmlFor="risk">Risk level</Label>
+                  <Select
+                    value={profile.riskLevel || NOT_SET}
+                    disabled={locked}
+                    onValueChange={(v) =>
+                      changeProfile("risk", { ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
+                    }
+                  >
+                    <SelectTrigger id="risk" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NOT_SET}>Not set</SelectItem>
+                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="medium">Medium</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="country">Country</Label>
+                  <Input
+                    id="country"
+                    placeholder="e.g. LT"
+                    value={profile.country}
+                    disabled={locked}
+                    onChange={(e) => changeProfile("country", { ...profile, country: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="activity">Business activity</Label>
+                  <Input
+                    id="activity"
+                    placeholder="e.g. online retail"
+                    value={profile.businessActivity}
+                    disabled={locked}
+                    onChange={(e) => changeProfile("activity", { ...profile, businessActivity: e.target.value })}
+                  />
+                </div>
+              </div>
+            )}
+          </Section>
+        </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Client profile</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label htmlFor="activity">Business activity (optional)</Label>
-            <Input
-              id="activity"
-              value={profile.businessActivity}
-              disabled={locked}
-              onChange={(e) => changeProfile("activity", { ...profile, businessActivity: e.target.value })}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="risk">Risk level (optional)</Label>
-            <Select
-              value={profile.riskLevel || NOT_SET}
-              disabled={locked}
-              onValueChange={(v) =>
-                changeProfile("risk", { ...profile, riskLevel: v === NOT_SET ? "" : (v as ClientProfile["riskLevel"]) })
-              }
-            >
-              <SelectTrigger id="risk" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NOT_SET}>Not set</SelectItem>
-                <SelectItem value="low">Low</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="high">High</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="country">Country (optional)</Label>
-            <Input
-              id="country"
-              value={profile.country}
-              disabled={locked}
-              onChange={(e) => changeProfile("country", { ...profile, country: e.target.value })}
-            />
-          </div>
-          {draftQuestion("profile", "Changing the client profile clears the draft, including your edits.", "sm:col-span-2")}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Transactions (CSV)</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          {draftQuestion("input", "This clears the draft, including your edits.")}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground">Fictional sample cases:</span>
-            {SAMPLE_CASES.map((sample) => (
-              <Button
-                key={sample.file}
-                id={`sample-${sample.file}`}
-                variant="outline"
-                size="sm"
-                disabled={locked}
-                onClick={() => changeInput(`sample-${sample.file}`, () => loadSample(sample))}
-              >
-                {sample.label}
-              </Button>
-            ))}
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="file">Upload a .csv file</Label>
-            <Input key={fileInputKey} id="file" type="file" accept=".csv,text/csv" disabled={locked} onChange={onFileChange} />
-            {fileName && <p className="text-xs text-muted-foreground">Loaded: {fileName}</p>}
-            {fileError && <p className="text-xs text-destructive">{fileError}</p>}
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="paste">Or paste CSV text</Label>
-            <Textarea
-              id="paste"
-              rows={8}
-              className="font-mono text-xs"
-              value={csvText}
-              disabled={locked}
-              onChange={(e) => {
-                const value = e.target.value;
-                changeInput("paste", () => onTextChange(value));
-              }}
-              placeholder="date,direction,amount,currency,counterparty_name,counterparty_iban,counterparty_country,payment_type,payment_desc,payment_status"
-            />
-          </div>
-          <div>
-            <Button id="analyze" onClick={() => changeInput("analyze", analyze)} disabled={csvText.trim() === "" || locked}>
-              Analyze
-            </Button>
-            {analyzeError && <p className="mt-2 text-sm text-destructive">{analyzeError}</p>}
-          </div>
-        </CardContent>
-      </Card>
+      <div className="sticky bottom-0 z-10 mt-4 border-t border-input bg-background">
+        <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-[14px] wide:px-8">
+          <Button id="analyze" onClick={() => changeInput("analyze", analyze)} disabled={!canAnalyze || locked}>
+            Analyze
+          </Button>
+          {!canAnalyze && <span className="text-xs text-muted-foreground">Add a file, CSV text or a sample first</span>}
+        </div>
+      </div>
 
       {result && (
-        <Results
-          result={result}
-          profile={profile}
-          onDraftEdited={onDraftEdited}
-          onDraftSend={onDraftSend}
-          onResendingChange={setResending}
-        />
+        <div className="mx-auto w-full min-w-0 max-w-[1120px] px-5 py-8 wide:px-8">
+          <Results
+            result={result}
+            profile={profile}
+            onDraftEdited={onDraftEdited}
+            onDraftSend={onDraftSend}
+            onResendingChange={setResending}
+          />
+        </div>
       )}
     </div>
   );

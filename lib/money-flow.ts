@@ -9,7 +9,8 @@ import type { Direction, Flag, Severity, Transaction } from "./types";
  * - Money in goes up from the axis, money out goes down. Stem length follows the amount.
  * - Rejected and in-progress payments get their own mark, drawn crossed out; they are never in totals.
  * - Each pass-through flag (F2) joins the inflow(s) it names to its outflow with an arc.
- * - A mark takes the highest transaction-level flag severity among its rows (F3 is account-level: ignored).
+ * - A mark takes the highest transaction-level flag severity among its rows (account-level flags, those with
+ *   counterpartyKey null, are ignored).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -59,13 +60,19 @@ const rank = (s: Severity | null) => (s === "red" ? 2 : s === "yellow" ? 1 : 0);
 export function buildMoneyFlow(transactions: Transaction[], flags: Flag[]): FlowLayout | null {
   if (transactions.length === 0) return null;
 
-  const firstDay = Math.min(...transactions.map((t) => utcDay(t.date)));
-  const lastDay = Math.max(...transactions.map((t) => utcDay(t.date)));
+  // A loop, not Math.min(...)/Math.max(...): spreading tens of thousands of rows hits the argument limit.
+  let firstDay = Infinity;
+  let lastDay = -Infinity;
+  for (const t of transactions) {
+    const d = utcDay(t.date);
+    if (d < firstDay) firstDay = d;
+    if (d > lastDay) lastDay = d;
+  }
 
-  // Highest transaction-level severity per row.
+  // Highest transaction-level severity per row. Account-level flags (counterpartyKey null) are skipped.
   const rowSeverity = new Map<number, Severity>();
   for (const f of flags) {
-    if (f.id === "F3") continue;
+    if (f.counterpartyKey === null) continue;
     for (const r of f.rowNumbers) {
       if (rank(f.severity) > rank(rowSeverity.get(r) ?? null)) rowSeverity.set(r, f.severity);
     }

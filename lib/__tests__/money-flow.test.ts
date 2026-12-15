@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { computeFlags } from "../flags";
 import { axisTicks, buildMoneyFlow, markForRow, shortDate } from "../money-flow";
 import { parseTransactionsCsv } from "../parse-csv";
+import type { Flag, Transaction } from "../types";
 
 const load = (name: string) => {
   const { transactions } = parseTransactionsCsv(readFileSync(join(__dirname, "..", "..", "sample-data", name), "utf8"));
@@ -50,5 +51,48 @@ describe("axisTicks", () => {
   it("uses weekly ticks when there is room and wider steps when there isn't", () => {
     expect(axisTicks(36, 1010)).toEqual([0, 7, 14, 21, 28, 35]);
     expect(axisTicks(36, 300)).toEqual([0, 14, 28]);
+  });
+});
+
+const syntheticTx = (rowNumber: number, day: number): Transaction => ({
+  rowNumber,
+  date: new Date(Date.UTC(2026, 0, 1 + day)),
+  direction: rowNumber % 2 === 0 ? "IN" : "OUT",
+  amount: 10 + (rowNumber % 100),
+  currency: "EUR",
+  counterpartyName: `Counterparty ${rowNumber % 50}`,
+  counterpartyIban: null,
+  counterpartyCountry: "LT",
+  paymentType: "SEPA",
+  paymentDesc: "",
+  paymentStatus: "accepted",
+  isAtm: false,
+});
+
+describe("buildMoneyFlow edge cases", () => {
+  it("handles 50,000 rows without hitting the argument limit", () => {
+    const transactions = Array.from({ length: 50_000 }, (_, i) => syntheticTx(i + 2, i % 365));
+    const layout = buildMoneyFlow(transactions, [])!;
+    expect(layout.span).toBe(364);
+    expect(shortDate(layout.start)).toBe("01-01");
+    expect(shortDate(layout.end)).toBe("12-31");
+    expect(layout.marks.reduce((n, m) => n + m.count, 0)).toBe(50_000);
+  });
+
+  it("ignores any flag with counterpartyKey null, not only F3", () => {
+    const transactions = [syntheticTx(2, 0), syntheticTx(3, 1)];
+    const accountLevel = {
+      id: "F5",
+      severity: "red",
+      reason: "",
+      rowNumbers: [2],
+      counterpartyKey: null,
+      reasonTemplate: "keyword",
+      reasonParams: { keywords: ["x"] },
+    } as Flag;
+    const layout = buildMoneyFlow(transactions, [accountLevel])!;
+    expect(layout.marks.every((m) => m.severity === null)).toBe(true);
+    const counterpartyLevel = { ...accountLevel, counterpartyKey: "cp" } as Flag;
+    expect(markForRow(buildMoneyFlow(transactions, [counterpartyLevel])!, 2)?.severity).toBe("red");
   });
 });

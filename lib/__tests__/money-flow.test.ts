@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { computeFlags } from "../flags";
-import { axisTicks, buildMoneyFlow, markForRow, shortDate } from "../money-flow";
+import { axisTicks, buildMoneyFlow, highlightForRow, markForRow, shortDate } from "../money-flow";
 import { parseTransactionsCsv } from "../parse-csv";
 import type { Flag, Transaction } from "../types";
 
@@ -94,5 +94,42 @@ describe("buildMoneyFlow edge cases", () => {
     expect(layout.marks.every((m) => m.severity === null)).toBe(true);
     const counterpartyLevel = { ...accountLevel, counterpartyKey: "cp" } as Flag;
     expect(markForRow(buildMoneyFlow(transactions, [counterpartyLevel])!, 2)?.severity).toBe("red");
+  });
+});
+
+describe("highlightForRow", () => {
+  const passThrough = (outRow: number, inRows: number[]) =>
+    ({
+      id: "F2",
+      severity: "red",
+      reason: "",
+      rowNumbers: [...inRows, outRow],
+      counterpartyKey: "cp",
+      reasonTemplate: "pass-through",
+      reasonParams: { outAmount: 10, currency: "EUR", outRow, inAmount: 10, windowDays: 3, inRows, country: null, risk: null },
+    }) as Flag;
+
+  const txs = [syntheticTx(3, 0), syntheticTx(5, 1), syntheticTx(7, 2)].map((t, i) => ({
+    ...t,
+    direction: i === 0 ? ("IN" as const) : ("OUT" as const),
+  }));
+  const layout = buildMoneyFlow(txs, [passThrough(5, [3]), passThrough(7, [3])])!;
+
+  it("highlights every arc that contains the selected row, with the marks at both ends", () => {
+    expect(layout.arcs).toHaveLength(2);
+    const hot = highlightForRow(layout, 3);
+    expect([...hot.arcKeys].sort()).toEqual(layout.arcs.map((a) => a.key).sort());
+    expect(hot.markKeys.size).toBe(3);
+  });
+
+  it("highlights only the arcs of a row that belongs to one arc", () => {
+    const hot = highlightForRow(layout, 5);
+    expect(hot.arcKeys.size).toBe(1);
+    expect(hot.markKeys.size).toBe(2);
+  });
+
+  it("highlights nothing for no selection or a row in no arc", () => {
+    expect(highlightForRow(layout, null).arcKeys.size).toBe(0);
+    expect(highlightForRow(layout, 999).markKeys.size).toBe(0);
   });
 });

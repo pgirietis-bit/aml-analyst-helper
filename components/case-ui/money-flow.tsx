@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { axisTicks, buildMoneyFlow, shortDate, type FlowMark } from "@/lib/money-flow";
-import type { Flag, Transaction } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { axisTicks, buildMoneyFlow, highlightForRow, shortDate, type FlowMark } from "../../lib/money-flow";
+import type { Flag, Transaction } from "../../lib/types";
+import { cn } from "../../lib/utils";
 
 // Chart geometry. Text is always 11 px:
 // the SVG is drawn at the width it is shown at, never scaled.
@@ -49,7 +49,8 @@ function useWidth<T extends HTMLElement>() {
 export function MoneyFlow({ transactions, flags, selectedRow = null, onSelectRow, animate = false, className }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const layout = useMemo(() => buildMoneyFlow(transactions, flags), [transactions, flags]);
-  if (!layout) return null;
+  // The wrapper is always rendered, so the width observer attaches on mount even when the data arrives later.
+  if (!layout) return <div ref={ref} className={cn("w-full", className)} />;
 
   const W = width;
   const plot = W - LEFT - RIGHT;
@@ -59,9 +60,9 @@ export function MoneyFlow({ transactions, flags, selectedRow = null, onSelectRow
   const byKey = new Map(layout.marks.map((m) => [m.key, m]));
   const multiCurrency = layout.currencies.length > 1;
 
-  const selectedArc = selectedRow == null ? undefined : layout.arcs.find((a) => a.rows.includes(selectedRow));
-  const isHot = (m: FlowMark) =>
-    selectedRow != null && (m.rows.includes(selectedRow) || (selectedArc?.fromKey === m.key || selectedArc?.toKey === m.key));
+  // Every pass-through arc that contains the selected row is highlighted, with the marks at both ends.
+  const hotKeys = highlightForRow(layout, selectedRow);
+  const isHot = (m: FlowMark) => selectedRow != null && (m.rows.includes(selectedRow) || hotKeys.markKeys.has(m.key));
 
   // Amount labels: the selected mark first, then the largest, skipping any that would overlap a label on the same side.
   const placed: { side: "IN" | "OUT"; x0: number; x1: number }[] = [];
@@ -109,7 +110,7 @@ export function MoneyFlow({ transactions, flags, selectedRow = null, onSelectRow
           const to = byKey.get(a.toKey)!;
           const x1 = x(from.day);
           const x2 = x(to.day);
-          const hot = selectedArc?.key === a.key;
+          const hot = hotKeys.arcKeys.has(a.key);
           return (
             <path
               key={a.key}

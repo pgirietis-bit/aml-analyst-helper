@@ -146,6 +146,20 @@ export function buildMoneyFlow(transactions: Transaction[], flags: Flag[]): Flow
   };
 }
 
+/** Arcs that contain a row, and the marks at their two ends. A same-day mark can sit in several arcs. */
+export function highlightForRow(layout: FlowLayout, row: number | null): { arcKeys: Set<string>; markKeys: Set<string> } {
+  const arcKeys = new Set<string>();
+  const markKeys = new Set<string>();
+  if (row == null) return { arcKeys, markKeys };
+  for (const a of layout.arcs) {
+    if (!a.rows.includes(row)) continue;
+    arcKeys.add(a.key);
+    markKeys.add(a.fromKey);
+    markKeys.add(a.toKey);
+  }
+  return { arcKeys, markKeys };
+}
+
 /** The mark that contains a row, if any. */
 export function markForRow(layout: FlowLayout, row: number): FlowMark | undefined {
   return layout.marks.find((m) => m.rows.includes(row));

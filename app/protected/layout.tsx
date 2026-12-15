@@ -18,7 +18,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
 
 /**
  * App shell: one 56 px header (the app name, the main nav, the user menu). Theme lives in the user menu.
- * The content column below is a temporary shared width; later the pages will own their width.
+ * Each page owns its content width.
  */
 export default function ProtectedLayout({
   children,
@@ -47,7 +47,7 @@ export default function ProtectedLayout({
         </div>
       </header>
       {/* w-full + min-w-0: without them a wide table sets the page width and it overflows. */}
-      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col p-5">
+      <div className="flex w-full min-w-0 flex-1 flex-col">
         <Suspense>
           <AuthGate>{children}</AuthGate>
         </Suspense>

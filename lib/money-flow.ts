@@ -1,7 +1,7 @@
 import type { Direction, Flag, Severity, Transaction } from "./types";
 
 /**
- * Layout data for the money-flow chart on Overview (components/dupin/money-flow.tsx).
+ * Layout data for the money-flow chart on Overview (components/case-ui/money-flow.tsx).
  * Pure and deterministic, so it is unit-tested; the component only turns it into SVG.
  *
  * Rules (docs/design/handoff.md, "Money flow"):

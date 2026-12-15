@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { ChevronDown } from "lucide-react";
 import {
@@ -17,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { openShortcuts } from "@/components/shortcuts-dialog";
-import { createClient } from "@/lib/supabase/client";
+import { useLogout } from "@/components/session-guard";
 import {
   COLOURWAYS,
   isSystemTheme,
@@ -55,21 +54,15 @@ function Swatch({ page, mark }: { page: string; mark: string }) {
 }
 
 /**
- * The user menu in the app header: theme (four colourways and Match system), keyboard shortcuts, log out.
+ * The user menu in the app header: theme (four colourways and Match system), keyboard shortcuts, logout (the same session logout as everywhere else).
  * Replaces the old footer ThemeSwitcher.
  */
 export function UserMenu({ email }: { email: string }) {
-  const router = useRouter();
+  const logout = useLogout();
   const { theme, setTheme } = useTheme();
   const systemDark = useSystemDark();
   const matchSystem = isSystemTheme(theme);
   const current = resolveColourway(theme, systemDark);
-
-  const logout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/auth/login");
-  };
 
   return (
     <DropdownMenu>
@@ -109,7 +102,7 @@ export function UserMenu({ email }: { email: string }) {
           <DropdownMenuShortcut className="font-mono">?</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={logout}>Log out</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void logout()}>Logout</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

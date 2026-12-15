@@ -366,6 +366,21 @@ export default function NewCasePage() {
   const sampleValue = SAMPLE_CASES.find((s) => s.file === fileName)?.file ?? "";
   const summary = profileSummary(profile);
 
+  // Both the drop area and the file row take a dropped file: a drop the page ignores would make the browser open the file.
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      if (!locked) setDragging(true);
+    },
+    onDragLeave: () => setDragging(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragging(false);
+      const file = e.dataTransfer.files[0];
+      if (file && !locked) handleFile(file);
+    },
+  };
+
   const chooseFileButton = (id: string, label: string) => (
     <Button id={id} variant="outline" disabled={locked} onClick={() => fileInputRef.current?.click()}>
       {label}
@@ -416,7 +431,7 @@ export default function NewCasePage() {
                 />
               </div>
             ) : hasInput ? (
-              <div className="flex flex-wrap items-center gap-3 border border-input bg-card px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3 border border-input bg-card px-4 py-3" {...dropProps}>
                 <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="data min-w-0 flex-1 truncate font-medium">{fileName ?? "Pasted CSV"}</span>
                 {chooseFileButton("replace-file", "Replace")}
@@ -435,17 +450,7 @@ export default function NewCasePage() {
                 className={`flex flex-col items-center gap-3 border-[1.5px] border-dashed p-12 text-center ${
                   dragging ? "border-foreground bg-accent" : "border-input bg-card"
                 }`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (!locked) setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragging(false);
-                  const file = e.dataTransfer.files[0];
-                  if (file && !locked) handleFile(file);
-                }}
+                {...dropProps}
               >
                 <FileText className="size-8 text-muted-foreground" aria-hidden="true" />
                 <p className="text-base">Drop a CSV file here</p>
@@ -497,6 +502,7 @@ export default function NewCasePage() {
               type="button"
               aria-expanded={profileOpen}
               aria-controls="profile-fields"
+              disabled={locked}
               className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-left"
               onClick={() => setProfileOpen((o) => !o)}
             >
